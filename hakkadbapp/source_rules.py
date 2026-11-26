@@ -155,7 +155,7 @@ def lexicon_readings():
     return out
 
 
-# Rey's tone marks -> his tone numbers (macron 1, circumflex 2, grave 3, acute 4,
+# Rey's tone marks -> his tone numbers (no mark 1 -- or a macron, as the AI sometimes reads it --, circumflex 2, grave 3, acute 4,
 # breve 5 = yangru, inverted breve 6 = yinru).
 REY_TONES = {"\u0304": "1", "\u0302": "2", "\u0300": "3", "\u0301": "4", "\u0306": "5", "\u0311": "6"}
 
@@ -163,7 +163,8 @@ REY_TONES = {"\u0304": "1", "\u0302": "2", "\u0300": "3", "\u0301": "4", "\u0306
 def rey_syllable(reading):
     """« Yŏc » -> ("yoc", "5"): the syllable without its tone mark, and the tone."""
     word = unicodedata.normalize("NFD", (reading or "").strip().lower().split()[0] if (reading or "").strip() else "")
-    tone = next((REY_TONES[c] for c in word if c in REY_TONES), "")
+    # Pas d'accent = 1er ton (le macron, que l'IA ajoute parfois, aussi).
+    tone = next((REY_TONES[c] for c in word if c in REY_TONES), "1" if word else "")
     base = unicodedata.normalize("NFC", "".join(c for c in word if c not in REY_TONES and c != "\u0307"))
     base = re.sub(r"[^a-zàâäéèêëïîôöùûüç'’*]", "", base).replace("’", "'")
     return base, tone
@@ -383,7 +384,7 @@ SOURCE_INFO = [
      "origin": "Pages lues par l'IA à la demande (onglet 📕 Rey 1926), une fois, puis gardées : la colonne se remplit au fil des "
                "lectures. Caractères de tête et chaque caractère des mots et expressions cités (une syllabe par caractère ; "
                "un mot dont les syllabes ne s'alignent pas est ignoré). Pages : pages du dictionnaire.",
-     "romanization": "Romanisation française : -c final = -k, tch = zh, ch = sh, ts' = c, gn = ng(i) ; tons 1 ˉ, 2 ˆ, 3 `, 4 ´, "
+     "romanization": "Romanisation française : -c final = -k, tch = zh, ch = sh, ts' = c, gn = ng(i) ; tons 1 sans accent, 2 ˆ, 3 `, 4 ´, "
                      "5 ˘ (yangru), 6 ̑ (yinru)",
      "scan": True},
     {"id": "cantonese", "short": "Cantonais", "sub": "Unihan",

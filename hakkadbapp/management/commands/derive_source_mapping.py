@@ -82,8 +82,8 @@ SOURCES = {
         # Romanisation française : tch = zh, ch = sh, ts' = c, gn = ng(i), -c = -k, ou = u.
         "initials": ["tch'", "tch", "ts'", "ts", "tj", "tz", "ch", "gn", "ng", "k'", "p'", "t'",
                      "k", "p", "t", "m", "n", "l", "s", "h", "f", "v", "y"],
-        # Ses tons en accents (source_rules.REY_TONES), sur la dernière voyelle.
-        "tone_marks": {"1": "̄", "2": "̂", "3": "̀", "4": "́", "5": "̆", "6": "̑"},
+        # Ses tons en accents (source_rules.REY_TONES), sur la dernière voyelle ; le 1er sans accent.
+        "tone_marks": {"1": "", "2": "̂", "3": "̀", "4": "́", "5": "̆", "6": "̑"},
         "tone_mark_on": "last",
         # Corrections à la main du vote :
         # - Wenfa 5 (yinru) vote pour le circonflexe (2) : l'IA lit l'accent

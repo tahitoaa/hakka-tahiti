@@ -64,7 +64,7 @@ class Command(BaseCommand):
             "meta": {"title": "Charles Rey, Dictionnaire chinois-français, dialecte hac-ka (1926)",
                      "index": PAGE, "images": "https://minhakka2.ling.sinica.edu.tw/static/images/result/dictionary/kf/kf_{image}.png",
                      "romanization": "Romanisation française de Rey : -c final = -k (yoc = yok), tch = zh/ch, ts' = c, gn = ng(i), "
-                                     "ou = u ; tons notés par des accents (ˉ ˆ ` ́ ˘ ̑)."},
+                                     "ou = u ; tons notés par des accents (1 sans accent, puis ˆ ` ́ ˘ ̑)."},
             "pages": pages,
             "syllables": syllables,
         }
