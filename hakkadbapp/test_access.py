@@ -27,6 +27,10 @@ from django.urls import URLPattern, get_resolver, reverse
 # Read-only pages and endpoints open to everyone, with the methods that may
 # answer anonymously. Anything that writes or calls the AI must not be here.
 PUBLIC = {
+    # The installable app (pwa.py): manifest, service worker, offline page.
+    "manifest": {"GET"},
+    "service_worker": {"GET"},
+    "offline": {"GET"},
     "flashcards": {"GET", "POST"},
     "reports": {"GET", "POST"},
     "duplicates": {"GET", "POST"},  # redirect to the lexicon browser's Doublons tab

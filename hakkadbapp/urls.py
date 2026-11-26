@@ -18,6 +18,7 @@ from django.contrib import admin
 from django.urls import path
 from . import views
 from . import ask_ai
+from . import pwa
 from . import addition_duplicates, addition_merge, additions, ai, assistant, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_package, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
@@ -26,6 +27,10 @@ from django.contrib.auth import views as auth_views
 urlpatterns = [
     # Users are managed by hand there (2-3 editors); see permissions.py.
     path('admin/', admin.site.urls),
+    # Application installable (Android / Chrome) : voir pwa.py.
+    path('manifest.webmanifest', pwa.manifest, name='manifest'),
+    path('sw.js', pwa.service_worker, name='service_worker'),
+    path('hors-ligne/', pwa.offline, name='offline'),
     path('connexion/', auth_views.LoginView.as_view(extra_context={"title": "Connexion", "page": "login"}), name='login'),
     path('deconnexion/', auth_views.LogoutView.as_view(), name='logout'),
     path('', views.flashcards, name='flashcards'),

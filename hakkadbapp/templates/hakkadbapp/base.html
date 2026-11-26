@@ -10,8 +10,15 @@
     <link rel="icon" href="{% static 'hakkadbapp/icons/favicon.ico' %}" sizes="48x48">
     <link rel="icon" href="{% static 'hakkadbapp/icons/favicon.svg' %}" type="image/svg+xml">
     <link rel="apple-touch-icon" href="{% static 'hakkadbapp/icons/apple-touch-icon.png' %}">
-    <link rel="manifest" href="{% static 'hakkadbapp/icons/site.webmanifest' %}">
+    <link rel="manifest" href="/manifest.webmanifest">
     <meta name="theme-color" content="#9B1C1C">
+    <meta name="mobile-web-app-capable" content="yes">
+    <script>
+      // Installable comme une application (pwa.py) : le service worker à la racine.
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
+      }
+    </script>
 
     <!-- Transcription systems (hakkadbapp/romanization.json). Server-rendered
          pinyin carries one <span class="rom" data-rom="..."> per system
