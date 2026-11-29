@@ -105,8 +105,18 @@ en une seule ligne.
 3. `in_expression` des **mots ajoutés** = toutes les expressions ajoutées qui
    les utilisent (triées, sans doublon).
 
-**Audios** : un fichier rattaché à chaque élément dont le pinyin (mot) ou les
-caractères (expression) donnent son nom ; homophones → avertissement.
+**Audios** : deux dossiers locaux. Les nouveaux enregistrements sont rattachés
+à l'élément dont le pinyin ou les caractères donnent le nom (mot : pinyin
+d'abord ; expression : caractères d'abord) ; homophones → avertissement. Les
+audios de la plateforme sont nommés d'après le champ `audio` de l'élément
+(casse et extension ignorées) : ils partent dans le zip sous leur nom, et le
+champ `audio` reste inchangé.
+
+**Toujours avec son audio** : une correction ou un ajout n'est exportable
+(`exportable`) qu'avec un audio, soit un nouvel enregistrement (`file`), soit
+son audio actuel trouvé (`platform_file`). Les autres restent listés, non
+cochables. Une expression ajoutée dont un mot ajouté manque au zip est
+signalée dans `warnings.txt`.
 
 ### Invariants (P)
 

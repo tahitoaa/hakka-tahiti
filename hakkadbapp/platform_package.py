@@ -6,18 +6,31 @@ au choix et ensemble :
 - les corrections « À faire » (ReviewComment, statut todo) : le JSON de
   l'élément tel que le dernier instantané le donne, la valeur proposée à la
   place de l'ancienne (même identifiant : e-reo met l'élément à jour) ;
-- les audios d'un dossier local : les .wav nommés selon la convention de
-  « À enregistrer » (voir audio_names), rattachés à leur élément.
+- les audios, de deux dossiers locaux :
+  - les nouveaux enregistrements : des .wav nommés d'après le pinyin ou les
+    caractères (« on1lok6.wav », « 我爱屋家.wav », voir audio_names),
+    rattachés à leur élément ;
+  - les audios de la plateforme : nommés d'après le champ « audio » de
+    l'élément (l'identifiant d'audio d'e-reo, « f47ec58a-….wav »).
+
+**Toujours avec son audio** : une correction ou un ajout n'est exportable
+(« exportable ») que s'il a un audio dans le zip -- un nouvel enregistrement
+(« file »), ou, pour un élément de la plateforme, son audio actuel trouvé
+dans le dossier de la plateforme (« platform_file »). Les autres restent
+dans la liste, non cochables, pour dire ce qui manque.
 
 Seuls les noms des .wav voyagent : le navigateur garde les fichiers et
 fabrique lui-même le zip (les requêtes vers Vercel sont limitées en taille).
 
-POST /api/plateforme/paquet  {"additions": bool, "corrections": bool, "names": ["on1lok6.wav", ...]}
-→ {"items": [{id, kind, origin, label, payload, file, has_audio, changes}],
+POST /api/plateforme/paquet  {"additions": bool, "corrections": bool, "names": ["on1lok6.wav", ...],
+                              "platform_names": ["f47ec58a-….wav", ...]}
+→ {"items": [{id, kind, origin, label, payload, file, platform_file, has_audio, exportable, changes}],
    "themes": {id: payload}, "unmatched": [noms], "warnings": [...]}
 
-Le champ « audio » est rempli par le navigateur avec le nom du fichier : la
-plateforme crée son propre identifiant d'audio à l'import."""
+Le champ « audio » d'un nouvel enregistrement est rempli par le navigateur
+avec le nom du fichier : la plateforme crée son propre identifiant d'audio à
+l'import. Un audio de la plateforme garde son champ « audio » (inchangé) et
+son fichier part dans le zip sous son nom."""
 import json
 import re
 
@@ -28,6 +41,7 @@ from .audio_names import HAN_RE, safe_stem
 from .models import LexiconAddition
 from .permissions import owner_required
 
+AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".ogg", ".webm", ".aac", ".flac")
 TO_SUPERSCRIPT = str.maketrans("12345678", "¹²³⁴⁵⁶⁷⁸")
 SYLLABLE_RE = re.compile(r"[a-zA-Züāáǎàēéěèīíǐìōóǒòūúǔù'’]+[0-8¹²³⁴⁵⁶⁷⁸_]?")
 
@@ -39,6 +53,16 @@ def _key(name):
     if name.lower().endswith(".wav"):
         name = name[:-4]
     return safe_stem(name).lower()
+
+
+def _audio_stem(name):
+    """« F47EC58A-….wav » → « f47ec58a-… » : le nom d'un audio de la
+    plateforme sans son extension, en minuscules."""
+    name = str(name or "").strip()
+    dot = name.rfind(".")
+    if dot > 0 and name[dot:].lower() in AUDIO_EXTENSIONS:
+        name = name[:dot]
+    return name.lower()
 
 
 def _theme_ids(names, theme_id_by_name):
@@ -197,7 +221,7 @@ def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
     return flagged
 
 
-def build(names=(), additions=False, corrections=False):
+def build(names=(), additions=False, corrections=False, platform_names=()):
     from . import expression_mesh
     from .views import split_target
 
@@ -208,6 +232,9 @@ def build(names=(), additions=False, corrections=False):
     files_by_key = {}
     for name in names:
         files_by_key.setdefault(_key(name), name)
+    platform_files = {}
+    for name in platform_names:
+        platform_files.setdefault(_audio_stem(name), name)
     warnings = []
     items = {}
     matched = set()
@@ -215,7 +242,8 @@ def build(names=(), additions=False, corrections=False):
     def item(item_id, kind, origin, payload, label):
         if item_id not in items:
             items[item_id] = {"id": item_id, "kind": kind, "origin": origin, "label": label, "payload": payload,
-                              "file": "", "has_audio": bool(payload.get("audio")), "changes": []}
+                              "file": "", "platform_file": "", "has_audio": bool(payload.get("audio")),
+                              "changes": []}
         return items[item_id]
 
     if corrections:
@@ -241,13 +269,31 @@ def build(names=(), additions=False, corrections=False):
         flagged = _flag_duplicates(pending, platform_words, platform_expressions, warnings)
         for item_id, (kind, payload, target) in _addition_payloads(pending, platform_words, theme_id_by_name, warnings).items():
             a = by_id[item_id]
-            name = files_by_key.get(_key(a.pinyin if kind == "word" else a.hanzi))
+            # Un mot d'après son pinyin, sinon ses caractères ; une expression
+            # d'après ses caractères, sinon son pinyin.
+            keys = (a.pinyin, a.hanzi) if kind == "word" else (a.hanzi, a.pinyin)
+            name = next((files_by_key[k] for k in map(_key, keys) if k and k in files_by_key), None)
             if name:
                 matched.add(name)
             if name or additions:
                 row = item(item_id, kind, "addition", payload, f"{target} — {a.french}")
                 row["file"] = name or ""
                 row["duplicate"] = flagged.get(item_id, "")
+
+    # L'audio actuel d'un élément de la plateforme, d'après son champ « audio ».
+    used_platform = set()
+    for it in items.values():
+        if it["origin"] == "platform" and it["has_audio"]:
+            it["platform_file"] = platform_files.get(_audio_stem(it["payload"].get("audio")), "")
+            if it["platform_file"]:
+                used_platform.add(it["platform_file"])
+        it["exportable"] = bool(it["file"] or it["platform_file"])
+        # (Seulement quand des audios ont été donnés : le résumé « À envoyer » n'en donne pas.)
+        if (names or platform_names) and not it["exportable"] and (it["changes"] or it["origin"] == "addition"):
+            what = "correction" if it["changes"] else "ajout"
+            where = ("son audio (« " + it["payload"].get("audio") + " ») n'est pas dans le dossier de la plateforme"
+                     if it["has_audio"] else "aucun enregistrement à son nom")
+            warnings.append(f"{it['label']} : {what} non exportable, {where}.")
 
     # Plusieurs éléments pour un même fichier (homophones) : tous gardés, signalés.
     count = {}
@@ -265,7 +311,8 @@ def build(names=(), additions=False, corrections=False):
                 themes[theme_id] = theme_payloads[theme_id]
     out = sorted(items.values(), key=lambda r: (r["origin"] != "platform", r["kind"] != "word", r["label"]))
     return {"items": out, "themes": themes,
-            "unmatched": sorted(n for n in names if n not in matched), "warnings": warnings}
+            "unmatched": sorted(n for n in names if n not in matched),
+            "platform_files_used": len(used_platform), "warnings": warnings}
 
 
 def relink_additions(words, expressions):
@@ -307,4 +354,7 @@ def package(request):
     except ValueError:
         return JsonResponse({"error": "Requête illisible."}, status=400)
     names = [str(n) for n in data.get("names") or [] if str(n).lower().endswith(".wav")][:5000]
-    return JsonResponse(build(names, additions=bool(data.get("additions")), corrections=bool(data.get("corrections"))))
+    platform_names = [str(n) for n in data.get("platform_names") or []
+                      if str(n).lower().endswith(AUDIO_EXTENSIONS)][:20000]
+    return JsonResponse(build(names, additions=bool(data.get("additions")), corrections=bool(data.get("corrections")),
+                              platform_names=platform_names))

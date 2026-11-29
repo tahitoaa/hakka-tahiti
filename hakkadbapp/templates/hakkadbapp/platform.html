@@ -30,6 +30,8 @@
   .plat-item small { color: #8C8478; }
   .plat-item .plat-change { flex-basis: 100%; padding-left: 1.6rem; font-size: 0.78rem; color: #065f46; }
   .plat-item .plat-replace { font-size: 0.78rem; color: #991b1b; }
+  .plat-item.is-blocked { opacity: 0.6; }
+  .plat-item .plat-noaudio { font-size: 0.75rem; font-weight: 600; color: #991b1b; }
   /* Mises à jour (PlatformDiff.js) */
   .diff-counts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0; }
   .diff-chip { font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 9999px; background: #F5EFE6; color: #544D45; }
@@ -75,7 +77,8 @@
     <h3>⤓ Préparer un zip pour e-reo</h3>
     <p class="plat-hint">
       Au format de la plateforme, à importer sur e-reo : au choix les ajouts validés ({{ n_additions }}), les corrections
-      « À faire » ({{ n_corrections }}) et les audios enregistrés (un dossier de .wav nommés comme dans « À enregistrer »).
+      « À faire » ({{ n_corrections }}) et les audios enregistrés.
+      <b>Chaque correction et chaque ajout part avec son audio</b> : sans audio, il ne peut pas aller dans le zip.
     </p>
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
   </section>
@@ -135,10 +138,20 @@
         <b>Ajouts validés</b> <small class="plat-hint">pas encore sur la plateforme : {{ n_additions }}</small></label>
       <label class="plat-choice"><input type="checkbox" name="corrections" {% if n_corrections %}checked{% endif %}>
         <b>Corrections « À faire »</b> <small class="plat-hint">{{ n_corrections }} ; l'élément de la plateforme, corrigé, avec le même identifiant</small></label>
+      <p class="plat-hint">Seuls les éléments qui ont leur audio peuvent aller dans le zip.</p>
       <div class="plat-choice">
-        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">Ajouter les audios d'un dossier…</button>
+        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">Nouveaux enregistrements…</button>
         <small class="plat-hint" data-pack="folder-status">aucun dossier choisi</small>
+        <small class="plat-hint" style="display:block">pour les ajouts (et les éléments sans audio) : <span class="plat-mono">pinyin.wav</span>
+          ou <span class="plat-mono">caractères.wav</span>, ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span></small>
         <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>
+      </div>
+      <div class="plat-choice">
+        <button type="button" class="plat-btn plat-btn-light" data-pack="pfolder">Audios de la plateforme…</button>
+        <small class="plat-hint" data-pack="pfolder-status">aucun dossier choisi</small>
+        <small class="plat-hint" style="display:block">pour les corrections : l'audio actuel, nommé d'après le champ « audio » de l'élément
+          (son identifiant e-reo, ex. <span class="plat-mono">f47ec58a-950a-….wav</span>)</small>
+        <input type="file" data-pack="pfolder-input" webkitdirectory multiple hidden>
       </div>
       <div class="plat-row"><button type="submit" class="plat-btn">Préparer la liste</button></div>
     </form>

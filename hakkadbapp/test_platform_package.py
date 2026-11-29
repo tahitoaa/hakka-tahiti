@@ -73,6 +73,36 @@ class RecordingsPackageTest(TestCase):
         r = build(additions=True)
         self.assertEqual([(i["id"], i["file"], i["origin"]) for i in r["items"]], [(a.platform_id, "", "addition")])
 
+    def test_only_items_with_their_audio_are_exportable(self):
+        """Une correction ou un ajout n'est exportable qu'avec son audio :
+        l'audio actuel de la plateforme (dossier nommé par le champ
+        « audio ») ou un nouvel enregistrement (pinyin.wav ou hanzi.wav)."""
+        w2 = Word.objects.create(french="moi", english="me", mandarin="", platform_id="w2")
+        w3 = Word.objects.create(french="aimer", english="", mandarin="", platform_id="w3")
+        for w in (w2, w3):
+            ReviewComment.objects.create(target_type="word", target_id=w.id, kind="correction", field="english",
+                                         current_value="", proposed_value="x", status="todo")
+        word = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
+        expr = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="我 爱 屋下",
+                                              pinyin="ngai2 oi4 wuk5ha1", french="J'aime chez moi")
+        other = LexiconAddition.objects.create(kind="word", status="validated", hanzi="斧", pinyin="bu3", french="hache")
+        for a in (word, expr, other):
+            a.refresh_from_db()
+        r = build(["屋下.wav", "ngai2oi4wuk5ha1.wav"], additions=True, corrections=True,
+                  platform_names=["UUID-1.WAV", "autre.mp3"])
+        by_id = {i["id"]: i for i in r["items"]}
+        # w2 : son audio actuel trouvé (casse et extension ignorées), son champ inchangé.
+        self.assertEqual((by_id["w2"]["platform_file"], by_id["w2"]["exportable"]), ("UUID-1.WAV", True))
+        self.assertEqual(by_id["w2"]["payload"]["audio"], "uuid-1")
+        # w3 : pas d'audio sur la plateforme, aucun enregistrement : non exportable.
+        self.assertFalse(by_id["w3"]["exportable"])
+        # Ajouts : un mot d'après ses caractères, une expression d'après son pinyin.
+        self.assertEqual((by_id[word.platform_id]["file"], by_id[word.platform_id]["exportable"]), ("屋下.wav", True))
+        self.assertEqual(by_id[expr.platform_id]["file"], "ngai2oi4wuk5ha1.wav")
+        self.assertFalse(by_id[other.platform_id]["exportable"])
+        self.assertEqual(r["platform_files_used"], 1)
+        self.assertTrue(any("hache" in w and "non exportable" in w for w in r["warnings"]))
+
     def test_todo_corrections_applied_to_the_platform_payload(self):
         w = Word.objects.create(french="maison", english="house", mandarin="", platform_id="w1")
         common = dict(target_type="word", target_id=w.id, kind="correction", field="english")
