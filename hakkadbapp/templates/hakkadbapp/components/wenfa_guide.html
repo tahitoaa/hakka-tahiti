@@ -1,0 +1,110 @@
+{# Onglet « Guide Wen Fa » de la page Prononciation : les tons et les conventions du Système de pinyin hakka
+   de Tahiti, d'après le Guide de prononciation de l'Association culturelle Wen Fa (février 2026).
+   Les tableaux détaillés du guide sont déjà dans les onglets « Consonnes » et « Voyelles et finales ». #}
+<style>
+  .wf { max-width: 52rem; color: #3A3430; font-size: 0.95rem; line-height: 1.55; }
+  .wf h3 { font-family: var(--font-display, inherit); font-size: 1.15rem; font-weight: 700; color: #3A3430; margin: 1.4rem 0 0.5rem;
+           padding-bottom: 0.2rem; border-bottom: 2px solid #ECE2D3; }
+  .wf h3:first-child { margin-top: 0.25rem; }
+  .wf p { margin: 0.45rem 0; }
+  .wf ul { list-style: disc; padding-left: 1.3rem; margin: 0.4rem 0; }
+  .wf li { margin: 0.2rem 0; }
+  .wf code { font-family: ui-monospace, monospace; font-size: 0.85em; background: #F6EFE4; padding: 0 0.25rem; border-radius: 0.25rem; }
+  .wf a { color: var(--color-brand, #9B1C1C); font-weight: 600; text-decoration: underline; }
+  .wf .hanzi { font-size: 1.1em; }
+  .wf-lead { font-size: 1.05rem; }
+  .wf-scroll { overflow-x: auto; }
+  .wf-table { border-collapse: collapse; width: 100%; background: #fff; font-size: 0.9rem; margin: 0.4rem 0; }
+  .wf-table th { background: var(--color-brand, #9B1C1C); color: #fff; text-align: left; font-weight: 700; padding: 0.4rem 0.6rem; }
+  .wf-table td { border-bottom: 1px solid #ECE2D3; padding: 0.35rem 0.6rem; vertical-align: top; }
+  .wf-table td:first-child { font-weight: 700; white-space: nowrap; }
+  .wf-note { background: #FDFAF5; border-left: 4px solid var(--color-brand, #9B1C1C); padding: 0.5rem 0.75rem; border-radius: 0.25rem; }
+  .wf-small { font-size: 0.82rem; color: #6E655C; }
+  .wf-source { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.6rem 0.8rem; border: 1px solid #ECE2D3;
+               border-radius: 0.6rem; background: #fff; }
+  .wf-tones { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
+  .wf-tone { background: #fff; border: 1px solid #ECE2D3; border-radius: 0.6rem; padding: 0.5rem; text-align: center; }
+  .wf-tone b { display: block; font-size: 1.1rem; }
+  .wf-tone svg { display: block; width: 100%; height: 3.2rem; margin: 0.2rem 0; }
+  .wf-tone small { display: block; color: #6E655C; font-size: 0.78rem; }
+</style>
+<div class="wf">
+  <div class="wf-source">
+    <span>D'après le <b>Guide de prononciation — Système de pinyin hakka de Tahiti</b> de l'Association culturelle Wen Fa (février 2026).</span>
+    <a href="https://wenfa.fr/wp-content/uploads/2026/02/WEN-FA-Systeme-Pinyin-Hakka-Tahiti-Guide-prononciation-Fevrier-2026.pdf"
+       target="_blank" rel="noopener">Le guide complet (PDF)</a>
+    <a href="https://wenfa.fr/systeme-de-pinyin-hakka-de-tahiti/" target="_blank" rel="noopener">wenfa.fr</a>
+  </div>
+
+  <h3>Le hakka de Tahiti</h3>
+  <p>Les premiers Chinois arrivés à Tahiti venaient pour la plupart de la région de Huiyang (<span class="hanzi">惠阳</span>), dans le
+    Guangdong : c'est ce hakka qu'on parle en Polynésie. Il a gardé des traits anciens, comme les consonnes finales -p, -t, -k que le
+    mandarin a perdues, et il a pris quelques mots au tahitien (« fa'ahou » encore, « oti » fini, « pauru » la totalité) ;
+    à l'inverse, le tahitien du quotidien dit « lam » pour la partie ventrale du thon.</p>
+
+  <h3>Les six tons</h3>
+  <p>Le hakka a six tons, le mandarin quatre (plus un ton neutre). Les tons sont plus brefs qu'en mandarin, et les tons 2 et 3 ne
+    remontent pas à la fin. Hauteur de 1 (grave) à 5 (aigu), du début à la fin de la syllabe :</p>
+  <div class="wf-tones">
+    {# y = 46 - (hauteur - 1) * 10 : 5 -> 6, 1 -> 46. Les tons 5 et 6, brefs (-p, -t, -k), s'arrêtent net. #}
+    <div class="wf-tone"><b>1</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 16 H72" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      44 · haut, plat<small>阴平</small></div>
+    <div class="wf-tone"><b>2</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 46 H72" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      11 · bas, plat<small>阳平</small></div>
+    <div class="wf-tone"><b>3</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 26 L72 46" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      31 · descend vers le bas<small>上声</small></div>
+    <div class="wf-tone"><b>4</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 6 L72 36" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      52 · descend d'en haut<small>去声</small></div>
+    <div class="wf-tone"><b>5</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 46 H36 M40 38 V52" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      11 · bas, bref<small>阴入</small></div>
+    <div class="wf-tone"><b>6</b><svg viewBox="0 0 80 52" aria-hidden="true"><path d="M8 6 H36 M40 0 V14" stroke="#9B1C1C" stroke-width="5" stroke-linecap="round" fill="none"/></svg>
+      55 · haut, bref<small>阳入</small></div>
+  </div>
+  <div class="wf-scroll"><table class="wf-table">
+    <thead><tr><th>Ton</th><th>Exemples du guide</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><span class="hanzi">舐</span> she1 lécher · <span class="hanzi">沙</span> sa1 sable · <span class="hanzi">妈妈</span> ma2ma1 maman</td></tr>
+      <tr><td>2</td><td><span class="hanzi">齐</span> ce2 au complet · <span class="hanzi">蛇</span> sha2 serpent · <span class="hanzi">麻</span> ma2 jute · <span class="hanzi">湖</span> fu2 lac</td></tr>
+      <tr><td>3</td><td><span class="hanzi">洗</span> se3 laver · <span class="hanzi">撒</span> sa3 arroser · <span class="hanzi">马</span> ma3 cheval · <span class="hanzi">老虎</span> lao3fu3 tigre</td></tr>
+      <tr><td>4</td><td><span class="hanzi">世</span> she4 génération · <span class="hanzi">射</span> sa4 tirer à l'arc · <span class="hanzi">骂</span> ma4 gronder · <span class="hanzi">父母</span> fu4mu1 parents</td></tr>
+      <tr><td>5</td><td><span class="hanzi">色</span> set5 couleur · <span class="hanzi">杀</span> sat5 décapiter · <span class="hanzi">袜</span> mat5 chaussette · <span class="hanzi">福</span> fuk5 bonheur</td></tr>
+      <tr><td>6</td><td><span class="hanzi">舌</span> shet6 langue · <span class="hanzi">煠</span> sap6 cuire dans l'eau · <span class="hanzi">麦</span> mak6 blé · <span class="hanzi">佛</span> fut6 bouddhisme</td></tr>
+    </tbody>
+  </table></div>
+  <p class="wf-small">Le schéma de hauteur des tons du guide vient de l'ouvrage « Hakka Mauritians ».</p>
+
+  <h3>Le système d'écriture</h3>
+  <p>La notation de Wen Fa part du pinyin hakka de Meixian (<span class="hanzi">客家话拼音方案</span>, Guangdong, 1960), adapté au hakka
+    de Huiyang parlé en Polynésie :</p>
+  <ul>
+    <li><b>w</b> remplace le v de Meixian ;</li>
+    <li><b>e</b> simple pour le son è (Meixian écrit ê) ;</li>
+    <li>les consonnes <b>ng, sh, ch, zh</b> sont ajoutées ;</li>
+    <li>les finales des tons 5 et 6 s'écrivent <b>-p, -t, -k</b> (Meixian écrit -b, -d, -g).</li>
+  </ul>
+  <p>Une syllabe a trois parties : une consonne initiale, une finale et un ton. Ex. <code>cung1</code> : initiale c, finale ung, ton 1.
+    Il y a 19 consonnes initiales, plus sh, ch, zh, ng et l'initiale « vide » (la syllabe commence par une voyelle).</p>
+
+  <h3>s / sh, c / ch, z / zh</h3>
+  <p>Dans le sud de la Chine, sh, ch et zh se prononcent s, c et z ; la différence ne reste qu'à l'écrit. En Polynésie, on entend les
+    deux selon les familles. Le guide les tient pour interchangeables : une seule écriture est donnée, chacun prononce comme il
+    lui est le plus naturel.</p>
+
+  <h3>Règles des finales</h3>
+  <ul>
+    <li>Une syllabe sans consonne initiale qui commence par le son i s'écrit avec <b>y</b> : <span class="hanzi">腰</span> yao1 la taille.</li>
+    <li>Devant i, <b>x</b>, <b>j</b> et <b>q</b> remplacent s, z et ch : <span class="hanzi">西</span> xi1 ouest, <span class="hanzi">姊妹</span> ji3moi4 sœurs, <span class="hanzi">七</span> qit5 sept.</li>
+    <li>Devant i, <b>w</b> est suivi de u pour éviter l'ambiguïté : <span class="hanzi">围</span> wui2 entourer (et non wi2).</li>
+    <li>Les consonnes finales <b>-k, -p, -t</b> ne viennent qu'aux tons 5 et 6 ; jamais aspirées, toujours brèves.</li>
+    <li>Le <b>u</b> presque muet de ua, uai, uan, uon, uong, ued… peut tomber : <span class="hanzi">瓜</span> ga1 courge,
+      <span class="hanzi">关</span> gan1 fermer, <span class="hanzi">光</span> gong1 lumière, <span class="hanzi">国</span> get5 pays.</li>
+    <li>De même le <b>i</b> presque muet de iuk, iai, ien… : <span class="hanzi">六</span> luk5 six, <span class="hanzi">介绍</span> gai4shao3 présenter,
+      <span class="hanzi">天</span> ten1 ciel.</li>
+    <li><b>ü</b> : un e long fermé qui finit sur un ou fermé, après s, z, c : <span class="hanzi">孔子</span> kung3zü3 Confucius,
+      <span class="hanzi">意思</span> yi4sü1 sens.</li>
+  </ul>
+
+  <p class="wf-note">Les tableaux détaillés du guide (consonnes avec exemples, et toutes les combinaisons de voyelles et de finales,
+    avec le pinyin mandarin en regard) sont dans les onglets <a href="#consonnes" data-prgo="consonnes">Consonnes</a> et
+    <a href="#voyelles" data-prgo="voyelles">Voyelles et finales</a>.</p>
+</div>
