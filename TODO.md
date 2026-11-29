@@ -24,6 +24,13 @@ Liste des demandes en cours. Les propositions d'amélioration sont dans
   Saisie) et règles induites (onglet « Induites » : constructions comptées, inventaire des catégories,
   « Créer la règle ») commités, pas déployés.
 
+## Nouvelles demandes (28/11/2026)
+
+- [ ] **À enregistrer : revoir l'affichage des expressions** pour qu'il soit plus
+  cohérent avec le reste de l'onglet Saisie.
+- [ ] **Remarques de l'IA sur les majuscules** : l'IA signale toujours les majuscules ;
+  les traiter automatiquement pour tous les ajouts en attente (pas encore sur la plateforme).
+
 ## En attente d'une action ou d'une décision
 
 - [ ] **OCR de nuit des documents scannés** (`tools/ocr_nuit.py`, 02:00-08:00) :
