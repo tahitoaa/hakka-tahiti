@@ -181,6 +181,14 @@
                 clearTimeout(this.meaningTimer);
                 this.meaningTimer = setTimeout(() => this.renderMeaning(), 250);
             }));
+            document.getElementById('saisie-style-warning')?.addEventListener('click', (event) => {
+                const b = event.target.closest('[data-style-fix]');
+                if (!b) return;
+                const input = this.el[b.dataset.styleFix];
+                input.value = SaisieEntry.styleFix(input.value, this.kind, { properNoun: /nom propre/i.test(this.wordType()) });
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                this.renderMeaning();
+            });
             document.getElementById('saisie-kind-warning')?.addEventListener('click', (event) => {
                 const b = event.target.closest('[data-switch-kind]');
                 if (b) this.switchKind(b.dataset.switchKind);
@@ -524,7 +532,27 @@
          *  additions (same kind, not rejected) sharing a French or English
          *  sense with the entry -- possible duplicates written otherwise
          *  (same rule as the Suivi's « Doublons », addition_duplicates.py). */
+        /** ⚠ sous les traductions quand le style du lexique n'est pas suivi
+         *  (SaisieEntry.styleIssues), avec « Corriger » quand c'est possible. */
+        renderStyleWarning() {
+            const box = document.getElementById('saisie-style-warning');
+            if (!box) return;
+            const properNoun = /nom propre/i.test(this.wordType());
+            const rows = [['french', 'Français'], ['english', 'Anglais']].map(([field, label]) => {
+                const input = this.el[field];
+                if (input.readOnly) return '';
+                const issues = SaisieEntry.styleIssues(input.value, this.kind, { properNoun });
+                if (!issues.length) return '';
+                const fix = SaisieEntry.styleFix(input.value, this.kind, { properNoun });
+                return `<div class="saisie-kind-warning">⚠ ${label} : ${issues.map((i) => escapeHtml(i.message)).join(' ; ')}.
+                    ${fix && fix !== input.value ? `<button type="button" data-style-fix="${field}"
+                        title="${escapeHtml(fix)}">Corriger</button>` : ''}</div>`;
+            }).join('');
+            box.innerHTML = rows;
+        }
+
         renderMeaning() {
+            this.renderStyleWarning();
             const el = document.getElementById('saisie-meaning');
             if (!el) return;
             const fr = SaisieEntry.senses(this.el.french.value, 'fr');

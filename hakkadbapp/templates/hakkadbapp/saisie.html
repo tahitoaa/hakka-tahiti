@@ -182,13 +182,21 @@
 
     <div class="grid sm:grid-cols-2 gap-3">
       <div>
-        <label for="saisie-french" class="block text-sm font-semibold text-gray-700 mb-1">Français</label>
+        <div class="text-sm font-semibold text-gray-700 mb-1"><label for="saisie-french">Français</label>
+          <details class="help-tip"><summary aria-label="Aide : style du lexique">ⓘ</summary><div>
+          <b>Style du lexique</b> (français et anglais) :
+          <b>mot</b> : court, en minuscules (sauf nom propre), sans point final ; les sens proches séparés par des virgules,
+          une précision entre parenthèses : <i>maison, foyer (la famille)</i>.
+          <b>Expression</b> : écrite comme une phrase, avec une majuscule au début : <i>On apprend à tout âge</i>.
+          Un ⚠ s'affiche sous les traductions quand le style n'est pas suivi.</div></details></div>
         <input id="saisie-french" type="text" class="w-full min-h-11 px-3 py-2 border border-gray-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-brand-gold">
       </div>
       <div>
         <label for="saisie-english" class="block text-sm font-semibold text-gray-700 mb-1">Anglais <span class="font-normal text-gray-500">(obligatoire pour proposer)</span></label>
         <input id="saisie-english" type="text" class="w-full min-h-11 px-3 py-2 border border-gray-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-brand-gold">
       </div>
+      <!-- Style du lexique (Saisie.js renderStyleWarning, SaisieEntry.styleIssues). -->
+      <div id="saisie-style-warning" class="sm:col-span-2" aria-live="polite"></div>
       <!-- « Même sens » (Saisie.js renderMeaning): lexicon words and additions sharing a sense. -->
       <div id="saisie-meaning" class="sm:col-span-2" aria-live="polite"></div>
       <div>

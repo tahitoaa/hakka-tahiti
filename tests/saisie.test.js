@@ -371,6 +371,26 @@ test("an addition edited: read back with its stored readings pinned", () => {
   assert.equal(entry.check()[0].status, "known");
 });
 
+test("Style du lexique : minuscules et pas de point pour un mot, majuscule pour une expression", () => {
+  const { context } = load();
+  const E = context.SaisieEntry;
+  const msgs = (t, k, o) => [...E.styleIssues(t, k, o).map((i) => i.message)];
+  assert.deepEqual(msgs("maison, foyer (la famille)", "word"), []);
+  assert.deepEqual(msgs("On apprend à tout âge", "expression"), []);
+  assert.deepEqual(msgs("We learn at any age.", "expression"), []);
+  assert.equal(E.styleFix("Maison.", "word"), "maison");
+  assert.equal(E.styleFix("manger ; repas", "word"), "manger, repas");
+  assert.equal(E.styleFix("on apprend à tout âge", "expression"), "On apprend à tout âge");
+  assert.equal(E.styleFix("  maison  ", "word"), "maison");
+  // Nom propre, sigle, « etc. », points de suspension, longue explication : rien.
+  assert.deepEqual(msgs("Papeete", "word", { properNoun: true }), []);
+  assert.deepEqual(msgs("ADN", "word"), []);
+  assert.deepEqual(msgs("fruits, légumes, etc.", "word"), []);
+  assert.deepEqual(msgs("à propos de ...", "word"), []);
+  assert.deepEqual(msgs("particule modale. elle adoucit le ton.", "word"), []);
+  assert.deepEqual(msgs("", "word"), []);
+});
+
 test("« Même sens »: translations read as the server reads them (addition_duplicates.senses)", () => {
   const { context } = load();
   const senses = (t, lang) => [...context.SaisieEntry.senses(t, lang)].sort();
