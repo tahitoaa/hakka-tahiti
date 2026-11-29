@@ -91,9 +91,13 @@
 
     const dirOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
     const AUDIO_EXT = ['.wav', '.mp3', '.m4a', '.ogg', '.webm', '.aac', '.flac'];
+    /** Le nom d'un audio sans son extension, en minuscules ; '' si ce n'est pas
+     *  un audio. Les exports d'e-reo nomment leurs audios par leur seul
+     *  identifiant, **sans extension** (« 3d818b85-c125-… ») : gardés aussi. */
     const audioStem = (name) => {
         const dot = name.lastIndexOf('.');
-        return dot > 0 && AUDIO_EXT.includes(name.slice(dot).toLowerCase()) ? name.slice(0, dot).toLowerCase() : '';
+        if (dot <= 0) return name.toLowerCase();
+        return AUDIO_EXT.includes(name.slice(dot).toLowerCase()) ? name.slice(0, dot).toLowerCase() : '';
     };
 
     /* ---- 1. Enregistrements : les sous-dossiers du plus récent au plus vieux ----
