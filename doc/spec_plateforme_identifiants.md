@@ -39,7 +39,10 @@ une erreur n'importe rien.
 4. **Maillage** : chaque expression est découpée selon les syllabes de son
    `target` (une syllabe = un caractère ; un jeton sans ton = ponctuation,
    aussi long que son texte) ; chaque segment est relié au mot de même
-   caractères **et même lecture**.
+   caractères **et même lecture** : si ces caractères sont un mot connu sous
+   plusieurs lectures (homographes), la lecture du `target` est ajoutée en
+   précision (`着:chok⁵`), comparée exactement au pinyin de chaque candidat ;
+   une lecture inconnue est forcée (`浪(lang4)`, sans mot relié).
 5. **Re-pointer** chaque remarque / réglage IA sur l'élément qui a le même
    `pid`. Sans `pid` correspondant : laissé orphelin (jamais déplacé vers un
    autre élément), compté dans `orphaned`.
@@ -61,7 +64,7 @@ Hors d'atteinte du reset (ne bougent jamais à l'import) : `ExpressionNote`,
 | I2 | Réimporter le même export ne change ni les `pid`, ni le maillage | idem |
 | I3 | Une traduction corrigée sur e-reo met l'élément à jour **en place** (même `pid`, rien de créé) | `test_corrected_translations_update_in_place` |
 | I4 | Le maillage `ExpressionWord` d'une expression = ses `components`, dans l'ordre du `target` | `test_mesh_follows_the_platform_components` |
-| I5 | Deux homographes (mêmes caractères, autre lecture) : le maillage suit la lecture | `test_homograph_linked_by_its_reading` — **défaut connu** |
+| I5 | Deux homographes (mêmes caractères, autre lecture) : le maillage suit la lecture, exactement | `test_homograph_linked_by_its_reading`, `test_homograph_reading_matched_exactly` |
 | I6 | Remarques et maillage édité suivent le `pid`, même si l'ordre des clés Django change | `test_remarks_and_edited_mesh_follow_the_platform_id` |
 | I7 | Élément retiré de la plateforme : sa remarque reste orpheline, jamais déplacée | `test_remark_on_a_removed_item_is_not_moved_to_another` |
 | I8 | Ajout reçu sous son propre `pid` : plus en attente, un seul élément | `test_addition_kept_under_its_own_id_is_no_longer_pending` |
@@ -115,20 +118,17 @@ caractères (expression) donnent son nom ; homophones → avertissement.
 | P4 | Correction + audio + ajouts : chaque `pid` une seule fois | `test_correction_audio_and_addition_never_duplicate_an_id` |
 | P5 | Un ajout déjà sur la plateforme (même `pid`) n'est plus proposé | `test_addition_already_on_the_platform_is_not_proposed` |
 | P6 | Maillage des ajouts : `pid` de la plateforme ou de l'ajout, aucun `pid` réattribué | `test_addition_mesh_uses_platform_ids_and_new_word_ids` |
-| P7 | Un ajout de même clé de contenu qu'un élément de la plateforme est signalé | `test_addition_identical_to_a_platform_word_is_flagged` — **défaut connu** |
+| P7 | Un ajout de même clé de contenu qu'un élément de la plateforme, ou qu'un autre ajout de l'envoi, est signalé et décoché par défaut | `test_addition_identical_to_a_platform_word_is_flagged`, `test_two_identical_additions_flagged` |
 | P8 | Un mot de la plateforme utilisé par une expression ajoutée reçoit l'`in_expression` complété | `test_platform_word_used_by_a_new_expression_gets_its_in_expression` — **défaut connu, à confirmer** |
 
-## 4. Défauts connus (tests `expectedFailure`)
+## 4. Défauts
 
-1. **I5 — homographes à l'import.** L'étape 4 relie un segment au mot par ses
-   seuls caractères ; quand les deux lectures sont des mots connus, le premier
-   par ordre de traduction est pris, pas celui de la plateforme. Le maillage
-   local diverge alors de `components`. Correction proposée : relier d'abord
-   par `components` (le `pid` donné par la plateforme), puis seulement à
-   défaut par caractères + lecture.
-2. **P7 — faux nouveaux.** Un ajout identique (clé de contenu) à un élément
-   déjà sur la plateforme part comme nouveau : doublon sur e-reo. Correction
-   proposée : avertissement dans le zip, et ne pas le cocher par défaut.
+Corrigés le 28/11/2026 :
+1. **I5 — homographes à l'import** : précision de lecture `着:chok⁵` (étape 4).
+2. **P7 — faux nouveaux** : avertissement dans le zip, ajout décoché par défaut
+   (il reste proposé : un homonyme, même hakka et autre sens, est légitime).
+
+Restant (test `expectedFailure`) :
 3. **P8 — maillage à sens unique.** L'expression ajoutée pointe vers `w2`,
    mais `w2` n'est pas dans le zip avec son `in_expression` complété. Dépend
    de ce que fait e-reo à l'import (recalcule-t-il `in_expression` depuis
@@ -136,6 +136,10 @@ caractères (expression) donnent son nom ; homophones → avertissement.
    plateforme, copie de l'instantané avec seulement `in_expression` complété.
 
 ## 5. Limites restantes
+
+- Homonymes vrais (mêmes caractères, **même** lecture, autre sens) : l'import
+  ne peut pas les distinguer par le `target` ; le premier par ordre de
+  traduction est relié, quel que soit le `components` de la plateforme.
 
 - La liaison des ajouts (étape 6) repose sur la clé de contenu : un ajout dont
   e-reo a corrigé le pinyin ou les caractères à la réception n'est pas relié,

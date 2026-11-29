@@ -12,8 +12,8 @@ Invariants vérifiés (voir doc/spec_plateforme_identifiants.md) :
   un ajout déjà reçu par e-reo (même identifiant, ou relié au sien) n'est
   plus proposé.
 
-Les cas marqués @expectedFailure sont des défauts connus, laissés visibles
-(ils passeront en « unexpected success » une fois corrigés).
+Le cas marqué @expectedFailure est un défaut connu, laissé visible (il
+passera en « unexpected success » une fois corrigé).
 
 Run: python manage.py test hakkadbapp.test_platform_roundtrip --settings=hakkadbapp.settings_test
 """
@@ -84,13 +84,25 @@ class ImportIdentityTest(TestCase):
         run_import(*corpus(), "export.zip")
         self.assertEqual(mesh()["e1"], ["w2", "w3", "w1"])
 
-    @unittest.expectedFailure
     def test_homograph_linked_by_its_reading(self):
-        # Défaut connu : l'import relie un mot de l'expression par ses seuls
-        # caractères (components ignoré) ; deux homographes connus -> le
-        # premier par ordre de traduction (« porter », w4), pas chok⁵ (w5).
+        # Deux homographes connus : sur ses seuls caractères, le segment irait
+        # au premier par ordre de traduction (« porter », w4) ; la lecture du
+        # target (chok⁵) est ajoutée en précision, « 着:chok⁵ ».
         run_import(*corpus(), "export.zip")
         self.assertEqual(mesh()["e2"], ["w2", "w5"])
+        self.assertEqual(Expression.objects.get(platform_id="e2").text, "我 着:chok⁵")
+        self.assertEqual(mesh()["e1"], ["w2", "w3", "w1"])  # sans homographe : texte inchangé
+        self.assertEqual(Expression.objects.get(platform_id="e1").text, "我 爱 屋家")
+
+    def test_homograph_reading_matched_exactly(self):
+        # « a¹ » est contenu dans « ka¹ » : la précision doit viser la lecture exacte.
+        words, expressions, themes = corpus()
+        words["wa"] = w("a¹ 阿", "préfixe")
+        words["wk"] = w("ka¹ 阿", "autre lecture (plus long à trier)")
+        expressions["ea"] = e("ka¹ ngai² 阿我", "test", {"ka¹ 阿": "wk", "ngai² 我": "w2"})
+        expressions["eb"] = e("a¹ ngai² 阿我", "test bis", {"a¹ 阿": "wa", "ngai² 我": "w2"})
+        run_import(words, expressions, themes, "export.zip")
+        self.assertEqual((mesh()["ea"], mesh()["eb"]), (["wk", "w2"], ["wa", "w2"]))
 
     def test_reimporting_the_same_export_changes_nothing(self):
         run_import(*corpus(), "export.zip")
@@ -271,14 +283,29 @@ class PackageTest(TestCase):
         # Aucun identifiant de la plateforme n'est réattribué à un ajout.
         self.assertFalse(set(by_id) & (set(WORDS) | set(EXPRESSIONS)))
 
-    @unittest.expectedFailure
     def test_addition_identical_to_a_platform_word_is_flagged(self):
-        # Défaut connu : un ajout validé qui a les mêmes caractères et le même
-        # pinyin qu'un mot déjà sur la plateforme (autre identifiant) part
-        # comme un mot nouveau -> doublon sur e-reo, sans avertissement.
-        LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋家", pinyin="wuk5 ka1", french="maison")
+        # Mêmes caractères et même pinyin qu'un mot déjà sur la plateforme
+        # (autre identifiant) : signalé, et marqué pour être décoché dans le
+        # formulaire (homonyme légitime possible : reste proposé).
+        a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋家", pinyin="wuk5 ka1", french="foyer")
+        ok = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1")
+        a.refresh_from_db(); ok.refresh_from_db()
         r = build(additions=True)
-        self.assertTrue(any("déjà sur la plateforme" in m for m in r["warnings"]), r["warnings"])
+        self.assertTrue(any("déjà sur la plateforme (w1" in m for m in r["warnings"]), r["warnings"])
+        by_id = {i["id"]: i for i in r["items"]}
+        self.assertIn("w1", by_id[a.platform_id]["duplicate"])
+        self.assertEqual(by_id[ok.platform_id]["duplicate"], "")
+
+    def test_two_identical_additions_flagged(self):
+        a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
+        b = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk⁵ha¹", french="à la maison")
+        r = build(additions=True)
+        flagged = [i for i in r["items"] if i["duplicate"]]
+        self.assertEqual(len(flagged), 1)
+        self.assertTrue(any("doublon avec un autre ajout" in m for m in r["warnings"]))
+        # Une autre lecture n'est pas un doublon.
+        LexiconAddition.objects.filter(id=b.id).update(pinyin="wuk5 ha2")
+        self.assertEqual([i for i in build(additions=True)["items"] if i["duplicate"]], [])
 
     @unittest.expectedFailure
     def test_platform_word_used_by_a_new_expression_gets_its_in_expression(self):

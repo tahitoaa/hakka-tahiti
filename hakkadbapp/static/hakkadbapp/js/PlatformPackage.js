@@ -115,7 +115,8 @@
         const kind = item.kind === 'word' ? 'Mot' : 'Expression';
         const replace = item.file && item.has_audio
             ? ` <label class="plat-replace"><input type="checkbox" data-replace="${i}"> remplacer son audio</label>` : '';
-        const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('');
+        const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
+            + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
         return `<div class="plat-item"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}>
             ${esc(item.label)}</label> <small>${kind}${item.file ? ` · ${esc(item.file)}` : ''}</small>${replace}${changes}</div>`;
     }
@@ -123,7 +124,7 @@
     function render(additions) {
         const groups = { corrections: [], audio: [], replace: [], added: [] };
         result.items.forEach((item, i) => {
-            if (item.origin === 'addition') groups.added.push(row(item, i, additions || !!item.file));
+            if (item.origin === 'addition') groups.added.push(row(item, i, !item.duplicate && (additions || !!item.file)));
             else if (item.changes.length) groups.corrections.push(row(item, i, true));
             else if (item.has_audio) groups.replace.push(row(item, i, false));
             else groups.audio.push(row(item, i, true));

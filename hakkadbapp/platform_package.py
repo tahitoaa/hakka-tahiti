@@ -161,6 +161,42 @@ def _corrections(platform_words, platform_expressions, warnings):
     return out
 
 
+def _content_key(kind, hanzi, pinyin):
+    """Mêmes caractères et même pinyin, sans signe ni espace (comme
+    relink_additions)."""
+    return kind, safe_stem(hanzi), safe_stem(pinyin).lower()
+
+
+def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
+    """Avertit des ajouts qui créeraient un doublon sur e-reo : même contenu
+    qu'un élément déjà sur la plateforme (sous un autre identifiant), ou
+    qu'un autre ajout du même envoi. Ils restent proposés, non cochés : un
+    homonyme (même hakka, autre sens) est légitime, c'est à vérifier.
+    Renvoie {platform_id de l'ajout: message}."""
+    from .views import split_target
+
+    on_platform = {}
+    for kind, corpus in (("word", platform_words), ("expression", platform_expressions)):
+        for item_id, payload in corpus.items():
+            pinyin, hanzi = split_target((payload.get("translations") or {}).get("target", ""))
+            on_platform.setdefault(_content_key(kind, hanzi, pinyin), []).append(
+                f"{item_id} « {(payload.get('translations') or {}).get('primary', '')} »")
+    seen, flagged = {}, {}
+    for a in pending:
+        key = _content_key(a.kind, a.hanzi, a.pinyin)
+        if not key[1]:
+            continue
+        if key in on_platform:
+            flagged[a.platform_id] = (f"« {a.hanzi} {a.pinyin} » ({a.french}) : déjà sur la plateforme "
+                                      f"({', '.join(on_platform[key])}) -- doublon si c'est le même sens.")
+        elif key in seen:
+            flagged[a.platform_id] = f"« {a.hanzi} {a.pinyin} » : doublon avec un autre ajout de cet envoi ({seen[key].french})."
+        if a.platform_id in flagged:
+            warnings.append(flagged[a.platform_id])
+        seen.setdefault(key, a)
+    return flagged
+
+
 def build(names=(), additions=False, corrections=False):
     from . import expression_mesh
     from .views import split_target
@@ -202,13 +238,16 @@ def build(names=(), additions=False, corrections=False):
         pending = [a for a in LexiconAddition.objects.filter(status=LexiconAddition.STATUS_VALIDATED)
                    if a.platform_id not in platform_words and a.platform_id not in platform_expressions]
         by_id = {a.platform_id: a for a in pending}
+        flagged = _flag_duplicates(pending, platform_words, platform_expressions, warnings)
         for item_id, (kind, payload, target) in _addition_payloads(pending, platform_words, theme_id_by_name, warnings).items():
             a = by_id[item_id]
             name = files_by_key.get(_key(a.pinyin if kind == "word" else a.hanzi))
             if name:
                 matched.add(name)
             if name or additions:
-                item(item_id, kind, "addition", payload, f"{target} — {a.french}")["file"] = name or ""
+                row = item(item_id, kind, "addition", payload, f"{target} — {a.french}")
+                row["file"] = name or ""
+                row["duplicate"] = flagged.get(item_id, "")
 
     # Plusieurs éléments pour un même fichier (homophones) : tous gardés, signalés.
     count = {}
