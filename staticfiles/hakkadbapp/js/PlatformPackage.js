@@ -1,12 +1,14 @@
 /* PlatformPackage.js — page « Plateforme » → « Préparer un zip pour e-reo ».
 
-   Un formulaire : ajouts validés, corrections « À faire », audios d'un
-   dossier local (les .wav nommés comme dans « À enregistrer », sous-dossiers
-   compris), au choix. Les noms des .wav seuls partent au serveur
-   (/api/plateforme/paquet), qui renvoie les éléments au format JSON de la
-   plateforme. Puis une liste à cocher : corrections, ajouts et éléments sans
-   audio cochés ; un audio qui remplacerait celui de la plateforme ne l'est
-   pas (« remplacer son audio »). Le zip est fait ici (les audios ne quittent
+   Un formulaire : ajouts validés, corrections « À faire », et deux dossiers
+   locaux d'audios (sous-dossiers compris) : les nouveaux enregistrements
+   (pinyin.wav ou caractères.wav, comme dans « À enregistrer ») et les audios
+   de la plateforme (nommés d'après le champ « audio » de l'élément). Les noms
+   seuls partent au serveur (/api/plateforme/paquet), qui renvoie les
+   éléments au format JSON de la plateforme. Puis une liste à cocher :
+   **une correction ou un ajout sans audio ne peut pas être coché** ; un
+   nouvel audio qui remplacerait celui de la plateforme ne l'est pas
+   (« remplacer son audio ») : l'audio actuel part alors avec l'élément. Le zip est fait ici (les audios ne quittent
    pas l'ordinateur) : wordCorpus.json, expressionCorpus.json,
    themeCorpus.json et les .wav à la racine ; le champ « audio » d'un élément
    avec un nouvel audio est le nom de son fichier (e-reo crée son
@@ -68,22 +70,30 @@
     const opener = document.getElementById('plat-pack-open');
     if (!dialog || !opener) return;
     const $ = (name) => dialog.querySelector(`[data-pack="${name}"]`);
-    const form = $('form'), list = $('list'), status = $('status'), go = $('zip'), folderInput = $('folder-input');
-    let files = new Map(), doubles = [], result = null;
+    const form = $('form'), list = $('list'), status = $('status'), go = $('zip');
+    let files = new Map(), doubles = [], platformFiles = new Map(), result = null;
 
     opener.addEventListener('click', () => dialog.showModal());
     $('close').addEventListener('click', () => dialog.close());
-    $('folder').addEventListener('click', () => folderInput.click());
-    folderInput.addEventListener('change', () => {
-        files = new Map();
-        doubles = [];
-        for (const f of folderInput.files) {
-            if (!/\.wav$/i.test(f.name)) continue;
-            if (files.has(f.name)) doubles.push(f.name); else files.set(f.name, f);
-        }
-        folderInput.value = '';
-        $('folder-status').textContent = files.size ? `${plural(files.size, 'fichier')} .wav` : 'aucun .wav dans ce dossier';
-    });
+
+    /** Un bouton « dossier » : ses fichiers dont le nom passe `test`, par nom
+     *  (le premier gardé si un nom revient), puis `done(map, doublons)`. */
+    function folder(name, test, label, done) {
+        const input = $(`${name}-input`);
+        $(name).addEventListener('click', () => input.click());
+        input.addEventListener('change', () => {
+            const map = new Map(), twice = [];
+            for (const f of input.files) {
+                if (!test.test(f.name)) continue;
+                if (map.has(f.name)) twice.push(f.name); else map.set(f.name, f);
+            }
+            input.value = '';
+            $(`${name}-status`).textContent = map.size ? `${plural(map.size, 'fichier')} ${label}` : `aucun fichier ${label} dans ce dossier`;
+            done(map, twice);
+        });
+    }
+    folder('folder', /\.wav$/i, '.wav', (map, twice) => { files = map; doubles = twice; });
+    folder('pfolder', /\.(wav|mp3|m4a|ogg|webm|aac|flac)$/i, 'audio', (map) => { platformFiles = map; });
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -96,7 +106,7 @@
             const r = await fetch('/api/plateforme/paquet', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
-                body: JSON.stringify({ additions, corrections, names: [...files.keys()] }),
+                body: JSON.stringify({ additions, corrections, names: [...files.keys()], platform_names: [...platformFiles.keys()] }),
             });
             result = await r.json();
             if (!r.ok) throw new Error(result.error || r.status);
@@ -113,25 +123,35 @@
      *  celui de la plateforme, une seconde case « remplacer l'audio ». */
     function row(item, i, checked) {
         const kind = item.kind === 'word' ? 'Mot' : 'Expression';
-        const replace = item.file && item.has_audio
+        // Sans audio (ni nouvel enregistrement, ni audio actuel trouvé) : case désactivée.
+        const blocked = !item.exportable;
+        // « Remplacer » n'a de sens que si l'audio actuel est là pour partir à sa place.
+        const replace = item.file && item.platform_file
             ? ` <label class="plat-replace"><input type="checkbox" data-replace="${i}"> remplacer son audio</label>` : '';
+        const audio = blocked
+            ? ` <span class="plat-noaudio">🔇 ${item.has_audio ? `audio « ${esc(item.payload.audio)} » absent du dossier de la plateforme`
+                : 'aucun enregistrement à son nom'}</span>`
+            : ` <small>🔊 ${esc(item.platform_file && !item.file ? item.platform_file : item.file)}${item.file && item.platform_file ? ` (actuel : ${esc(item.platform_file)})` : ''}</small>`;
         const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
             + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
-        return `<div class="plat-item"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}>
-            ${esc(item.label)}</label> <small>${kind}${item.file ? ` · ${esc(item.file)}` : ''}</small>${replace}${changes}</div>`;
+        return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked && !blocked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
+            ${esc(item.label)}</label> <small>${kind}</small>${audio}${replace}${changes}</div>`;
     }
 
     function render(additions) {
         const groups = { corrections: [], audio: [], replace: [], added: [] };
         result.items.forEach((item, i) => {
-            if (item.origin === 'addition') groups.added.push(row(item, i, !item.duplicate && (additions || !!item.file)));
+            if (item.origin === 'addition') groups.added.push(row(item, i, !item.duplicate));
             else if (item.changes.length) groups.corrections.push(row(item, i, true));
             else if (item.has_audio) groups.replace.push(row(item, i, false));
             else groups.audio.push(row(item, i, true));
         });
         const section = (title, rows) => rows.length
             ? `<section class="plat-section"><h4>${title} (${rows.length})</h4>${rows.join('')}</section>` : '';
+        const blocked = result.items.filter((it) => !it.exportable).length;
         list.innerHTML = [
+            blocked ? `<p class="plat-hint" style="color:#991b1b">🔇 ${plural(blocked, 'élément')} sans audio, non cochable${blocked > 1 ? 's' : ''} :
+                ajoutez l'enregistrement, ou le dossier des audios de la plateforme.</p>` : '',
             section('Corrections', groups.corrections),
             section('Ajouts validés (nouveaux éléments)', groups.added),
             section('Audios, éléments sans audio sur la plateforme', groups.audio),
@@ -151,16 +171,19 @@
         if (result) update();
     });
 
-    /** [{ item, audio: bool }] cochés. */
+    /** [{ item, audio: bool (le nouvel enregistrement), current: nom de l'audio
+     *  actuel de la plateforme à joindre }] cochés -- toujours avec un audio. */
     const chosen = () => [...list.querySelectorAll('input[data-i]:checked')].map((c) => {
         const item = result.items[Number(c.dataset.i)];
         const replace = list.querySelector(`input[data-replace="${c.dataset.i}"]`);
-        return { item, audio: !!item.file && (!item.has_audio || !!replace?.checked) };
-    });
+        // Le nouvel enregistrement, sauf si l'audio actuel est là et qu'on ne le remplace pas.
+        const fresh = !!item.file && (!item.platform_file || !!replace?.checked);
+        return { item, audio: fresh, current: !fresh ? item.platform_file : '' };
+    }).filter((p) => p.audio || p.current);
     function update() {
         const picked = chosen();
         status.textContent = `${plural(picked.length, 'élément')} retenu${picked.length > 1 ? 's' : ''}, `
-            + `${plural(picked.filter((p) => p.audio).length, 'audio')}.`;
+            + `chacun avec son audio.`;
         go.disabled = !picked.length;
     }
 
@@ -169,13 +192,20 @@
         if (!picked.length) return;
         go.disabled = true;
         status.textContent = 'Fabrication du zip…';
-        const words = {}, expressions = {}, themes = {}, audio = new Set();
-        for (const { item, audio: withAudio } of picked) {
+        const words = {}, expressions = {}, themes = {}, audio = new Set(), current = new Set();
+        for (const { item, audio: withAudio, current: currentFile } of picked) {
             const payload = withAudio ? { ...item.payload, audio: item.file } : item.payload;
             (item.kind === 'word' ? words : expressions)[item.id] = payload;
             (payload.themes || []).forEach((t) => { if (result.themes[t]) themes[t] = result.themes[t]; });
             if (withAudio) audio.add(item.file);
+            if (currentFile) current.add(currentFile);
         }
+        // Une expression ajoutée dont un mot ajouté reste hors du zip (pas d'audio) : son maillage pointerait dans le vide.
+        const added = new Set(result.items.filter((it) => it.origin === 'addition').map((it) => it.id));
+        const missing = [];
+        Object.entries(expressions).forEach(([id, p]) => Object.entries(p.components || {}).forEach(([target, wid]) => {
+            if (added.has(wid) && !words[wid]) missing.push(`${id} : le mot ajouté « ${target} » n'est pas dans ce zip (pas d'audio ?)`);
+        }));
         const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
         const json = (o) => new TextEncoder().encode(JSON.stringify(sorted(o), null, 2));
         const entries = [
@@ -185,19 +215,25 @@
         ];
         try {
             for (const name of [...audio].sort()) entries.push({ name, bytes: new Uint8Array(await files.get(name).arrayBuffer()) });
+            // L'audio actuel d'un élément de la plateforme, sous son nom (son champ « audio » ne change pas).
+            for (const name of [...current].sort()) {
+                if (!audio.has(name)) entries.push({ name, bytes: new Uint8Array(await platformFiles.get(name).arrayBuffer()) });
+            }
         } catch (err) {
             status.textContent = `Lecture d'un fichier impossible : ${err.message}`;
             go.disabled = false;
             return;
         }
-        if (result.warnings.length) entries.push({ name: 'warnings.txt', bytes: new TextEncoder().encode(result.warnings.join('\n') + '\n') });
+        const warnings = [...missing, ...result.warnings];
+        if (warnings.length) entries.push({ name: 'warnings.txt', bytes: new TextEncoder().encode(warnings.join('\n') + '\n') });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(makeZip(entries));
         a.download = `pour-ereo-${new Date().toISOString().slice(0, 10)}.zip`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
         status.textContent = `Zip prêt : ${plural(Object.keys(words).length, 'mot')}, `
-            + `${plural(Object.keys(expressions).length, 'expression')}, ${plural(audio.size, 'audio')}.`;
+            + `${plural(Object.keys(expressions).length, 'expression')}, ${plural(audio.size + current.size, 'audio')}`
+            + `${missing.length ? ` — ⚠ ${plural(missing.length, 'expression')} sans un de ses mots ajoutés (voir warnings.txt)` : ''}.`;
         go.disabled = false;
     });
 })();
