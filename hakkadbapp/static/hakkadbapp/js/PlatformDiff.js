@@ -81,7 +81,7 @@
         const go = async () => {
             if (done || !details.open) return;
             done = true;
-            try { await load(); } catch (err) { done = false; details.querySelector('[data-diff="body"], [data-analysis-body]').innerHTML = `<p class="plat-hint">Échec : ${esc(err.message)}</p>`; }
+            try { await load(); } catch (err) { done = false; details.querySelector('[data-diff="body"], [data-analysis-body], [data-case="body"]').innerHTML = `<p class="plat-hint">Échec : ${esc(err.message)}</p>`; }
         };
         details.addEventListener('toggle', go);
         go();
@@ -107,6 +107,61 @@
         }));
         exp.querySelector('[data-diff="body"]').innerHTML = renderExport(res);
     });
+
+    // « Majuscules signalées par l'IA » (case_fixes.py).
+    const cas = document.querySelector('[data-case]');
+    if (cas) {
+        const body = cas.querySelector('[data-case="body"]');
+        const applyBtn = cas.querySelector('[data-case="apply"]');
+        const caseStatus = cas.querySelector('[data-case="status"]');
+        const checked = () => [...body.querySelectorAll('input[data-case-id]:checked')].map((c) => +c.dataset.caseId);
+        const refresh = () => {
+            const n = checked().length;
+            applyBtn.disabled = !n;
+            applyBtn.textContent = n ? `Appliquer les ${n} correction(s) cochée(s)` : 'Appliquer les corrections cochées';
+        };
+        const load = async () => {
+            const res = await json(await fetch('/api/plateforme/majuscules'));
+            const items = res.items;
+            body.innerHTML = items.length ? `<p class="plat-hint">${items.length} correction(s) de casse en attente.
+                <button type="button" class="hover:underline" data-case="all">tout cocher</button> ·
+                <button type="button" class="hover:underline" data-case="none">tout décocher</button></p>
+                <div style="max-height:24rem; overflow-y:auto">${items.map((i) => `<div class="plat-item">
+                <label><input type="checkbox" data-case-id="${i.id}"${i.first_only && !i.changed ? ' checked' : ''}${i.changed ? ' disabled' : ''}>
+                <span class="hanzi">${esc(i.label)}</span></label> <small>${esc(i.status)} · ${esc(i.field_label)}</small>
+                <span class="plat-change"><span class="diff-del">${esc(i.current)}</span> → <span class="diff-add">${esc(i.proposed)}</span>
+                ${i.changed ? ' <span class="diff-risk">le champ a changé depuis la remarque : à faire à la main</span>' : ''}
+                ${!i.first_only && !i.changed ? ' <span class="diff-risk">majuscule hors première lettre : nom propre ?</span>' : ''}</span></div>`).join('')}</div>`
+                : '<p class="plat-hint">Aucune correction de casse en attente.</p>';
+            refresh();
+        };
+        body.addEventListener('change', refresh);
+        body.addEventListener('click', (e) => {
+            const which = e.target.dataset?.case;
+            if (which !== 'all' && which !== 'none') return;
+            body.querySelectorAll('input[data-case-id]:not(:disabled)').forEach((c) => { c.checked = which === 'all'; });
+            refresh();
+        });
+        applyBtn.addEventListener('click', async () => {
+            const ids = checked();
+            if (!ids.length) return;
+            applyBtn.disabled = true;
+            caseStatus.textContent = 'Application…';
+            try {
+                const res = await json(await fetch('/api/plateforme/majuscules', {
+                    method: 'POST', body: JSON.stringify({ ids }),
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+                }));
+                caseStatus.textContent = `${res.applied} correction(s) appliquée(s)`
+                    + (res.skipped.length ? `, ${res.skipped.length} laissée(s) : ${res.skipped.map((s) => s.reason).join(' ; ')}.` : '.');
+                await load();
+            } catch (err) {
+                caseStatus.textContent = `Échec : ${err.message}`;
+                refresh();
+            }
+        });
+        lazy(cas, load);
+    }
 
     const ana = document.querySelector('[data-analysis]');
     if (ana && location.hash === '#analyse') ana.open = true;

@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, assistant, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
+from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -118,6 +118,7 @@ urlpatterns = [
     path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),
     path("plateforme/analyse", platform_upload.analysis, name="platform_analysis"),
     path("api/plateforme/diff", platform_diff.api_last_import, name="platform_diff"),
+    path("api/plateforme/majuscules", case_fixes.api, name="platform_case_fixes"),
     path("api/ajouts/", additions.additions_api, name="additions_api"),
     path("api/ajouts/lot", additions.additions_bulk, name="additions_bulk"),
     path("api/ajouts/caracteres", char_review.api_characters, name="additions_characters"),

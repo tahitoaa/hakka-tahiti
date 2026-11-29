@@ -80,6 +80,23 @@
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
   </section>
 
+  <section class="plat-card" id="plat-case">
+    <h3>Aa Majuscules signalées par l'IA</h3>
+    <p class="plat-hint">
+      Les remarques de la relecture IA qui ne changent que la casse d'un champ (« Maison » → « maison »), sur les ajouts
+      pas encore sur la plateforme. Cochées d'avance quand seule la première lettre change ; une majuscule ailleurs est
+      souvent un nom propre (« aller à Papeete ») : non cochée, à vérifier.
+    </p>
+    <details class="plat-section" data-case>
+      <summary>Voir la liste</summary>
+      <div data-case="body"><p class="plat-hint">Chargement…</p></div>
+      <div class="plat-row">
+        <button type="button" class="plat-btn" data-case="apply" disabled>Appliquer les corrections cochées</button>
+        <span class="plat-hint" data-case="status" aria-live="polite"></span>
+      </div>
+    </details>
+  </section>
+
   <section class="plat-card" id="plat-diff">
     <h3>⇄ Mises à jour</h3>
     <p class="plat-hint">

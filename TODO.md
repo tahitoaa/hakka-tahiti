@@ -28,7 +28,7 @@ Liste des demandes en cours. Les propositions d'amélioration sont dans
 
 - [ ] **À enregistrer : revoir l'affichage des expressions** pour qu'il soit plus
   cohérent avec le reste de l'onglet Saisie.
-- [ ] **Remarques de l'IA sur les majuscules** : l'IA signale toujours les majuscules ;
+- [x] **Remarques de l'IA sur les majuscules** : fait (page Plateforme → « Majuscules signalées par l'IA »), pas déployé. L'IA signale toujours les majuscules ;
   les traiter automatiquement pour tous les ajouts en attente (pas encore sur la plateforme).
 
 ## En attente d'une action ou d'une décision
