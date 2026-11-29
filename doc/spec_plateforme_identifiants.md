@@ -108,9 +108,14 @@ en une seule ligne.
 **Audios** : deux dossiers locaux. Les nouveaux enregistrements sont rattachés
 à l'élément dont le pinyin ou les caractères donnent le nom (mot : pinyin
 d'abord ; expression : caractères d'abord) ; homophones → avertissement. Les
+sous-dossiers sont datés par leur `.wav` le plus récent et parcourus du plus
+récent au plus vieux : un nom présent plusieurs fois prend la version la plus
+récente (signalé). Les
 audios de la plateforme sont nommés d'après le champ `audio` de l'élément
 (casse et extension ignorées) : ils partent dans le zip sous leur nom, et le
-champ `audio` reste inchangé.
+champ `audio` reste inchangé. Seuls les fichiers utiles sont ouverts : le
+navigateur demande chaque audio par son nom (`showDirectoryPicker`), sans
+parcourir le dossier (repli : sélection de dossier classique).
 
 **Toujours avec son audio** : une correction ou un ajout n'est exportable
 (`exportable`) qu'avec un audio, soit un nouvel enregistrement (`file`), soit

@@ -143,14 +143,16 @@
         <button type="button" class="plat-btn plat-btn-light" data-pack="folder">Nouveaux enregistrements…</button>
         <small class="plat-hint" data-pack="folder-status">aucun dossier choisi</small>
         <small class="plat-hint" style="display:block">pour les ajouts (et les éléments sans audio) : <span class="plat-mono">pinyin.wav</span>
-          ou <span class="plat-mono">caractères.wav</span>, ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span></small>
+          ou <span class="plat-mono">caractères.wav</span>, ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>.
+          Les sous-dossiers sont parcourus du plus récent au plus vieux : un nom enregistré plusieurs fois prend la version la plus récente.</small>
         <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>
       </div>
       <div class="plat-choice">
         <button type="button" class="plat-btn plat-btn-light" data-pack="pfolder">Audios de la plateforme…</button>
         <small class="plat-hint" data-pack="pfolder-status">aucun dossier choisi</small>
         <small class="plat-hint" style="display:block">pour les corrections : l'audio actuel, nommé d'après le champ « audio » de l'élément
-          (son identifiant e-reo, ex. <span class="plat-mono">f47ec58a-950a-….wav</span>)</small>
+          (son identifiant e-reo, ex. <span class="plat-mono">f47ec58a-950a-….wav</span>), à la racine du dossier.
+          Seuls les audios utiles sont ouverts.</small>
         <input type="file" data-pack="pfolder-input" webkitdirectory multiple hidden>
       </div>
       <div class="plat-row"><button type="submit" class="plat-btn">Préparer la liste</button></div>
