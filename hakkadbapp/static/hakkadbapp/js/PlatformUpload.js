@@ -61,6 +61,8 @@
     const confirmBtn = box.querySelector('[data-up="go"]');
     const forceBox = box.querySelector('[data-up="force"]');
     const preview = box.querySelector('[data-up="preview"]');
+    // Le champ fichier est caché : un bouton comme « Préparer un zip… » l'ouvre.
+    box.querySelector('[data-up="pick"]')?.addEventListener('click', () => input.click());
     let corpora = null, source = '';
     const n = (o) => Object.keys(o || {}).length;
 

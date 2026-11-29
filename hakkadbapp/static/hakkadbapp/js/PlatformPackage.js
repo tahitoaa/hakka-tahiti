@@ -1,12 +1,14 @@
 /* PlatformPackage.js — page « Plateforme » → « Préparer un zip pour e-reo ».
 
-   Un formulaire : ajouts validés, corrections « À faire », et deux dossiers
-   locaux d'audios (sous-dossiers compris) : les nouveaux enregistrements
-   (pinyin.wav ou caractères.wav, comme dans « À enregistrer ») et les audios
-   de la plateforme (nommés d'après le champ « audio » de l'élément). Les noms
-   seuls partent au serveur (/api/plateforme/paquet), qui renvoie les
-   éléments au format JSON de la plateforme. Puis une liste à cocher :
-   **une correction ou un ajout sans audio ne peut pas être coché**. Un
+   Deux étapes, chacune avec son dossier de dossiers d'audios et sa liste à
+   cocher (chargée à l'ouverture, rechargée à chaque dossier choisi) :
+   1. les ajouts validés : les enregistrements pinyin.wav ou caractères.wav
+      (comme dans « À enregistrer »), sous-dossiers du plus récent au plus vieux ;
+   2. les corrections « À faire » : les audios de la plateforme, nommés
+      d'après le champ « audio » de l'élément.
+   Les noms seuls partent au serveur (/api/plateforme/paquet), qui renvoie
+   les éléments au format JSON de la plateforme.
+   **Une correction ou un ajout sans audio ne peut pas être coché**. Un
    élément qui a déjà un audio part avec celui-ci (dossier de la
    plateforme, par son identifiant), jamais avec un enregistrement nommé par
    son pinyin. Le zip est fait ici (les audios ne quittent
@@ -71,27 +73,41 @@
     const opener = document.getElementById('plat-pack-open');
     if (!dialog || !opener) return;
     const $ = (name) => dialog.querySelector(`[data-pack="${name}"]`);
-    const form = $('form'), list = $('list'), status = $('status'), go = $('zip');
-    // files : nom → File (nouveaux enregistrements, le plus récent par nom) ;
-    // platformFiles : nom → File (audios de la plateforme, seulement ceux qu'il faut).
-    let files = new Map(), shadowed = [], platformDir = null, platformList = null, platformFiles = new Map(), result = null;
+    const status = $('status'), go = $('zip');
+    const lists = { added: $('list-added'), corrections: $('list-corrections'), other: $('list-other') };
+    // files : nom → File (nouveaux enregistrements, la version la plus récente par nom) ;
+    // platformIndex : identifiant en minuscules → [{ path, get() → File }] (audios de la plateforme, noms seuls) ;
+    // platformFiles : nom → File (les seuls audios de la plateforme ouverts : ceux qu'il faut).
+    let files = new Map(), shadowed = [], platformIndex = null, platformFiles = new Map(), platformPaths = new Map();
+    let result = null, loading = null;
+    // Cases changées à la main (identifiant → coché ?), gardées quand la liste se recharge.
+    const picks = new Map();
 
-    opener.addEventListener('click', () => dialog.showModal());
+    opener.addEventListener('click', () => {
+        dialog.showModal();
+        if (!result && !loading) refresh();
+    });
     $('close').addEventListener('click', () => dialog.close());
 
-    /* ---- Nouveaux enregistrements : les sous-dossiers du plus récent au plus vieux ----
+    const dirOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
+    const AUDIO_EXT = ['.wav', '.mp3', '.m4a', '.ogg', '.webm', '.aac', '.flac'];
+    const audioStem = (name) => {
+        const dot = name.lastIndexOf('.');
+        return dot > 0 && AUDIO_EXT.includes(name.slice(dot).toLowerCase()) ? name.slice(0, dot).toLowerCase() : '';
+    };
+
+    /* ---- 1. Enregistrements : les sous-dossiers du plus récent au plus vieux ----
        Le dossier choisi et tous ses sous-dossiers. Un sous-dossier est daté
        par son .wav le plus récent (date de modification : aucun fichier
        n'est lu) ; pour un nom présent dans plusieurs sous-dossiers, celui du
        plus récent est pris. */
-    const dirOf = (f) => (f.webkitRelativePath || f.name).split('/').slice(0, -1).join('/');
     const folderInput = $('folder-input');
     $('folder').addEventListener('click', () => folderInput.click());
     folderInput.addEventListener('change', () => {
         const byDir = new Map();
         for (const f of folderInput.files) {
             if (!/\.wav$/i.test(f.name) || /\.wav\.wav$/i.test(f.name)) continue;
-            const dir = dirOf(f);
+            const dir = dirOf(f.webkitRelativePath || f.name);
             if (!byDir.has(dir)) byDir.set(dir, { dir, time: 0, files: [] });
             const d = byDir.get(dir);
             d.files.push(f);
@@ -99,63 +115,86 @@
         }
         folderInput.value = '';
         const dirs = [...byDir.values()].sort((a, b) => b.time - a.time || b.dir.localeCompare(a.dir));
-        files = new Map();
+        const byKey = new Map();
         shadowed = [];
         for (const d of dirs) {
             for (const f of d.files) {
                 const key = f.name.toLowerCase();
-                if (files.has(key)) shadowed.push(`${f.name} : ${dirOf(files.get(key)) || '(racine)'} pris, plutôt que ${d.dir || '(racine)'}`);
-                else files.set(key, f);
+                if (byKey.has(key)) shadowed.push(`${f.name} : ${dirOf(byKey.get(key).webkitRelativePath) || '(racine)'} pris, plutôt que ${d.dir || '(racine)'}`);
+                else byKey.set(key, f);
             }
         }
         // Le serveur reçoit les noms tels qu'ils sont écrits.
-        files = new Map([...files.values()].map((f) => [f.name, f]));
+        files = new Map([...byKey.values()].map((f) => [f.name, f]));
         $('folder-status').textContent = files.size
-            ? `${plural(files.size, 'fichier')} .wav, ${plural(dirs.length, 'sous-dossier')} (du plus récent : ${dirs[0].dir || 'racine'})`
+            ? `${plural(files.size, 'fichier')} .wav, ${plural(dirs.length, 'dossier')} (le plus récent : ${dirs[0].dir || 'racine'})`
               + (shadowed.length ? ` ; ${plural(shadowed.length, 'nom')} en plusieurs versions, la plus récente prise` : '')
             : 'aucun .wav dans ce dossier';
+        refresh();
     });
 
-    /* ---- Audios de la plateforme : seuls les fichiers utiles sont ouverts ----
-       Avec showDirectoryPicker (Chrome, Edge sur ordinateur), le dossier
-       n'est pas parcouru : chaque audio utile est demandé par son nom
-       (champ « audio » + extension). Sinon (téléphone, autre navigateur),
-       repli sur la sélection de dossier classique : la liste des noms, aucun
-       fichier lu avant le zip. */
-    const AUDIO_EXT = ['.wav', '.mp3', '.m4a', '.ogg', '.webm', '.aac', '.flac'];
+    /* ---- 2. Audios de la plateforme : seuls les fichiers utiles sont ouverts ----
+       Avec showDirectoryPicker (Chrome, Edge sur ordinateur), le dossier et
+       ses sous-dossiers ne sont que listés (les noms) ; seuls les audios des
+       corrections sont ouverts. Sinon (téléphone, autre navigateur), repli
+       sur la sélection de dossier classique : aucun fichier lu avant le zip.
+       Un audio présent dans plusieurs sous-dossiers : le plus récent. */
+    function addToIndex(index, name, path, get) {
+        const key = audioStem(name);
+        if (!key) return;
+        if (!index.has(key)) index.set(key, []);
+        index.get(key).push({ path, get });
+    }
+    async function listDir(dir, path, index) {
+        for await (const [name, handle] of dir.entries()) {
+            const here = path ? `${path}/${name}` : name;
+            if (handle.kind === 'directory') await listDir(handle, here, index);
+            else addToIndex(index, name, here, () => handle.getFile());
+        }
+    }
     const pfolderInput = $('pfolder-input');
+    const platformReady = (label) => {
+        $('pfolder-status').textContent = platformIndex.size
+            ? `${label} : ${plural(platformIndex.size, 'audio')}, seuls les utiles seront ouverts` : `${label} : aucun audio`;
+        refresh();
+    };
     $('pfolder').addEventListener('click', async () => {
         if (!window.showDirectoryPicker) { pfolderInput.click(); return; }
+        let dir;
         try {
-            platformDir = await window.showDirectoryPicker({ id: 'ereo-audios', mode: 'read' });
-            platformList = null;
-            $('pfolder-status').textContent = `dossier « ${platformDir.name} » : seuls les audios utiles seront ouverts`;
+            dir = await window.showDirectoryPicker({ id: 'ereo-audios', mode: 'read' });
         } catch (err) {
             if (err.name !== 'AbortError') $('pfolder-status').textContent = `Dossier inaccessible : ${err.message}`;
+            return;
         }
+        $('pfolder-status').textContent = `dossier « ${dir.name} » : liste des noms…`;
+        const index = new Map();
+        try { await listDir(dir, dir.name, index); } catch (err) {
+            $('pfolder-status').textContent = `Lecture du dossier impossible : ${err.message}`;
+            return;
+        }
+        platformIndex = index;
+        platformReady(`« ${dir.name} »`);
     });
     pfolderInput.addEventListener('change', () => {
-        platformList = new Map();
-        for (const f of pfolderInput.files) {
-            const dot = f.name.lastIndexOf('.');
-            if (dot > 0 && AUDIO_EXT.includes(f.name.slice(dot).toLowerCase())) platformList.set(f.name.slice(0, dot).toLowerCase(), f);
-        }
+        const index = new Map();
+        for (const f of pfolderInput.files) addToIndex(index, f.name, f.webkitRelativePath || f.name, async () => f);
         pfolderInput.value = '';
-        platformDir = null;
-        $('pfolder-status').textContent = platformList.size ? `${plural(platformList.size, 'audio')}` : 'aucun audio dans ce dossier';
+        platformIndex = index;
+        platformReady('dossier');
     });
 
-    /** L'audio de la plateforme d'identifiant `id` : File, ou null. */
+    /** L'audio de la plateforme d'identifiant `id` : { file, path }, ou null.
+     *  Plusieurs sous-dossiers l'ont : le plus récent (seuls ceux-là ouverts). */
     async function platformAudio(id) {
-        const stem = String(id || '').trim();
-        if (!stem) return null;
-        if (platformList) return platformList.get(stem.toLowerCase()) || null;
-        for (const ext of AUDIO_EXT) {
-            for (const name of [stem + ext, stem + ext.toUpperCase()]) {
-                try { return await (await platformDir.getFileHandle(name)).getFile(); } catch (_) { /* pas ce nom */ }
-            }
+        const found = platformIndex?.get(String(id || '').trim().toLowerCase());
+        if (!found) return null;
+        let best = null;
+        for (const c of found) {
+            const file = await c.get();
+            if (!best || (file.lastModified || 0) > (best.file.lastModified || 0)) best = { file, path: c.path };
         }
-        return null;
+        return best;
     }
 
     async function ask(body) {
@@ -169,92 +208,120 @@
         return data;
     }
 
-    form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const additions = form.elements.additions.checked, corrections = form.elements.corrections.checked;
-        if (!additions && !corrections && !files.size) { status.textContent = 'Cochez au moins une case, ou choisissez un dossier.'; return; }
-        list.innerHTML = '';
-        go.disabled = true;
-        status.textContent = 'Recherche des éléments…';
-        const body = { additions, corrections, names: [...files.keys()] };
-        try {
-            result = await ask(body);
-            // Puis les seuls audios de la plateforme qu'il faut : ceux des éléments retenus.
-            platformFiles = new Map();
-            if (platformDir || platformList) {
-                const ids = [...new Set(result.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.payload.audio))];
-                status.textContent = `Recherche de ${plural(ids.length, 'audio')} de la plateforme…`;
-                for (const id of ids) {
-                    const f = await platformAudio(id);
-                    if (f) platformFiles.set(f.name, f);
+    /** Les ajouts et corrections, avec les audios des deux dossiers. */
+    function refresh() {
+        loading = (async () => {
+            go.disabled = true;
+            status.textContent = 'Recherche des éléments…';
+            const body = { additions: true, corrections: true, names: [...files.keys()] };
+            try {
+                let r = await ask(body);
+                // Puis les seuls audios de la plateforme qu'il faut : ceux des éléments retenus.
+                platformFiles = new Map();
+                platformPaths = new Map();
+                if (platformIndex?.size) {
+                    const ids = [...new Set(r.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.payload.audio))];
+                    status.textContent = `Recherche de ${plural(ids.length, 'audio')} de la plateforme…`;
+                    for (const id of ids) {
+                        const found = await platformAudio(id);
+                        if (found) { platformFiles.set(found.file.name, found.file); platformPaths.set(found.file.name, found.path); }
+                    }
+                    if (platformFiles.size) r = await ask({ ...body, platform_names: [...platformFiles.keys()] });
                 }
-                if (platformFiles.size) result = await ask({ ...body, platform_names: [...platformFiles.keys()] });
+                if (shadowed.length) r.warnings.unshift(...shadowed.map((s) => `Plusieurs versions : ${s}`));
+                result = r;
+                render();
+            } catch (err) {
+                status.textContent = `Échec : ${err.message}`;
+                result = null;
+            } finally {
+                loading = null;
             }
-        } catch (err) {
-            status.textContent = `Échec : ${err.message}`;
-            result = null;
-            return;
-        }
-        if (shadowed.length) result.warnings.unshift(...shadowed.map((s) => `Plusieurs versions : ${s}`));
-        render(additions);
-    });
+        })();
+    }
 
     /** Une ligne : la case « dans le zip » et l'audio qui part avec l'élément :
      *  pour un élément qui a déjà un audio, celui de la plateforme (par son
      *  identifiant) ; sinon le nouvel enregistrement. */
-    function row(item, i, checked) {
+    function row(item, i, byDefault) {
         const kind = item.kind === 'word' ? 'Mot' : 'Expression';
         // Sans audio (ni nouvel enregistrement, ni audio actuel trouvé) : case désactivée.
         const blocked = !item.exportable;
+        const checked = !blocked && (picks.has(item.id) ? picks.get(item.id) : byDefault);
         const audio = blocked
-            ? ` <span class="plat-noaudio">🔇 ${item.has_audio ? `audio « ${esc(item.payload.audio)} » absent du dossier de la plateforme`
+            ? ` <span class="plat-noaudio">🔇 ${item.has_audio ? `audio « ${esc(item.payload.audio)} » introuvable dans le dossier de la plateforme`
                 : 'aucun enregistrement à son nom'}</span>`
-            : ` <small>🔊 ${esc(item.has_audio ? item.platform_file : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
+            : ` <small>🔊 ${esc(item.has_audio ? (platformPaths.get(item.platform_file) || item.platform_file)
+                : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
         const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
             + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
-        return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked && !blocked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
+        return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
             ${esc(item.label)}</label> <small>${kind}</small>${audio}${changes}</div>`;
     }
 
-    function render(additions) {
-        const groups = { corrections: [], audio: [], added: [] };
+    /** Une étape : le compte, tout cocher / décocher, puis les lignes. */
+    function step(rows, items, empty, need) {
+        if (!rows.length) return `<p class="plat-hint">${empty}</p>`;
+        const ok = items.filter((it) => it.exportable).length;
+        const blocked = items.length - ok;
+        return `<div class="plat-step-block"><p class="plat-step-tools">${plural(items.length, 'élément')}, ${ok} avec audio
+            ${blocked ? `<span class="plat-noaudio">· 🔇 ${blocked} sans audio : ${need}</span>` : ''}
+            ${ok ? ' · <button type="button" data-all="1">tout cocher</button> · <button type="button" data-all="0">tout décocher</button>' : ''}</p>
+            <div class="plat-step-list">${rows.join('')}</div></div>`;
+    }
+
+    function render() {
+        const added = [], addedItems = [], fixes = [], fixItems = [], audio = [], audioItems = [];
         result.items.forEach((item, i) => {
-            if (item.origin === 'addition') groups.added.push(row(item, i, !item.duplicate));
-            else if (item.changes.length) groups.corrections.push(row(item, i, true));
-            else groups.audio.push(row(item, i, true));
+            if (item.origin === 'addition') { added.push(row(item, i, !item.duplicate)); addedItems.push(item); }
+            else if (item.changes.length) { fixes.push(row(item, i, true)); fixItems.push(item); }
+            else { audio.push(row(item, i, true)); audioItems.push(item); }
         });
-        const section = (title, rows) => rows.length
-            ? `<section class="plat-section"><h4>${title} (${rows.length})</h4>${rows.join('')}</section>` : '';
-        const blocked = result.items.filter((it) => !it.exportable).length;
-        list.innerHTML = [
-            blocked ? `<p class="plat-hint" style="color:#991b1b">🔇 ${plural(blocked, 'élément')} sans audio, non cochable${blocked > 1 ? 's' : ''} :
-                ajoutez l'enregistrement, ou le dossier des audios de la plateforme.</p>` : '',
-            section('Corrections', groups.corrections),
-            section('Ajouts validés (nouveaux éléments)', groups.added),
-            section('Audios, éléments sans audio sur la plateforme', groups.audio),
-            result.unmatched.length ? `<details class="plat-section"><summary>Fichiers sans élément correspondant (${result.unmatched.length})</summary>
+        lists.added.innerHTML = step(added, addedItems, 'Aucun ajout validé en attente.',
+            files.size ? 'pas d’enregistrement à leur nom dans ce dossier' : 'choisissez le dossier des enregistrements')
+            + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio, enregistrés dans ce dossier (${audio.length})</summary>
+                ${step(audio, audioItems, '', '')}</details>` : '');
+        lists.corrections.innerHTML = step(fixes, fixItems, 'Aucune correction « À faire ».',
+            platformIndex ? 'audio introuvable dans ce dossier' : 'choisissez le dossier des audios de la plateforme');
+        lists.other.innerHTML = [
+            result.unmatched.length && files.size ? `<details class="plat-section"><summary>Enregistrements sans élément correspondant (${result.unmatched.length})</summary>
                 <p class="plat-mono">${result.unmatched.map(esc).join('<br>')}</p></details>` : '',
             result.warnings.length ? `<details class="plat-section"><summary>Avertissements (${result.warnings.length})</summary>
                 <ul>${result.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></details>` : '',
-        ].join('') || '<p class="plat-hint">Rien à mettre dans le zip.</p>';
+        ].join('');
         update();
     }
 
-    list.addEventListener('change', () => { if (result) update(); });
+    // Une case changée à la main est retenue ; « tout cocher / décocher » d'une étape.
+    dialog.addEventListener('change', (e) => {
+        const i = e.target.dataset?.i;
+        if (i !== undefined && result) { picks.set(result.items[Number(i)].id, e.target.checked); update(); }
+    });
+    dialog.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-all]');
+        if (!b || !result) return;
+        const box = b.closest('.plat-step-block');
+        box.querySelectorAll(':scope > .plat-step-list input[data-i]:not(:disabled)').forEach((c) => {
+            c.checked = b.dataset.all === '1';
+            picks.set(result.items[Number(c.dataset.i)].id, c.checked);
+        });
+        update();
+    });
 
     /** [{ item, audio: bool (le nouvel enregistrement), current: nom de l'audio
      *  actuel de la plateforme à joindre }] cochés -- toujours avec un audio.
      *  Un élément qui a déjà un audio part avec celui-ci, jamais avec un
      *  enregistrement nommé par son pinyin. */
-    const chosen = () => [...list.querySelectorAll('input[data-i]:checked')].map((c) => {
+    const chosen = () => (result ? [...dialog.querySelectorAll('input[data-i]:checked')] : []).map((c) => {
         const item = result.items[Number(c.dataset.i)];
         if (item.has_audio) return { item, audio: false, current: item.platform_file || '' };
         return { item, audio: !!item.file, current: '' };
     }).filter((p) => p.audio || p.current);
     function update() {
         const picked = chosen();
-        status.textContent = `${plural(picked.length, 'élément')} retenu${picked.length > 1 ? 's' : ''}, `
-            + `chacun avec son audio.`;
+        const n = (origin) => picked.filter((p) => (origin === 'addition') === (p.item.origin === 'addition')).length;
+        status.textContent = `${plural(picked.length, 'élément')} retenu${picked.length > 1 ? 's' : ''} `
+            + `(${n('addition')} ajout${n('addition') > 1 ? 's' : ''}, ${n('platform')} de la plateforme), chacun avec son audio.`;
         go.disabled = !picked.length;
     }
 

@@ -113,9 +113,10 @@ récent au plus vieux : un nom présent plusieurs fois prend la version la plus
 récente (signalé). Les
 audios de la plateforme sont nommés d'après le champ `audio` de l'élément
 (casse et extension ignorées) : ils partent dans le zip sous leur nom, et le
-champ `audio` reste inchangé. Seuls les fichiers utiles sont ouverts : le
-navigateur demande chaque audio par son nom (`showDirectoryPicker`), sans
-parcourir le dossier (repli : sélection de dossier classique).
+champ `audio` reste inchangé. Le dossier et ses sous-dossiers ne sont que
+listés (les noms) ; seuls les audios des corrections sont ouverts, et un audio
+présent dans plusieurs sous-dossiers prend le plus récent
+(`showDirectoryPicker` ; repli : sélection de dossier classique).
 
 **Toujours avec son audio** : une correction ou un ajout n'est exportable
 (`exportable`) qu'avec un audio, soit un nouvel enregistrement (`file`), soit

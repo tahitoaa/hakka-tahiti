@@ -30,6 +30,13 @@
   .plat-item small { color: #8C8478; }
   .plat-item .plat-change { flex-basis: 100%; padding-left: 1.6rem; font-size: 0.78rem; color: #065f46; }
   .plat-item.is-blocked { opacity: 0.6; }
+  .plat-step { margin: 0.6rem 0; padding: 0.6rem 0.75rem; border: 1px solid #ECE2D3; border-radius: 0.6rem; background: #FDFAF5; }
+  .plat-step > h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; font-weight: 700; color: #3A3430; }
+  .plat-step-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px;
+                 background: var(--color-brand, #9B1C1C); color: #fff; font-size: 0.8rem; }
+  .plat-step-list { max-height: 22rem; overflow-y: auto; margin-top: 0.4rem; }
+  .plat-step-tools { font-size: 0.8rem; color: #6E655C; }
+  .plat-step-tools button { text-decoration: underline; }
   .plat-item .plat-noaudio { font-size: 0.75rem; font-weight: 600; color: #991b1b; }
   /* Mises à jour (PlatformDiff.js) */
   .diff-counts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0; }
@@ -63,7 +70,8 @@
       remarques, maillages et ajouts sont gardés, et les ajouts reçus par e-reo sont reliés à leur élément.
     </p>
     <div class="plat-row">
-      <input type="file" accept=".zip,application/zip">
+      <button type="button" class="plat-btn" data-up="pick">Choisir l'export (.zip)…</button>
+      <input type="file" accept=".zip,application/zip" hidden>
       <button type="button" class="plat-btn" data-up="go" hidden>Importer (remplace le lexique)</button>
       <label data-up="force" hidden><input type="checkbox"> C'est bien l'export complet : importer quand même</label>
     </div>
@@ -75,8 +83,8 @@
   <section class="plat-card">
     <h3>⤓ Préparer un zip pour e-reo</h3>
     <p class="plat-hint">
-      Au format de la plateforme, à importer sur e-reo : au choix les ajouts validés ({{ n_additions }}), les corrections
-      « À faire » ({{ n_corrections }}) et les audios enregistrés.
+      Au format de la plateforme, à importer sur e-reo, en deux étapes : 1. les ajouts validés ({{ n_additions }}),
+      2. les corrections « À faire » ({{ n_corrections }}) ; pour chacune, un dossier d'audios et les éléments à cocher.
       <b>Chaque correction et chaque ajout part avec son audio</b> : sans audio, il ne peut pas aller dans le zip.
     </p>
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
@@ -132,31 +140,32 @@
     <button type="button" data-pack="close" aria-label="Fermer">✕</button>
   </div>
   <div class="plat-dialog-body">
-    <form data-pack="form">
-      <label class="plat-choice"><input type="checkbox" name="additions" {% if n_additions %}checked{% endif %}>
-        <b>Ajouts validés</b> <small class="plat-hint">pas encore sur la plateforme : {{ n_additions }}</small></label>
-      <label class="plat-choice"><input type="checkbox" name="corrections" {% if n_corrections %}checked{% endif %}>
-        <b>Corrections « À faire »</b> <small class="plat-hint">{{ n_corrections }} ; l'élément de la plateforme, corrigé, avec le même identifiant</small></label>
-      <p class="plat-hint">Seuls les éléments qui ont leur audio peuvent aller dans le zip.</p>
-      <div class="plat-choice">
-        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">Nouveaux enregistrements…</button>
+    <p class="plat-hint">Chaque élément part avec son audio : sans audio trouvé, il ne peut pas être coché.</p>
+    <section class="plat-step">
+      <h4><span class="plat-step-n">1</span> Ajouts validés <small class="plat-hint">{{ n_additions }} pas encore sur la plateforme</small></h4>
+      <div class="plat-row">
+        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">📁 Choisir le dossier des enregistrements…</button>
         <small class="plat-hint" data-pack="folder-status">aucun dossier choisi</small>
-        <small class="plat-hint" style="display:block">pour les ajouts (et les éléments sans audio) : <span class="plat-mono">pinyin.wav</span>
-          ou <span class="plat-mono">caractères.wav</span>, ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>.
-          Les sous-dossiers sont parcourus du plus récent au plus vieux : un nom enregistré plusieurs fois prend la version la plus récente.</small>
-        <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>
       </div>
-      <div class="plat-choice">
-        <button type="button" class="plat-btn plat-btn-light" data-pack="pfolder">Audios de la plateforme…</button>
+      <p class="plat-hint">Un dossier de dossiers d'enregistrements : <span class="plat-mono">pinyin.wav</span> ou
+        <span class="plat-mono">caractères.wav</span> (ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>).
+        Les sous-dossiers sont lus du plus récent au plus vieux : un nom enregistré plusieurs fois prend sa version la plus récente.</p>
+      <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>
+      <div data-pack="list-added"></div>
+    </section>
+    <section class="plat-step">
+      <h4><span class="plat-step-n">2</span> Corrections « À faire » <small class="plat-hint">{{ n_corrections }} ; l'élément corrigé, même identifiant</small></h4>
+      <div class="plat-row">
+        <button type="button" class="plat-btn plat-btn-light" data-pack="pfolder">📁 Choisir le dossier des audios de la plateforme…</button>
         <small class="plat-hint" data-pack="pfolder-status">aucun dossier choisi</small>
-        <small class="plat-hint" style="display:block">pour les corrections : l'audio actuel, nommé d'après le champ « audio » de l'élément
-          (son identifiant e-reo, ex. <span class="plat-mono">f47ec58a-950a-….wav</span>), à la racine du dossier.
-          Seuls les audios utiles sont ouverts.</small>
-        <input type="file" data-pack="pfolder-input" webkitdirectory multiple hidden>
       </div>
-      <div class="plat-row"><button type="submit" class="plat-btn">Préparer la liste</button></div>
-    </form>
-    <div data-pack="list"></div>
+      <p class="plat-hint">Un dossier de dossiers d'audios e-reo, nommés d'après le champ « audio » de l'élément
+        (ex. <span class="plat-mono">f47ec58a-950a-….wav</span>). Un audio présent dans plusieurs sous-dossiers : le plus récent.
+        Seuls les audios utiles sont ouverts.</p>
+      <input type="file" data-pack="pfolder-input" webkitdirectory multiple hidden>
+      <div data-pack="list-corrections"></div>
+    </section>
+    <div data-pack="list-other"></div>
   </div>
   <div class="plat-dialog-foot">
     <span data-pack="status" aria-live="polite"></span>
