@@ -123,17 +123,28 @@ def segment_hanzi_by_pinyin(pinyin_words, hanzi_concat, known_word_pinyin=None):
     or ambiguous (multiple homonyms). Appending the same "(pinyin)" override
     used for dashes pins it to the platform's actual reading, e.g.
     "shit⁶ lang⁴ mi³ 食浪米" (浪 missing from the dictionary) renders as
-    "食 浪(lang4) 米" -- 食 and 米 are real dictionary words so are left bare."""
+    "食 浪(lang4) 米" -- 食 and 米 are real dictionary words so are left bare.
+
+    Homographs: when the segment's hanzi is a dictionary word under several
+    readings (着 zok⁶ « porter » / 着 chok⁵ « atteindre »), a bare segment
+    would be matched on its hanzi alone -- to whichever reading sorts first,
+    breaking the platform's own word link (components). The reading from the
+    target is then added as a disambiguation hint, "着:chok⁵", which
+    find_words_by_hanzi_with_disambiguation matches exactly against each
+    candidate's pinyin (and resolve_hanzi strips for display)."""
     known_word_pinyin = known_word_pinyin or {}
     segments = []
     cursor = 0
     for word in pinyin_words:
         n = syllable_count(word)
         segment = hanzi_concat[cursor:cursor + n]
+        readings = known_word_pinyin.get(segment, ())
         if segment and set(segment) == {"-"}:
             segment = f"{segment}({to_digit_pinyin(word)})"
-        elif segment and word not in known_word_pinyin.get(segment, ()):
+        elif segment and word not in readings:
             segment = f"{segment}({to_digit_pinyin(word)})"
+        elif segment and len(readings) > 1:
+            segment = f"{segment}:{word}"
         segments.append(segment)
         cursor += n
     if segments and cursor < len(hanzi_concat):
