@@ -359,7 +359,8 @@ def package(request):
     except ValueError:
         return JsonResponse({"error": "Requête illisible."}, status=400)
     names = [str(n) for n in data.get("names") or [] if str(n).lower().endswith(".wav")][:5000]
+    # Les exports d'e-reo nomment leurs audios par leur identifiant, sans extension.
     platform_names = [str(n) for n in data.get("platform_names") or []
-                      if str(n).lower().endswith(AUDIO_EXTENSIONS)][:20000]
+                      if str(n).lower().endswith(AUDIO_EXTENSIONS) or "." not in str(n)][:20000]
     return JsonResponse(build(names, additions=bool(data.get("additions")), corrections=bool(data.get("corrections")),
                               platform_names=platform_names))

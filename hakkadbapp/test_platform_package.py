@@ -106,6 +106,9 @@ class RecordingsPackageTest(TestCase):
         self.assertEqual(by_id[expr.platform_id]["file"], "ngai2oi4wuk5ha1.wav")
         self.assertFalse(by_id[other.platform_id]["exportable"])
         self.assertEqual(r["platform_files_used"], 1)
+        # Comme dans les exports d'e-reo : l'audio nommé par son seul identifiant, sans extension.
+        r2 = build(corrections=True, platform_names=["uuid-1"])
+        self.assertEqual({i["id"]: i for i in r2["items"]}["w2"]["platform_file"], "uuid-1")
         self.assertTrue(any("hache" in w and "non exportable" in w for w in r["warnings"]))
 
     def test_todo_corrections_applied_to_the_platform_payload(self):
