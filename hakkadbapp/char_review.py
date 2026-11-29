@@ -61,9 +61,15 @@ def lexicon_map():
 
 def addition_chars():
     """Every Han character of the additions on their way."""
+    from .additions import on_platform_ids
+
     chars = set()
+    # Un ajout validé que la plateforme a reçu (dernier import) est dans le lexique : plus « en cours ».
+    on_platform = on_platform_ids()
     for hanzi in (LexiconAddition.objects.filter(status__in=STATUSES)
-                  .exclude(ai_pending=True, status=LexiconAddition.STATUS_DRAFT).values_list("hanzi", flat=True)):
+                  .exclude(ai_pending=True, status=LexiconAddition.STATUS_DRAFT)
+                  .exclude(status=LexiconAddition.STATUS_VALIDATED, platform_id__in=on_platform)
+                  .values_list("hanzi", flat=True)):
         chars.update(c for c in hanzi if _is_han(c))
     return chars
 

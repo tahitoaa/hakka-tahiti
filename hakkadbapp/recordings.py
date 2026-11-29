@@ -79,9 +79,13 @@ def to_record():
                             "furigana": furigana(hanzi, pinyin),
                             "theme": expr_themes.get(platform_id) or "",
                             "filename": wav_name(hanzi), "origin": "Lexique"})
-    # Validated additions the platform doesn't have yet.
+    # Validated additions the platform doesn't have yet: one it received (last
+    # import, the lexicon rebuilt from it) is in the lexicon, not to record.
+    from .additions import on_platform_ids
+
+    in_lexicon = on_platform_ids()
     for a in LexiconAddition.objects.filter(status=LexiconAddition.STATUS_VALIDATED):
-        if a.platform_id in platform_words or a.platform_id in platform_expressions:
+        if a.platform_id in platform_words or a.platform_id in platform_expressions or a.platform_id in in_lexicon:
             continue
         hanzi = "".join(a.hanzi.split())
         if a.kind == LexiconAddition.KIND_WORD:
