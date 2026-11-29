@@ -1,0 +1,145 @@
+# Échanges avec e-reo : identifiants, doublons et maillage
+
+Spécification de l'onglet **Plateforme** (propriétaire) : « Importer un export
+de la plateforme » et « Préparer un zip pour e-reo ».
+Tests : `hakkadbapp/test_platform_roundtrip.py` (et `test_platform_package.py`,
+`test_platform_upload.py`).
+
+## 1. Définitions
+
+- **Identifiant plateforme (`pid`)** : la clé d'un élément dans
+  `wordCorpus.json` / `expressionCorpus.json`. C'est **la seule identité**
+  d'un mot ou d'une expression entre e-reo et le site. La clé Django (`id`)
+  change à chaque import : elle ne sert jamais d'identité.
+- **Instantané** : le dernier `Traces.platform_data` (`words`, `expressions`,
+  `themes`), copie exacte de l'export importé.
+- **Maillage** : le lien mot ↔ expression. Côté plateforme : `components`
+  (`{"<pinyin> <hanzi>": pid du mot}`) sur l'expression et `in_expression`
+  (`[pid d'expression]`) sur le mot. Côté site : `ExpressionWord` (ordonné),
+  et le maillage édité à la main `ExpressionNote.excel_format`.
+- **Ajout** : `LexiconAddition` ; reçoit un `pid` (uuid) dès sa création.
+  « En attente d'envoi » = validé et `pid` absent de l'instantané.
+- **Clé de contenu** d'un élément : `(nature, safe_stem(hanzi),
+  safe_stem(pinyin).lower())` — caractères chinois, lettres et chiffres
+  seulement (tons en chiffres, ponctuation et espaces retirés).
+
+## 2. Import d'un export de la plateforme (`run_import`)
+
+Entrée : les trois corpus du zip. Tout se fait dans **une transaction** ;
+une erreur n'importe rien.
+
+1. **Garde-fou** : si le nouveau corpus a moins de 80 % des mots ou des
+   expressions de l'instantané, refus (409) sauf `force`.
+2. **Mémoriser les rattachements** : pour chaque `ReviewComment` et
+   `AITarget` sur un mot ou une expression, retenir le `pid` de sa cible.
+3. **Reconstruire** `Word` / `Pronunciation` puis `Expression` /
+   `ExpressionWord` à partir du corpus : un élément par clé du corpus, son
+   `pid` recopié tel quel. Aucun élément n'est créé hors du corpus ; aucune
+   clé n'est fusionnée avec une autre.
+4. **Maillage** : chaque expression est découpée selon les syllabes de son
+   `target` (une syllabe = un caractère ; un jeton sans ton = ponctuation,
+   aussi long que son texte) ; chaque segment est relié au mot de même
+   caractères **et même lecture**.
+5. **Re-pointer** chaque remarque / réglage IA sur l'élément qui a le même
+   `pid`. Sans `pid` correspondant : laissé orphelin (jamais déplacé vers un
+   autre élément), compté dans `orphaned`.
+6. **Relier les ajouts reçus** (`relink_additions`) : pour chaque ajout
+   validé dont le `pid` n'est pas dans le corpus, chercher les éléments du
+   corpus de **même nature et même clé de contenu**. Le relier (prendre ce
+   `pid`) seulement si **exactement un** élément correspond **et** que ce
+   `pid` n'est déjà porté par aucun ajout. Sinon ne rien faire.
+7. **Conserver l'instantané** (nouvelle ligne `Traces`).
+
+Hors d'atteinte du reset (ne bougent jamais à l'import) : `ExpressionNote`,
+`WordNote`, `LexiconAddition` (sauf l'étape 6), tous indexés par `pid`.
+
+### Invariants (I)
+
+| # | Invariant | Test |
+|---|-----------|------|
+| I1 | L'ensemble des `pid` du site = l'ensemble des clés du corpus, sans doublon | `test_reimporting_the_same_export_changes_nothing` |
+| I2 | Réimporter le même export ne change ni les `pid`, ni le maillage | idem |
+| I3 | Une traduction corrigée sur e-reo met l'élément à jour **en place** (même `pid`, rien de créé) | `test_corrected_translations_update_in_place` |
+| I4 | Le maillage `ExpressionWord` d'une expression = ses `components`, dans l'ordre du `target` | `test_mesh_follows_the_platform_components` |
+| I5 | Deux homographes (mêmes caractères, autre lecture) : le maillage suit la lecture | `test_homograph_linked_by_its_reading` — **défaut connu** |
+| I6 | Remarques et maillage édité suivent le `pid`, même si l'ordre des clés Django change | `test_remarks_and_edited_mesh_follow_the_platform_id` |
+| I7 | Élément retiré de la plateforme : sa remarque reste orpheline, jamais déplacée | `test_remark_on_a_removed_item_is_not_moved_to_another` |
+| I8 | Ajout reçu sous son propre `pid` : plus en attente, un seul élément | `test_addition_kept_under_its_own_id_is_no_longer_pending` |
+| I9 | Ajout reçu sous un autre `pid` : il le prend, n'est plus proposé, son expression est maillée | `test_addition_received_under_a_new_id_takes_it_and_is_not_resent` |
+| I10 | Correspondance ambiguë (≥ 2 éléments) : pas de liaison (aucune fausse fusion) | `test_ambiguous_match_is_not_linked` |
+| I11 | Un `pid` déjà porté par un ajout n'est jamais pris par un autre | `test_an_id_already_held_by_another_addition_is_not_taken` |
+| I12 | Seuls les ajouts validés, et de même nature, sont reliés | `test_only_validated_additions_and_same_kind` |
+
+## 3. Zip pour e-reo (`platform_package.build`)
+
+Entrée : cases « ajouts », « corrections », noms des `.wav`. Sortie : une
+liste d'éléments **indexée par `pid`** — un `pid` n'y figure qu'une fois ;
+un même `pid` touché par une correction, un audio et/ou un ajout fusionne
+en une seule ligne.
+
+**Corrections** (`ReviewComment` statut « À faire », champ `french` →
+`primary` ou `english` → `secondary`, valeur proposée non vide) :
+
+1. retrouver le `pid` de la cible ; absent de l'instantané → avertissement,
+   rien dans le zip ;
+2. partir d'une **copie profonde** du JSON de l'instantané ;
+3. remplacer **uniquement** `translations.<champ>` ; plusieurs corrections du
+   même élément s'appliquent sur la même copie, dans l'ordre de création ;
+4. ne jamais toucher `target`, `components`, `in_expression`, `audio`,
+   `themes`, `level`… : e-reo met à jour l'élément de même `pid` sans rien
+   recréer ni casser son maillage. L'instantané lui-même n'est pas modifié.
+5. un autre champ (pinyin, caractères…) ne passe pas par le zip :
+   avertissement, à faire à la main (changer le `target` pourrait créer un
+   doublon si e-reo reconnaissait les éléments à leur texte).
+
+**Ajouts** (validés, `pid` absent de l'instantané) :
+
+1. JSON fabriqué avec le `pid` de l'ajout (jamais un `pid` de la plateforme) ;
+2. maillage d'une expression ajoutée : chaque mot de son `hanzi` est
+   cherché d'abord parmi les mots de la plateforme, puis parmi les mots
+   ajoutés validés ; `components` pointe vers leur `pid` ; un mot introuvable
+   → avertissement ;
+3. `in_expression` des **mots ajoutés** = toutes les expressions ajoutées qui
+   les utilisent (triées, sans doublon).
+
+**Audios** : un fichier rattaché à chaque élément dont le pinyin (mot) ou les
+caractères (expression) donnent son nom ; homophones → avertissement.
+
+### Invariants (P)
+
+| # | Invariant | Test |
+|---|-----------|------|
+| P1 | Correction : même `pid`, JSON identique à l'instantané sauf le champ corrigé | `test_correction_changes_only_the_corrected_field` |
+| P2 | Plusieurs corrections d'un élément : une ligne, toutes appliquées | `test_several_corrections_of_one_item_make_one_item` |
+| P3 | Seules les corrections « À faire » de `primary`/`secondary` passent | `test_only_todo_corrections_and_only_platform_fields` |
+| P4 | Correction + audio + ajouts : chaque `pid` une seule fois | `test_correction_audio_and_addition_never_duplicate_an_id` |
+| P5 | Un ajout déjà sur la plateforme (même `pid`) n'est plus proposé | `test_addition_already_on_the_platform_is_not_proposed` |
+| P6 | Maillage des ajouts : `pid` de la plateforme ou de l'ajout, aucun `pid` réattribué | `test_addition_mesh_uses_platform_ids_and_new_word_ids` |
+| P7 | Un ajout de même clé de contenu qu'un élément de la plateforme est signalé | `test_addition_identical_to_a_platform_word_is_flagged` — **défaut connu** |
+| P8 | Un mot de la plateforme utilisé par une expression ajoutée reçoit l'`in_expression` complété | `test_platform_word_used_by_a_new_expression_gets_its_in_expression` — **défaut connu, à confirmer** |
+
+## 4. Défauts connus (tests `expectedFailure`)
+
+1. **I5 — homographes à l'import.** L'étape 4 relie un segment au mot par ses
+   seuls caractères ; quand les deux lectures sont des mots connus, le premier
+   par ordre de traduction est pris, pas celui de la plateforme. Le maillage
+   local diverge alors de `components`. Correction proposée : relier d'abord
+   par `components` (le `pid` donné par la plateforme), puis seulement à
+   défaut par caractères + lecture.
+2. **P7 — faux nouveaux.** Un ajout identique (clé de contenu) à un élément
+   déjà sur la plateforme part comme nouveau : doublon sur e-reo. Correction
+   proposée : avertissement dans le zip, et ne pas le cocher par défaut.
+3. **P8 — maillage à sens unique.** L'expression ajoutée pointe vers `w2`,
+   mais `w2` n'est pas dans le zip avec son `in_expression` complété. Dépend
+   de ce que fait e-reo à l'import (recalcule-t-il `in_expression` depuis
+   `components` ?). Correction possible : ajouter au zip ces mots de la
+   plateforme, copie de l'instantané avec seulement `in_expression` complété.
+
+## 5. Limites restantes
+
+- La liaison des ajouts (étape 6) repose sur la clé de contenu : un ajout dont
+  e-reo a corrigé le pinyin ou les caractères à la réception n'est pas relié,
+  et reste proposé à l'envoi (doublon possible). Il faut alors le relier à
+  la main.
+- Une correction de pinyin ou de caractères ne passe pas par le zip (P3) : à
+  faire sur e-reo, puis réimporter.
