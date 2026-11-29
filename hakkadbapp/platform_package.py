@@ -254,6 +254,11 @@ def build(names=(), additions=False, corrections=False, platform_names=()):
     if files_by_key:
         for kind, corpus in (("word", platform_words), ("expression", platform_expressions)):
             for item_id, payload in corpus.items():
+                # Un élément qui a déjà un audio ne prend que celui-ci (dossier
+                # de la plateforme, par son identifiant) : jamais un
+                # enregistrement nommé par son pinyin.
+                if payload.get("audio"):
+                    continue
                 target = (payload.get("translations") or {}).get("target", "")
                 pinyin, hanzi = split_target(target)
                 name = files_by_key.get(_key(pinyin if kind == "word" else hanzi))

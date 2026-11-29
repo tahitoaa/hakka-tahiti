@@ -31,8 +31,9 @@ class RecordingsPackageTest(TestCase):
     def test_platform_items_matched_by_file_name(self):
         r = build(["wuk5ka1.wav", "ngai2.wav", "我爱屋家.wav", "inconnu.wav"])
         found = {(i["file"], i["id"], i["has_audio"]) for i in r["items"]}
-        self.assertEqual(found, {("wuk5ka1.wav", "w1", False), ("ngai2.wav", "w2", True), ("我爱屋家.wav", "e1", False)})
-        self.assertEqual(r["unmatched"], ["inconnu.wav"])
+        # w2 a déjà un audio : il ne prend que le sien (par identifiant), jamais « ngai2.wav ».
+        self.assertEqual(found, {("wuk5ka1.wav", "w1", False), ("我爱屋家.wav", "e1", False)})
+        self.assertEqual(r["unmatched"], ["inconnu.wav", "ngai2.wav"])
         self.assertEqual(set(r["themes"]), {"t1"})
         # Le JSON de la plateforme, tel quel.
         self.assertEqual(next(i for i in r["items"] if i["id"] == "w1")["payload"], PLATFORM["words"]["w1"])
@@ -88,11 +89,15 @@ class RecordingsPackageTest(TestCase):
         other = LexiconAddition.objects.create(kind="word", status="validated", hanzi="斧", pinyin="bu3", french="hache")
         for a in (word, expr, other):
             a.refresh_from_db()
-        r = build(["屋下.wav", "ngai2oi4wuk5ha1.wav"], additions=True, corrections=True,
+        r = build(["屋下.wav", "ngai2oi4wuk5ha1.wav", "ngai2.wav"], additions=True, corrections=True,
                   platform_names=["UUID-1.WAV", "autre.mp3"])
         by_id = {i["id"]: i for i in r["items"]}
-        # w2 : son audio actuel trouvé (casse et extension ignorées), son champ inchangé.
+        # w2 : son audio actuel trouvé (casse et extension ignorées), son champ inchangé ;
+        # « ngai2.wav » (son pinyin) n'est pas pris.
         self.assertEqual((by_id["w2"]["platform_file"], by_id["w2"]["exportable"]), ("UUID-1.WAV", True))
+        self.assertEqual(by_id["w2"]["file"], "")
+        # Sans le dossier de la plateforme, la correction de w2 n'est pas exportable (pas de repli sur le pinyin).
+        self.assertFalse({i["id"]: i for i in build(["ngai2.wav"], corrections=True)["items"]}["w2"]["exportable"])
         self.assertEqual(by_id["w2"]["payload"]["audio"], "uuid-1")
         # w3 : pas d'audio sur la plateforme, aucun enregistrement : non exportable.
         self.assertFalse(by_id["w3"]["exportable"])

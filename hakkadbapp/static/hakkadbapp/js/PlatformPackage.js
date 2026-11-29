@@ -6,9 +6,10 @@
    de la plateforme (nommés d'après le champ « audio » de l'élément). Les noms
    seuls partent au serveur (/api/plateforme/paquet), qui renvoie les
    éléments au format JSON de la plateforme. Puis une liste à cocher :
-   **une correction ou un ajout sans audio ne peut pas être coché** ; un
-   nouvel audio qui remplacerait celui de la plateforme ne l'est pas
-   (« remplacer son audio ») : l'audio actuel part alors avec l'élément. Le zip est fait ici (les audios ne quittent
+   **une correction ou un ajout sans audio ne peut pas être coché**. Un
+   élément qui a déjà un audio part avec celui-ci (dossier de la
+   plateforme, par son identifiant), jamais avec un enregistrement nommé par
+   son pinyin. Le zip est fait ici (les audios ne quittent
    pas l'ordinateur) : wordCorpus.json, expressionCorpus.json,
    themeCorpus.json et les .wav à la racine ; le champ « audio » d'un élément
    avec un nouvel audio est le nom de son fichier (e-reo crée son
@@ -198,32 +199,28 @@
         render(additions);
     });
 
-    /** Une ligne : la case « dans le zip » ; pour un audio qui remplacerait
-     *  celui de la plateforme, une seconde case « remplacer l'audio ». */
+    /** Une ligne : la case « dans le zip » et l'audio qui part avec l'élément :
+     *  pour un élément qui a déjà un audio, celui de la plateforme (par son
+     *  identifiant) ; sinon le nouvel enregistrement. */
     function row(item, i, checked) {
         const kind = item.kind === 'word' ? 'Mot' : 'Expression';
         // Sans audio (ni nouvel enregistrement, ni audio actuel trouvé) : case désactivée.
         const blocked = !item.exportable;
-        // « Remplacer » n'a de sens que si l'audio actuel est là pour partir à sa place.
-        const replace = item.file && item.platform_file
-            ? ` <label class="plat-replace"><input type="checkbox" data-replace="${i}"> remplacer son audio</label>` : '';
         const audio = blocked
             ? ` <span class="plat-noaudio">🔇 ${item.has_audio ? `audio « ${esc(item.payload.audio)} » absent du dossier de la plateforme`
                 : 'aucun enregistrement à son nom'}</span>`
-            : ` <small>🔊 ${esc(item.platform_file && !item.file ? item.platform_file
-                : (files.get(item.file)?.webkitRelativePath || item.file))}${item.file && item.platform_file ? ` (actuel : ${esc(item.platform_file)})` : ''}</small>`;
+            : ` <small>🔊 ${esc(item.has_audio ? item.platform_file : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
         const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
             + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
         return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked && !blocked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
-            ${esc(item.label)}</label> <small>${kind}</small>${audio}${replace}${changes}</div>`;
+            ${esc(item.label)}</label> <small>${kind}</small>${audio}${changes}</div>`;
     }
 
     function render(additions) {
-        const groups = { corrections: [], audio: [], replace: [], added: [] };
+        const groups = { corrections: [], audio: [], added: [] };
         result.items.forEach((item, i) => {
             if (item.origin === 'addition') groups.added.push(row(item, i, !item.duplicate));
             else if (item.changes.length) groups.corrections.push(row(item, i, true));
-            else if (item.has_audio) groups.replace.push(row(item, i, false));
             else groups.audio.push(row(item, i, true));
         });
         const section = (title, rows) => rows.length
@@ -235,7 +232,6 @@
             section('Corrections', groups.corrections),
             section('Ajouts validés (nouveaux éléments)', groups.added),
             section('Audios, éléments sans audio sur la plateforme', groups.audio),
-            section('Audios, éléments qui ont déjà un audio : cocher pour le remplacer', groups.replace),
             result.unmatched.length ? `<details class="plat-section"><summary>Fichiers sans élément correspondant (${result.unmatched.length})</summary>
                 <p class="plat-mono">${result.unmatched.map(esc).join('<br>')}</p></details>` : '',
             result.warnings.length ? `<details class="plat-section"><summary>Avertissements (${result.warnings.length})</summary>
@@ -244,21 +240,16 @@
         update();
     }
 
-    // « Remplacer son audio » coché : l'élément va dans le zip.
-    list.addEventListener('change', (e) => {
-        const i = e.target.dataset.replace;
-        if (i !== undefined && e.target.checked) list.querySelector(`input[data-i="${i}"]`).checked = true;
-        if (result) update();
-    });
+    list.addEventListener('change', () => { if (result) update(); });
 
     /** [{ item, audio: bool (le nouvel enregistrement), current: nom de l'audio
-     *  actuel de la plateforme à joindre }] cochés -- toujours avec un audio. */
+     *  actuel de la plateforme à joindre }] cochés -- toujours avec un audio.
+     *  Un élément qui a déjà un audio part avec celui-ci, jamais avec un
+     *  enregistrement nommé par son pinyin. */
     const chosen = () => [...list.querySelectorAll('input[data-i]:checked')].map((c) => {
         const item = result.items[Number(c.dataset.i)];
-        const replace = list.querySelector(`input[data-replace="${c.dataset.i}"]`);
-        // Le nouvel enregistrement, sauf si l'audio actuel est là et qu'on ne le remplace pas.
-        const fresh = !!item.file && (!item.platform_file || !!replace?.checked);
-        return { item, audio: fresh, current: !fresh ? item.platform_file : '' };
+        if (item.has_audio) return { item, audio: false, current: item.platform_file || '' };
+        return { item, audio: !!item.file, current: '' };
     }).filter((p) => p.audio || p.current);
     function update() {
         const picked = chosen();
