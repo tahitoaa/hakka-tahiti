@@ -262,6 +262,10 @@ class AdditionList {
     matchesFilter(a, filter = this.filter) {
         if (filter === 'all') return true;
         if (filter === 'open') return AdditionList.OPEN_STATUSES.includes(a.status);
+        // « Validés » : en attente de la plateforme ; un ajout qu'elle a reçu
+        // (dernier import) est dans le lexique, à l'étape « Sur e-reo ».
+        if (filter === 'validated') return a.status === 'validated' && !a.on_platform;
+        if (filter === 'on_platform') return a.status === 'validated' && !!a.on_platform;
         return a.status === filter;
     }
 
@@ -2221,12 +2225,12 @@ document.addEventListener('DOMContentLoaded', () => {
         // The AI's drafts are sorted on the « Suggestions IA » page.
         scope: (a) => !(a.ai_pending && a.status === 'draft'),
         // ?etape=brouillons (the old « Brouillons » page) opens that step.
-        filter: ({ brouillons: 'draft', valides: 'validated', rejetes: 'rejected' })[new URLSearchParams(location.search).get('etape')] || 'review',
+        filter: ({ brouillons: 'draft', valides: 'validated', 'sur-ereo': 'on_platform', rejetes: 'rejected' })[new URLSearchParams(location.search).get('etape')] || 'review',
         empty: 'Rien à afficher à cette étape.',
         onEdit: (a) => {
             // The Saisie then goes through this table: its rows, and back to this step.
-            const steps = { draft: 'brouillons', validated: 'valides', rejected: 'rejetes', review: 'a-valider' };
-            const labels = { draft: 'Brouillons', review: 'À valider', validated: 'Validés', rejected: 'Rejetés' };
+            const steps = { draft: 'brouillons', validated: 'valides', on_platform: 'sur-ereo', rejected: 'rejetes', review: 'a-valider' };
+            const labels = { draft: 'Brouillons', review: 'À valider', validated: 'Validés', on_platform: 'Sur e-reo', rejected: 'Rejetés' };
             const ids = table.visible().map((x) => x.id);
             AdditionList.rememberReview(ids.includes(a.id) ? ids : [a.id],
                 `${location.pathname}${steps[table.filter] ? `?etape=${steps[table.filter]}` : ''}`, labels[table.filter] || 'Suivi');
