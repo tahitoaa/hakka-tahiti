@@ -143,3 +143,27 @@ caractères (expression) donnent son nom ; homophones → avertissement.
   la main.
 - Une correction de pinyin ou de caractères ne passe pas par le zip (P3) : à
   faire sur e-reo, puis réimporter.
+
+## 6. Mises à jour : comparer deux corpus (`platform_diff`)
+
+Comparaison **par identifiant** (jamais par texte), mots et expressions à part :
+
+- **ajoutés** : identifiant absent de l'ancien corpus ; **retirés** : absent du nouveau ;
+- **modifiés** : même identifiant, champs comparés un à un (français, anglais,
+  hakka, thèmes, audio, niveau, nature ; `components` et `in_expression`
+  en liens ajoutés / retirés) ;
+- **recréés** (risque) : un retiré et un ajouté de même clé de contenu —
+  l'identifiant a changé, remarques / maillage édité / notes de l'ancien ne
+  suivront pas ;
+- **doublons** (risque) : plusieurs éléments de même clé de contenu dont au
+  moins un nouveau (les homographes, autre lecture, n'en sont pas) ;
+- **liens cassés** (risque) : un `components` vers un mot absent du corpus,
+  « nouveau » s'il n'était pas déjà cassé avant ;
+- **effet sur le site** (aperçu d'import seulement) : remarques / réglages IA
+  et maillages / notes qui resteront sans élément, ajouts validés déjà reçus,
+  qui seront reliés, ou ambigus (non reliés).
+
+Où : aperçu avant import (zip choisi ↔ dernier instantané, rien n'est
+importé), « Reçu au dernier import » (deux derniers instantanés), « À envoyer
+au prochain zip » (le contenu du zip : corrections, nouveautés, avertissements).
+Tests : `hakkadbapp/test_platform_diff.py`.

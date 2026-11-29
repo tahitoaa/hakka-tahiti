@@ -30,6 +30,19 @@
   .plat-item small { color: #8C8478; }
   .plat-item .plat-change { flex-basis: 100%; padding-left: 1.6rem; font-size: 0.78rem; color: #065f46; }
   .plat-item .plat-replace { font-size: 0.78rem; color: #991b1b; }
+  /* Mises à jour (PlatformDiff.js) */
+  .diff-counts { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.35rem 0; }
+  .diff-chip { font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 9999px; background: #F5EFE6; color: #544D45; }
+  .diff-chip.is-risk { background: #FDE8E8; color: #991b1b; font-weight: 700; }
+  .diff-chip.is-ok { background: #E7F5EC; color: #065f46; }
+  .diff-group { margin: 0.25rem 0 0.25rem 0.5rem; }
+  .diff-group > summary { font-size: 0.85rem; font-weight: 600; color: #3A3430; cursor: pointer; }
+  .diff-group ul { list-style: none; padding-left: 0.5rem; font-size: 0.8rem; color: #3A3430; max-height: 18rem; overflow-y: auto; }
+  .diff-group li { padding: 0.15rem 0; border-bottom: 1px solid #F5EFE6; }
+  .diff-group li small { color: #8C8478; }
+  .diff-del { color: #991b1b; text-decoration: line-through; }
+  .diff-add { color: #065f46; }
+  .diff-risk { color: #991b1b; }
 </style>
 
 <div class="mt-2 w-full max-w-screen-md mx-auto space-y-3">
@@ -54,6 +67,7 @@
       <label data-up="force" hidden><input type="checkbox"> C'est bien l'export complet : importer quand même</label>
     </div>
     <p class="plat-hint" data-up="status" aria-live="polite"></p>
+    <div data-up="preview" hidden></div>
     <details data-up="logbox" hidden><summary class="plat-hint">Détails</summary><pre data-up="log" style="white-space:pre-wrap; font-size:.75rem; max-height:16rem; overflow:auto"></pre></details>
   </section>
 
@@ -65,7 +79,33 @@
     </p>
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
   </section>
+
+  <section class="plat-card" id="plat-diff">
+    <h3>⇄ Mises à jour</h3>
+    <p class="plat-hint">
+      Comparées élément par élément, par identifiant de la plateforme. À surveiller : les éléments <b>recréés</b>
+      (même contenu, nouvel identifiant : remarques et maillage édité ne suivent pas), les <b>doublons</b> et les
+      <b>liens du maillage</b> vers un mot absent.
+    </p>
+    <details class="plat-section" data-diff="import">
+      <summary>Reçu au dernier import</summary>
+      <div data-diff="body"><p class="plat-hint">Chargement…</p></div>
+    </details>
+    <details class="plat-section" data-diff="export">
+      <summary>À envoyer au prochain zip</summary>
+      <p class="plat-hint">Ajouts validés pas encore sur la plateforme et corrections « À faire », tels que le zip les enverrait (sans les audios).</p>
+      <div data-diff="body"><p class="plat-hint">Chargement…</p></div>
+    </details>
+  </section>
 </div>
+
+<section class="mt-3 w-full max-w-screen-lg mx-auto" id="analyse">
+  <details class="plat-card" data-analysis>
+    <summary class="font-bold text-gray-800 cursor-pointer">▤ Analyse du lexique</summary>
+    <p class="plat-hint mt-1">Statistiques, répartition par thème, couverture, audios manquants, erreurs de format, journal du dernier import.</p>
+    <div data-analysis-body class="mt-2"><p class="plat-hint">Chargement…</p></div>
+  </details>
+</section>
 
 <dialog class="plat-dialog" id="plat-pack" aria-labelledby="plat-pack-title">
   <div class="plat-dialog-head">
@@ -92,6 +132,8 @@
     <button type="button" class="plat-btn" data-pack="zip" disabled>⤓ Télécharger le zip</button>
   </div>
 </dialog>
+<script src="{% static 'hakkadbapp/js/PlatformDiff.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/LexiconReport.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformUpload.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformPackage.js' %}" defer></script>
 {% endblock %}

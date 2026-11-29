@@ -494,7 +494,13 @@ def pronunciation_csv(request):
     return response
 
 def reports(request):
-    """ Generates several reports about the lexicon.
+    """« Analyse du lexique » vit maintenant sur la page Plateforme."""
+    return redirect(reverse("platform") + "#analyse")
+
+
+def lexicon_report_context():
+    """ Generates several reports about the lexicon (page Plateforme →
+    « Analyse du lexique », components/lexicon_report.html).
     - Stats : number of words, number of caracters, number of vocab lists etc.
     - Caracters check : 
         * list of homophones (same py for many cars)
@@ -502,8 +508,6 @@ def reports(request):
         * sort cars by final
         * sort cars by tone ?
     - List all parsing errors (py mismatch etc.)
-    Args:
-        request (_type_): _description_
     """
     context = {}
     context["stats"] = []
@@ -518,26 +522,24 @@ def reports(request):
         'description' : "Nombre de lectures différentes de caractères."
     })
 
-    context['title'] = "Rapports"
-    context['page'] = "reports"
-    # cmd = import_lexique.Command()
-    # cmd.parse_sheets("1-MMXRTQ8_0r7jfqmFf6WIS4FMVNHIqMCFbV6JdMT-SQ")
     # Without platform_data: a full copy of the platform per import, not used here.
-    traces = Traces.objects.defer('platform_data').order_by('-timestamp')[:2]
+    traces = list(Traces.objects.defer('platform_data').order_by('-timestamp')[:2])
+    errors = [(t.details or "").count('❌') for t in traces]
+    two = len(traces) > 1
     context['traces'] = {
         'last': traces[0] if traces else None,
-        'errors': traces[0].details.count('❌') if traces else 0,
-        'previous': traces[1] if len(traces) > 1 else None,
+        'errors': errors[0] if traces else 0,
+        'previous': traces[1] if two else None,
         'diff' : {
-            'words': traces[1].word_count - traces[0].word_count,
-            'chars': traces[1].char_count - traces[0].char_count,
-            'errors': traces[1].details.count('❌') - traces[0].details.count('❌') if len(traces) > 1 else 0
+            'words': traces[1].word_count - traces[0].word_count if two else 0,
+            'chars': traces[1].char_count - traces[0].char_count if two else 0,
+            'errors': errors[1] - errors[0] if two else 0,
         }
     }
 
     context["stats"].append({
         "title" : 'Dernière importation',
-        "value" : traces[0].timestamp,
+        "value" : traces[0].timestamp if traces else "—",
         "description" : "Date et heure de la dernière importation du lexique."
     })
 
@@ -721,7 +723,7 @@ def reports(request):
         ),
     })
 
-    return render(request, "hakkadbapp/reports.html", context)
+    return context
 
 
 def duplicates_view(request):

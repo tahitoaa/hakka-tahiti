@@ -195,7 +195,7 @@
     <div>
       <h1>Doublons du lexique</h1>
       <p>Base actuelle (Vercel) uniquement &middot; pas de comparaison avec la plateforme e-reo.
-        <a class="back-link hover:underline" href="{% url 'reports' %}">Analyse du lexique</a></p>
+        {% if is_owner %}<a class="back-link hover:underline" href="{% url 'platform' %}#analyse">Analyse du lexique</a>{% endif %}</p>
     </div>
   </header>
 

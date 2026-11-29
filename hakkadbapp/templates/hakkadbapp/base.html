@@ -467,7 +467,6 @@
           <li><a href="{% url 'pinyin_converter' %}" class="nav-link{% if page == 'converter' %} is-active{% endif %}">Écrire</a></li>
           <li><a href="{% url 'pronunciation' %}" class="nav-link{% if page == 'pronunciation' %} is-active{% endif %}">Prononciation</a></li>
           <li><a href="{% url 'transcripter' %}" class="nav-link{% if page == 'transcripter' %} is-active{% endif %}">Transcrire</a></li>
-          <li><a href="{% url 'reports' %}" class="nav-link{% if page == 'reports' %} is-active{% endif %}">Analyse du lexique</a></li>
         </ul>
       </div>
       <div class="nav-members sm:flex sm:items-center sm:gap-x-4">
@@ -483,7 +482,7 @@
             <li><a href="{% url 'recordings' %}" class="nav-link{% if page == 'recordings' %} is-active{% endif %}">À enregistrer</a></li>
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>
-            <li><a href="{% url 'platform' %}" class="nav-link{% if page == 'platform' %} is-active{% endif %}" title="Échanges avec e-reo : importer son export, préparer un zip d'ajouts, de corrections et d'audios (privé)">Plateforme</a></li>
+            <li><a href="{% url 'platform' %}" class="nav-link{% if page == 'platform' %} is-active{% endif %}" title="Échanges avec e-reo : importer son export, mises à jour, zip d'ajouts, de corrections et d'audios, analyse du lexique (privé)">Plateforme</a></li>
             {% endif %}
             <li>
               <details class="nav-user">

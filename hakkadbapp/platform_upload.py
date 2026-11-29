@@ -11,7 +11,11 @@ themeCorpus.json -- en JSON compressé (gzip) :
 
 POST /api/plateforme/importer   corps gzip de
     {"source": "nom du zip", "words": {...}, "expressions": {...},
-     "themes": {...}, "force": false}
+     "themes": {...}, "force": false, "preview": false}
+
+Avec « preview » : rien n'est importé, la réponse dit ce que l'import
+changerait (platform_diff : ajouts, retraits, modifications, risques, effet
+sur les remarques et les ajouts).
 
 Comme la commande : le lexique (Word / Expression / Pronunciation) est
 vidé puis reconstruit, en une transaction, et l'instantané est gardé
@@ -64,6 +68,16 @@ def import_corpus(request):
     current = (snapshot.platform_data or {}) if snapshot else {}
     now = {"words": len(current.get("words") or {}), "expressions": len(current.get("expressions") or {})}
     new = {"words": len(words), "expressions": len(expressions)}
+    if data.get("preview"):
+        # Rien n'est importé : ce que l'import changerait.
+        from .platform_diff import diff_corpora, site_impact
+
+        diff = diff_corpora(current.get("words"), current.get("expressions"), words, expressions)
+        return JsonResponse({"preview": True, "diff": diff, "impact": site_impact(words, expressions),
+                             "shrink": any(now[k] and new[k] < MIN_RATIO * now[k] for k in now),
+                             "current": now, "new": new,
+                             "snapshot_date": snapshot.timestamp.isoformat() if snapshot else None},
+                            json_dumps_params={"ensure_ascii": False})
     if not data.get("force") and any(now[k] and new[k] < MIN_RATIO * now[k] for k in now):
         return JsonResponse({
             "error": (f"Ce zip a {new['words']} mots et {new['expressions']} expressions, contre "
@@ -78,6 +92,15 @@ def import_corpus(request):
     result = run_import(words, expressions, themes, source)
     return JsonResponse({"ok": True, **result,
                          "word_logs": result["word_logs"][:200], "unknown_tokens": result["unknown_tokens"][:200]})
+
+
+@owner_required
+def analysis(request):
+    """Section « Analyse du lexique » (ex-page /reports), chargée à son
+    ouverture : son calcul (doublons, erreurs de format) est lent."""
+    from .views import lexicon_report_context
+
+    return render(request, "hakkadbapp/components/lexicon_report.html", lexicon_report_context())
 
 
 @owner_required
