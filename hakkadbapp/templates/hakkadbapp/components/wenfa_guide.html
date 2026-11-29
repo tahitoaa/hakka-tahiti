@@ -27,6 +27,14 @@
   .wf-tone b { display: block; font-size: 1.1rem; }
   .wf-tone svg { display: block; width: 100%; height: 3.2rem; margin: 0.2rem 0; }
   .wf-tone small { display: block; color: #6E655C; font-size: 0.78rem; }
+  .wf.wf-wide { max-width: 64rem; }
+  .wf-table tr.wf-group th { background: #F6EFE4; color: #3A3430; font-weight: 700; padding: 0.3rem 0.6rem; }
+  .wf-examples td:first-child { color: #6E655C; font-weight: 600; }
+  .wf-examples td.hanzi { font-size: 1.15rem; white-space: nowrap; }
+  .wf-grid td { white-space: nowrap; }
+  .wf-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none !important; padding: 0 !important; }
+  .wf-chips li { margin: 0; padding: 0.2rem 0.6rem; border-radius: 9999px; background: #F6EFE4; font-weight: 600; font-family: ui-monospace, monospace; }
+  .wf-chips-tones a { text-decoration: none; font-size: 1.05rem; padding: 0 0.3rem; }
 </style>
 <div class="wf">
   <div class="wf-source">
@@ -63,12 +71,12 @@
   <div class="wf-scroll"><table class="wf-table">
     <thead><tr><th>Ton</th><th>Exemples du guide</th></tr></thead>
     <tbody>
-      <tr><td>1</td><td><span class="hanzi">舐</span> she1 lécher · <span class="hanzi">沙</span> sa1 sable · <span class="hanzi">妈妈</span> ma2ma1 maman</td></tr>
-      <tr><td>2</td><td><span class="hanzi">齐</span> ce2 au complet · <span class="hanzi">蛇</span> sha2 serpent · <span class="hanzi">麻</span> ma2 jute · <span class="hanzi">湖</span> fu2 lac</td></tr>
-      <tr><td>3</td><td><span class="hanzi">洗</span> se3 laver · <span class="hanzi">撒</span> sa3 arroser · <span class="hanzi">马</span> ma3 cheval · <span class="hanzi">老虎</span> lao3fu3 tigre</td></tr>
-      <tr><td>4</td><td><span class="hanzi">世</span> she4 génération · <span class="hanzi">射</span> sa4 tirer à l'arc · <span class="hanzi">骂</span> ma4 gronder · <span class="hanzi">父母</span> fu4mu1 parents</td></tr>
-      <tr><td>5</td><td><span class="hanzi">色</span> set5 couleur · <span class="hanzi">杀</span> sat5 décapiter · <span class="hanzi">袜</span> mat5 chaussette · <span class="hanzi">福</span> fuk5 bonheur</td></tr>
-      <tr><td>6</td><td><span class="hanzi">舌</span> shet6 langue · <span class="hanzi">煠</span> sap6 cuire dans l'eau · <span class="hanzi">麦</span> mak6 blé · <span class="hanzi">佛</span> fut6 bouddhisme</td></tr>
+      <tr><td>1</td><td><span class="hanzi">舐</span> she¹ lécher · <span class="hanzi">沙</span> sa¹ sable · <span class="hanzi">妈妈</span> ma²ma¹ maman</td></tr>
+      <tr><td>2</td><td><span class="hanzi">齐</span> ce² au complet · <span class="hanzi">蛇</span> sha² serpent · <span class="hanzi">麻</span> ma² jute · <span class="hanzi">湖</span> fu² lac</td></tr>
+      <tr><td>3</td><td><span class="hanzi">洗</span> se³ laver · <span class="hanzi">撒</span> sa³ arroser · <span class="hanzi">马</span> ma³ cheval · <span class="hanzi">老虎</span> lao³fu³ tigre</td></tr>
+      <tr><td>4</td><td><span class="hanzi">世</span> she⁴ génération · <span class="hanzi">射</span> sa⁴ tirer à l'arc · <span class="hanzi">骂</span> ma⁴ gronder · <span class="hanzi">父母</span> fu⁴mu¹ parents</td></tr>
+      <tr><td>5</td><td><span class="hanzi">色</span> set⁵ couleur · <span class="hanzi">杀</span> sat⁵ décapiter · <span class="hanzi">袜</span> mat⁵ chaussette · <span class="hanzi">福</span> fuk⁵ bonheur</td></tr>
+      <tr><td>6</td><td><span class="hanzi">舌</span> shet⁶ langue · <span class="hanzi">煠</span> sap⁶ cuire dans l'eau · <span class="hanzi">麦</span> mak⁶ blé · <span class="hanzi">佛</span> fut⁶ bouddhisme</td></tr>
     </tbody>
   </table></div>
   <p class="wf-small">Le schéma de hauteur des tons du guide vient de l'ouvrage « Hakka Mauritians ».</p>
@@ -82,7 +90,7 @@
     <li>les consonnes <b>ng, sh, ch, zh</b> sont ajoutées ;</li>
     <li>les finales des tons 5 et 6 s'écrivent <b>-p, -t, -k</b> (Meixian écrit -b, -d, -g).</li>
   </ul>
-  <p>Une syllabe a trois parties : une consonne initiale, une finale et un ton. Ex. <code>cung1</code> : initiale c, finale ung, ton 1.
+  <p>Une syllabe a trois parties : une consonne initiale, une finale et un ton. Ex. <b>cung¹</b> (tapé <code>cung1</code>) : initiale c, finale ung, ton 1.
     Il y a 19 consonnes initiales, plus sh, ch, zh, ng et l'initiale « vide » (la syllabe commence par une voyelle).</p>
 
   <h3>s / sh, c / ch, z / zh</h3>
@@ -92,16 +100,16 @@
 
   <h3>Règles des finales</h3>
   <ul>
-    <li>Une syllabe sans consonne initiale qui commence par le son i s'écrit avec <b>y</b> : <span class="hanzi">腰</span> yao1 la taille.</li>
-    <li>Devant i, <b>x</b>, <b>j</b> et <b>q</b> remplacent s, z et ch : <span class="hanzi">西</span> xi1 ouest, <span class="hanzi">姊妹</span> ji3moi4 sœurs, <span class="hanzi">七</span> qit5 sept.</li>
-    <li>Devant i, <b>w</b> est suivi de u pour éviter l'ambiguïté : <span class="hanzi">围</span> wui2 entourer (et non wi2).</li>
+    <li>Une syllabe sans consonne initiale qui commence par le son i s'écrit avec <b>y</b> : <span class="hanzi">腰</span> yao¹ la taille.</li>
+    <li>Devant i, <b>x</b>, <b>j</b> et <b>q</b> remplacent s, z et ch : <span class="hanzi">西</span> xi¹ ouest, <span class="hanzi">姊妹</span> ji³moi⁴ sœurs, <span class="hanzi">七</span> qit⁵ sept.</li>
+    <li>Devant i, <b>w</b> est suivi de u pour éviter l'ambiguïté : <span class="hanzi">围</span> wui² entourer (et non wi²).</li>
     <li>Les consonnes finales <b>-k, -p, -t</b> ne viennent qu'aux tons 5 et 6 ; jamais aspirées, toujours brèves.</li>
-    <li>Le <b>u</b> presque muet de ua, uai, uan, uon, uong, ued… peut tomber : <span class="hanzi">瓜</span> ga1 courge,
-      <span class="hanzi">关</span> gan1 fermer, <span class="hanzi">光</span> gong1 lumière, <span class="hanzi">国</span> get5 pays.</li>
-    <li>De même le <b>i</b> presque muet de iuk, iai, ien… : <span class="hanzi">六</span> luk5 six, <span class="hanzi">介绍</span> gai4shao3 présenter,
-      <span class="hanzi">天</span> ten1 ciel.</li>
-    <li><b>ü</b> : un e long fermé qui finit sur un ou fermé, après s, z, c : <span class="hanzi">孔子</span> kung3zü3 Confucius,
-      <span class="hanzi">意思</span> yi4sü1 sens.</li>
+    <li>Le <b>u</b> presque muet de ua, uai, uan, uon, uong, ued… peut tomber : <span class="hanzi">瓜</span> ga¹ courge,
+      <span class="hanzi">关</span> gan¹ fermer, <span class="hanzi">光</span> gong¹ lumière, <span class="hanzi">国</span> get⁵ pays.</li>
+    <li>De même le <b>i</b> presque muet de iuk, iai, ien… : <span class="hanzi">六</span> luk⁵ six, <span class="hanzi">介绍</span> gai⁴shao³ présenter,
+      <span class="hanzi">天</span> ten¹ ciel.</li>
+    <li><b>ü</b> : un e long fermé qui finit sur un ou fermé, après s, z, c : <span class="hanzi">孔子</span> kung³zü³ Confucius,
+      <span class="hanzi">意思</span> yi⁴sü¹ sens.</li>
   </ul>
 
   <p class="wf-note">Les tableaux détaillés du guide (consonnes avec exemples, et toutes les combinaisons de voyelles et de finales,
