@@ -72,6 +72,7 @@
   <p class="text-xs text-gray-500">
     {% if snapshot_date %}Audio du lexique d'après la plateforme au {{ snapshot_date|date:"d/m/Y" }}.{% else %}Aucun instantané de la plateforme : seuls les ajouts validés sont listés.{% endif %}
     Nom de fichier attendu : le pinyin avec les tons en chiffres pour un mot, les caractères pour une expression.
+    Ordre stable : d'abord le lexique sans audio, puis les ajouts validés dans l'ordre de leur validation (un nouvel ajout vient à la fin).
   </p>
   <div class="flex flex-wrap gap-2">
     <label class="sr-only" for="rec-search">Rechercher</label>

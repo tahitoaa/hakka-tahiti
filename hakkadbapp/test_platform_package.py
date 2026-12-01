@@ -99,6 +99,32 @@ class RecordingsPackageTest(TestCase):
         self.assertIn("Couverts par un homophone", html)
         self.assertIn("ngai² 我 — moi", html)
 
+    def test_recordings_order_is_stable(self):
+        """« À enregistrer » : le lexique d'abord, puis les ajouts dans
+        l'ordre de leur validation ; un nouvel ajout validé (même d'un thème
+        ou d'un pinyin « avant ») vient à la fin ; un ajout repassé en
+        brouillon puis revalidé aussi."""
+        from .recordings import to_record
+
+        def make(hanzi, pinyin, themes):
+            return LexiconAddition.objects.create(kind="word", status="validated", hanzi=hanzi, pinyin=pinyin,
+                                                  french="x", english="x", themes=themes)
+
+        first = make("甲", "kap7", "Zoo")
+        second = make("乙", "jit7", "Animaux")
+        self.assertIsNotNone(first.validated_at)
+        third = make("丙", "biang3", "Aaa")
+        names = lambda: [r["hanzi"] for r in to_record()[0]]
+        # w1 (wuk5ka1, lexique sans audio) et w3 (oi4) d'abord.
+        self.assertEqual(names()[2:], ["甲", "乙", "丙"])
+        second.status = "draft"
+        second.save(update_fields=["status"])
+        second.refresh_from_db()
+        self.assertIsNone(second.validated_at)
+        second.status = "validated"
+        second.save(update_fields=["status"])
+        self.assertEqual(names()[2:], ["甲", "丙", "乙"])
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

@@ -352,12 +352,29 @@ class LexiconAddition(models.Model):
         settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Quand il est devenu « Validé » (vide sinon) : l'ordre stable de la page
+    # « À enregistrer » -- un nouvel ajout validé vient à la fin, sans
+    # déplacer les autres (alignement des fichiers dans Audacity).
+    validated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-updated_at"]
 
     def __str__(self):
         return f"{self.get_kind_display()} {self.hanzi} ({self.get_status_display()})"
+
+    def save(self, *args, **kwargs):
+        from django.utils import timezone
+
+        before = self.validated_at
+        if self.status == self.STATUS_VALIDATED:
+            self.validated_at = self.validated_at or timezone.now()
+        else:
+            self.validated_at = None
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and self.validated_at != before:
+            kwargs["update_fields"] = {*update_fields, "validated_at"}
+        super().save(*args, **kwargs)
 
 
 class SharedTranscript(models.Model):
