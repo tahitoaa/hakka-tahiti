@@ -19,12 +19,20 @@ au choix et ensemble :
 dans le dossier de la plateforme (« platform_file »). Les autres restent
 dans la liste, non cochables, pour dire ce qui manque.
 
+**Homophones** : un mot sans audio ni enregistrement qui se lit comme un mot
+de la plateforme qui a un audio (même pinyin, ton compris : chon1 / chon1)
+reprend l'audio de ce mot (« homophone », trouvé dans le dossier de la
+plateforme) : il n'est pas à enregistrer (page « À enregistrer », section
+« Couverts par un homophone »). Chacun est signalé dans les avertissements
+(et donc dans warnings.txt du zip).
+
 Seuls les noms des .wav voyagent : le navigateur garde les fichiers et
 fabrique lui-même le zip (les requêtes vers Vercel sont limitées en taille).
 
 POST /api/plateforme/paquet  {"additions": bool, "corrections": bool, "names": ["on1lok6.wav", ...],
                               "platform_names": ["f47ec58a-….wav", ...]}
-→ {"items": [{id, kind, origin, label, payload, file, platform_file, has_audio, exportable, changes}],
+→ {"items": [{id, kind, origin, label, payload, file, platform_file, has_audio, exportable, changes,
+               homophone: {id, label, audio} (s'il y a lieu)}],
    "themes": {id: payload}, "unmatched": [noms], "warnings": [...]}
 
 Le champ « audio » d'un nouvel enregistrement est rempli par le navigateur
@@ -37,7 +45,7 @@ import re
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-from .audio_names import HAN_RE, safe_stem
+from .audio_names import HAN_RE, audio_key, homophone_label, homophones_with_audio, safe_stem
 from .models import LexiconAddition
 from .permissions import owner_required
 
@@ -285,16 +293,42 @@ def build(names=(), additions=False, corrections=False, platform_names=()):
                 row["file"] = name or ""
                 row["duplicate"] = flagged.get(item_id, "")
 
-    # L'audio actuel d'un élément de la plateforme, d'après son champ « audio ».
+    # Un mot sans audio ni enregistrement qui se lit comme un mot de la
+    # plateforme qui a un audio : il reprend celui-ci (rien à enregistrer).
+    homophones = homophones_with_audio(platform_words) if (additions or files_by_key) else {}
+    if homophones:
+        for item_id, payload in platform_words.items():
+            if payload.get("audio") or item_id in items:
+                continue
+            target = (payload.get("translations") or {}).get("target", "")
+            if audio_key(split_target(target)[0]) in homophones:
+                item(item_id, "word", "platform", payload, f"{target} — {(payload.get('translations') or {}).get('primary', '')}")
+        for it in items.values():
+            if it["kind"] != "word" or it["file"] or it["has_audio"]:
+                continue
+            pinyin, _ = split_target((it["payload"].get("translations") or {}).get("target", ""))
+            found = homophones.get(audio_key(pinyin))
+            if found and found[0] != it["id"]:
+                it["homophone"] = {"id": found[0], "label": homophone_label(found[1]), "audio": found[1]["audio"]}
+
+    # L'audio actuel d'un élément de la plateforme, d'après son champ « audio » ;
+    # celui de son homophone pour un mot qui le reprend.
     used_platform = set()
     for it in items.values():
         if it["origin"] == "platform" and it["has_audio"]:
             it["platform_file"] = platform_files.get(_audio_stem(it["payload"].get("audio")), "")
-            if it["platform_file"]:
-                used_platform.add(it["platform_file"])
+        elif it.get("homophone"):
+            it["platform_file"] = platform_files.get(_audio_stem(it["homophone"]["audio"]), "")
+        if it["platform_file"]:
+            used_platform.add(it["platform_file"])
         it["exportable"] = bool(it["file"] or it["platform_file"])
+        if it.get("homophone"):
+            warnings.append(f"{it['label']} : audio repris de l'homophone {it['homophone']['label']} "
+                            f"(« {it['homophone']['audio']} »)"
+                            + ("." if it["platform_file"] or not platform_names
+                               else ", introuvable dans le dossier de la plateforme."))
         # (Seulement quand des audios ont été donnés : le résumé « À envoyer » n'en donne pas.)
-        if (names or platform_names) and not it["exportable"] and (it["changes"] or it["origin"] == "addition"):
+        elif (names or platform_names) and not it["exportable"] and (it["changes"] or it["origin"] == "addition"):
             what = "correction" if it["changes"] else "ajout"
             where = ("son audio (« " + it["payload"].get("audio") + " ») n'est pas dans le dossier de la plateforme"
                      if it["has_audio"] else "aucun enregistrement à son nom")

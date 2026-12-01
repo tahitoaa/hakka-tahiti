@@ -54,6 +54,9 @@
   .rec-tabs a { padding: 0.4rem 0.9rem; font-weight: 700; color: #6E655C; border-bottom: 3px solid transparent; margin-bottom: -2px; }
   .rec-tabs a[aria-selected="true"] { color: var(--color-brand, #9B1C1C); border-bottom-color: var(--color-brand, #9B1C1C); }
   .rec-tabs small { font-weight: 400; color: #8C8478; }
+  .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
+  .rec-covered > summary small { font-weight: 400; color: #8C8478; }
+  .rec-covered[hidden] { display: none; }
   .rec-furigana { font-size: 1.6rem; line-height: 2.5; text-align: center; }
   .rec-furigana ruby { margin-right: 0.08em; }
   /* The pinyin in the site's plain font, not the hanzi's calligraphic one. */
@@ -106,6 +109,31 @@
       </tbody>
     </table>
   </div>
+
+  {% if covered %}
+  <!-- Sans audio, mais lus comme un mot de la plateforme qui en a un (même pinyin, ton compris) :
+       rien à enregistrer, le zip pour e-reo reprend cet audio et le signale (platform_package). -->
+  <details class="rec-covered" data-recpanel="mots">
+    <summary>Couverts par un homophone <small>({{ covered|length }}) : rien à enregistrer, l'audio de l'homophone sera repris à l'export</small></summary>
+    <div class="rec-wrap">
+      <table class="rec-table">
+        <thead><tr><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Audio repris de</th><th>Thème</th><th>Origine</th></tr></thead>
+        <tbody>
+          {% for r in covered %}
+          <tr>
+            <td class="hanzi">{{ r.hanzi }}</td>
+            <td class="rec-hk">{{ r.pinyin }}</td>
+            <td>{{ r.french }}</td>
+            <td class="rec-example">{{ r.homophone }}</td>
+            <td class="text-gray-600">{{ r.theme }}</td>
+            <td><span class="rec-origin {% if r.origin == 'Lexique' %}rec-origin-lexique{% else %}rec-origin-ajout{% endif %}">{{ r.origin }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
 
   <div class="rec-wrap" data-recpanel="expressions" hidden>
     <table class="rec-table">

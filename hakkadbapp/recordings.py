@@ -3,7 +3,10 @@
   snapshot, the same source as the "Analyse du lexique" page) and validated
   word additions not on the platform yet; each with an expression it
   appears in, when there is one, to record it in context;
-- expressions: the same, for expressions.
+- expressions: the same, for expressions;
+- covered: the words with no audio that read exactly like a platform word
+  that has one (same pinyin, tone included: chon1 / chon1): nothing to
+  record, the zip for e-reo takes that audio (platform_package), flagged.
 Each with the file name the platform export expects: digit-tone pinyin for
 a word ("on1lok6.wav"), the hanzi for an expression ("我爱屋家.wav"),
 with no sign at all (see audio_names)."""
@@ -12,7 +15,7 @@ import re
 from django.contrib.auth.views import redirect_to_login
 from django.shortcuts import render
 
-from .audio_names import wav_name
+from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
 from .models import Expression, LexiconAddition, Word
 
 
@@ -41,7 +44,7 @@ def _example_from_lexicon(hanzi, expressions):
 
 
 def to_record():
-    """(words, expressions, snapshot date or None)."""
+    """(words, expressions, covered, snapshot date or None)."""
     from .views import get_latest_platform_snapshot, split_target
 
     snapshot = get_latest_platform_snapshot()
@@ -96,21 +99,30 @@ def to_record():
             expressions.append({"hanzi": a.hanzi, "pinyin": a.pinyin, "french": a.french, "theme": a.themes,
                                 "furigana": furigana(a.hanzi, a.pinyin),
                                 "filename": wav_name(hanzi), "origin": "Ajout validé"})
+    # A word reading like a platform word that has an audio: covered by it.
+    homophones = homophones_with_audio(platform_words)
+    covered = []
+    for r in words:
+        found = homophones.get(audio_key(r["pinyin"]))
+        if found:
+            covered.append({**r, "homophone": homophone_label(found[1])})
+    words = [r for r in words if not homophones.get(audio_key(r["pinyin"]))]
+    covered.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["pinyin"]))
     # Priority 1: the lexicon's own entries with no audio; then the
     # validated additions. Within each, by theme.
     words.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["pinyin"]))
     expressions.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["hanzi"]))
-    return words, expressions, (snapshot.timestamp if snapshot else None)
+    return words, expressions, covered, (snapshot.timestamp if snapshot else None)
 
 
 def page(request):
     """Logged-in members (readers included: they may be the ones recording)."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    words, expressions, snapshot_date = to_record()
+    words, expressions, covered, snapshot_date = to_record()
     return render(request, "hakkadbapp/recordings.html", {
         "title": "Mots à enregistrer", "page": "recordings", "words": words, "expressions": expressions,
-        "snapshot_date": snapshot_date,
+        "covered": covered, "snapshot_date": snapshot_date,
         "themes": sorted({r["theme"] for r in words + expressions if r["theme"]}, key=str.lower),
         "added": sum(1 for r in words + expressions if r["origin"] != "Lexique"),
     })

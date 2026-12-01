@@ -34,7 +34,7 @@ class OnPlatformTest(TestCase):
         self.assertEqual(on_platform_ids(), {self.received.platform_id})
 
     def test_not_to_record_any_more(self):
-        words, _expressions, _date = to_record()
+        words, _expressions, _covered, _date = to_record()
         self.assertEqual([w["hanzi"] for w in words if w["origin"] == "Ajout validé"], ["斧"])
 
     def test_characters_of_additions_on_their_way_only(self):

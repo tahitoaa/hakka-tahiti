@@ -26,3 +26,37 @@ def wav_name(text):
     """« <safe_stem>.wav », ou "" s'il ne reste rien."""
     stem = safe_stem(text)
     return f"{stem}.wav" if stem else ""
+
+
+def audio_key(text):
+    """Clé de comparaison de deux lectures : « chon¹ », « chon1 » et
+    « chon1.wav » donnent « chon1 »."""
+    text = str(text or "")
+    if text.lower().endswith(".wav"):
+        text = text[:-4]
+    return safe_stem(text).lower()
+
+
+def homophones_with_audio(platform_words):
+    """{clé du pinyin: (identifiant, payload)} des mots de la plateforme qui
+    ont un audio : un mot sans audio qui se lit pareil (même pinyin, ton
+    compris) peut reprendre le sien -- rien à enregistrer. Plusieurs : le
+    premier par identifiant."""
+    from .views import split_target
+
+    out = {}
+    for item_id in sorted(platform_words or {}):
+        payload = platform_words[item_id] or {}
+        if not payload.get("audio"):
+            continue
+        pinyin, _ = split_target((payload.get("translations") or {}).get("target", ""))
+        key = audio_key(pinyin)
+        if key:
+            out.setdefault(key, (item_id, payload))
+    return out
+
+
+def homophone_label(payload):
+    """« chon¹ 村 — village » : le mot dont l'audio est repris."""
+    tr = (payload or {}).get("translations") or {}
+    return f"{tr.get('target', '')} — {tr.get('primary', '')}".strip(" —")

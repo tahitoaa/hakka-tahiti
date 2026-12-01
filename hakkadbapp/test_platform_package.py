@@ -67,6 +67,38 @@ class RecordingsPackageTest(TestCase):
         self.assertEqual(len(r["items"]), 2)
         self.assertTrue(any("homophones" in w for w in r["warnings"]))
 
+    def test_word_takes_its_homophones_audio(self):
+        """Un mot sans audio ni enregistrement, lu comme un mot de la
+        plateforme qui a un audio (ngai2 / w2) : il reprend cet audio,
+        signalé ; un autre ton (ngai1) ne compte pas."""
+        same = LexiconAddition.objects.create(kind="word", status="validated", hanzi="涯", pinyin="ngai2", french="moi (var.)")
+        other = LexiconAddition.objects.create(kind="word", status="validated", hanzi="挨", pinyin="ngai1", french="subir")
+        for a in (same, other):
+            a.refresh_from_db()
+        r = build(additions=True, platform_names=["uuid-1"])
+        by_id = {i["id"]: i for i in r["items"]}
+        self.assertEqual(by_id[same.platform_id]["homophone"]["id"], "w2")
+        self.assertEqual((by_id[same.platform_id]["platform_file"], by_id[same.platform_id]["exportable"]), ("uuid-1", True))
+        self.assertNotIn("homophone", by_id[other.platform_id])
+        self.assertFalse(by_id[other.platform_id]["exportable"])
+        self.assertTrue(any("涯" in w and "homophone" in w for w in r["warnings"]))
+        # Un enregistrement à son nom l'emporte sur l'homophone.
+        r2 = build(["涯.wav"], additions=True, platform_names=["uuid-1"])
+        mine = {i["id"]: i for i in r2["items"]}[same.platform_id]
+        self.assertEqual((mine["file"], mine.get("homophone")), ("涯.wav", None))
+
+    def test_homophone_lists_on_recordings_page(self):
+        from .recordings import to_record
+        LexiconAddition.objects.create(kind="word", status="validated", hanzi="涯", pinyin="ngai2", french="moi (var.)")
+        words, _expressions, covered, _date = to_record()
+        self.assertEqual([(r["hanzi"], r["homophone"]) for r in covered], [("涯", "ngai² 我 — moi")])
+        self.assertNotIn("涯", [r["hanzi"] for r in words])
+        # La page : la section repliée « Couverts par un homophone ».
+        self.client.force_login(User.objects.create_user("lecteur"))
+        html = self.client.get("/a-enregistrer/").content.decode()
+        self.assertIn("Couverts par un homophone", html)
+        self.assertIn("ngai² 我 — moi", html)
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()
