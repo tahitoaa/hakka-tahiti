@@ -224,7 +224,10 @@
                 platformFiles = new Map();
                 platformPaths = new Map();
                 if (platformIndex?.size) {
-                    const ids = [...new Set(r.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.payload.audio))];
+                    // (Et l'audio de l'homophone d'un mot qui le reprend.)
+                    const ids = [...new Set([
+                        ...r.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.payload.audio),
+                        ...r.items.filter((it) => it.homophone && !it.file).map((it) => it.homophone.audio)])];
                     status.textContent = `Recherche de ${plural(ids.length, 'audio')} de la plateforme…`;
                     for (const id of ids) {
                         const found = await platformAudio(id);
@@ -252,11 +255,17 @@
         // Sans audio (ni nouvel enregistrement, ni audio actuel trouvé) : case désactivée.
         const blocked = !item.exportable;
         const checked = !blocked && (picks.has(item.id) ? picks.get(item.id) : byDefault);
+        // Un mot qui reprend l'audio de son homophone (rien à enregistrer) : signalé.
+        const homophone = item.homophone && !item.file && !item.has_audio;
         const audio = blocked
             ? ` <span class="plat-noaudio">🔇 ${item.has_audio ? `audio « ${esc(item.payload.audio)} » introuvable dans le dossier de la plateforme`
+                : homophone ? `audio de l’homophone ${esc(item.homophone.label)} (« ${esc(item.homophone.audio)} ») introuvable dans le dossier de la plateforme`
                 : 'aucun enregistrement à son nom'}</span>`
-            : ` <small>🔊 ${esc(item.has_audio ? (platformPaths.get(item.platform_file) || item.platform_file)
-                : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
+            : homophone
+                ? ` <span class="plat-change" style="color:#5b21b6">♫ audio repris de l’homophone ${esc(item.homophone.label)}</span>
+                    <small>🔊 ${esc(platformPaths.get(item.platform_file) || item.platform_file)}</small>`
+                : ` <small>🔊 ${esc(item.has_audio ? (platformPaths.get(item.platform_file) || item.platform_file)
+                    : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
         const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
             + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
         return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
@@ -283,7 +292,7 @@
         });
         lists.added.innerHTML = step(added, addedItems, 'Aucun ajout validé en attente.',
             files.size ? 'pas d’enregistrement à leur nom dans ce dossier' : 'choisissez le dossier des enregistrements')
-            + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio, enregistrés dans ce dossier (${audio.length})</summary>
+            + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio : un enregistrement dans ce dossier, ou l’audio d’un homophone (${audio.length})</summary>
                 ${step(audio, audioItems, '', '')}</details>` : '');
         lists.corrections.innerHTML = step(fixes, fixItems, 'Aucune correction « À faire ».',
             platformIndex ? 'audio introuvable dans ce dossier' : 'choisissez le dossier des audios de la plateforme');
@@ -319,7 +328,8 @@
     const chosen = () => (result ? [...dialog.querySelectorAll('input[data-i]:checked')] : []).map((c) => {
         const item = result.items[Number(c.dataset.i)];
         if (item.has_audio) return { item, audio: false, current: item.platform_file || '' };
-        return { item, audio: !!item.file, current: '' };
+        // Sans enregistrement : l'audio de son homophone, s'il y en a un.
+        return { item, audio: !!item.file, current: item.file ? '' : (item.homophone && item.platform_file) || '' };
     }).filter((p) => p.audio || p.current);
     function update() {
         const picked = chosen();
@@ -336,7 +346,10 @@
         status.textContent = 'Fabrication du zip…';
         const words = {}, expressions = {}, themes = {}, audio = new Set(), current = new Set();
         for (const { item, audio: withAudio, current: currentFile } of picked) {
-            const payload = withAudio ? { ...item.payload, audio: item.file } : item.payload;
+            // Un nouvel audio : son champ « audio » est le nom de son fichier (e-reo crée son identifiant),
+            // y compris l'audio d'un homophone repris.
+            const payload = withAudio ? { ...item.payload, audio: item.file }
+                : !item.has_audio && currentFile ? { ...item.payload, audio: currentFile } : item.payload;
             (item.kind === 'word' ? words : expressions)[item.id] = payload;
             (payload.themes || []).forEach((t) => { if (result.themes[t]) themes[t] = result.themes[t]; });
             if (withAudio) audio.add(item.file);
