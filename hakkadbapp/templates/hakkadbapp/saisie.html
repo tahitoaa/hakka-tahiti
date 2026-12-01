@@ -2,6 +2,7 @@
 {% load static %}
 {% block content %}
 {% include "hakkadbapp/components/addition_list_styles.html" %}
+{% include "hakkadbapp/components/validation_styles.html" %}
 <style>
   .saisie-text-row { display: flex; gap: 0.4rem; align-items: stretch; }
   .saisie-wtype { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin-top: 0.5rem; font-size: 0.875rem; font-weight: 600; color: #544D45; }
@@ -86,6 +87,19 @@
   .saisie-review-nav kbd { display: inline-block; min-width: 1.3em; padding: 0 0.25em; border: 1px solid #DDD0BD; border-bottom-width: 2px;
                            border-radius: 0.3rem; background: #FDFAF5; font: 600 0.68rem/1.4 ui-monospace, monospace; text-align: center; }
   @media (hover: none), (max-width: 640px) { .saisie-review-nav .rn-keys { display: none; } }
+  /* Infos et remarques de l'ajout ouvert (comme la carte du diaporama). */
+  .saisie-info { display: grid; gap: 0.45rem; padding: 0.6rem 0.75rem; border: 1px solid #ECE2D3; border-left: 4px solid #a78bfa;
+                 border-radius: 0.6rem; background: #FDFAF5; font-size: 0.85rem; }
+  .saisie-info[hidden] { display: none; }
+  .saisie-info-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; color: #544D45; }
+  .saisie-info .cr-notes { justify-content: flex-start; }
+  .saisie-info .vs-remarks { max-width: none; }
+  .saisie-info .vs-remarks li { background: #fff; }
+  .saisie-info-head { font-weight: 700; color: #4A3F35; }
+  .saisie-info-comment { display: grid; gap: 0.35rem; }
+  .saisie-info-comment textarea { width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; font-size: 1rem; resize: vertical; }
+  .saisie-info-msg { min-height: 1rem; font-weight: 700; color: #065f46; }
+  .saisie-info-msg.is-error { color: #991b1b; }
   @media (max-width: 480px) { .saisie-ai-row { grid-template-columns: minmax(0, 1fr) auto; } .saisie-ai-row b { grid-column: 1 / -1; } }
 </style>
 
@@ -108,6 +122,9 @@
     <div class="flex items-center justify-between gap-2">
       <h2 id="saisie-form-title" class="font-display text-xl font-bold text-gray-800">Nouvel ajout</h2>
     </div>
+    <!-- L'ajout ouvert (✎, ‹ › depuis le Suivi) : ce que montre la carte du diaporama
+         -- auteur, visas, lectures nouvelles, doublons, remarques (SaisiePage.renderInfo). -->
+    <section id="saisie-info" class="saisie-info" aria-label="Infos et remarques sur cet ajout" hidden></section>
     <div class="saisie-kind" role="group" aria-label="Type d'ajout">
       <button type="button" data-kind="word" aria-pressed="true">📝 Mot <small>un seul mot, sans espace</small></button>
       <button type="button" data-kind="expression" aria-pressed="false">💬 Expression <small>plusieurs mots, séparés par des espaces</small></button>
@@ -259,6 +276,9 @@
 <script src="{% static 'hakkadbapp/js/Dictionary.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/Pronunciation.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/CharacterInput.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/visas.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/addition_duplicates.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/char_review.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/AdditionList.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/SaisieEntry.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/WordBoxes.js' %}"></script>
