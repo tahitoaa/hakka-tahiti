@@ -54,6 +54,15 @@
   .rec-tabs a { padding: 0.4rem 0.9rem; font-weight: 700; color: #6E655C; border-bottom: 3px solid transparent; margin-bottom: -2px; }
   .rec-tabs a[aria-selected="true"] { color: var(--color-brand, #9B1C1C); border-bottom-color: var(--color-brand, #9B1C1C); }
   .rec-tabs small { font-weight: 400; color: #8C8478; }
+  /* « ✓ enregistré » : la case de chaque ligne, l'onglet des enregistrés. */
+  .rec-done { width: 2.75rem; text-align: center; }
+  .rec-done input { width: 1.35rem; height: 1.35rem; cursor: pointer; accent-color: #059669; }
+  .rec-done-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem; border-bottom: 1px solid #F0E8DC; }
+  .rec-n { font-variant-numeric: tabular-nums; color: #8C8478; text-align: right; }
+  .rec-undo { min-height: 2rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; font-size: 0.8rem; }
+  .rec-show-done { min-height: 3rem; padding: 0 1.4rem; border-radius: 9999px; border: 2px solid #059669; background: #fff;
+                   color: #065f46; font-weight: 700; font-size: 1.05rem; }
+  .rec-show-done[aria-pressed="true"] { background: #059669; color: #fff; }
   .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
   .rec-covered > summary small { font-weight: 400; color: #8C8478; }
   .rec-covered[hidden] { display: none; }
@@ -73,6 +82,7 @@
     {% if snapshot_date %}Audio du lexique d'après la plateforme au {{ snapshot_date|date:"d/m/Y" }}.{% else %}Aucun instantané de la plateforme : seuls les ajouts validés sont listés.{% endif %}
     Nom de fichier attendu : le pinyin avec les tons en chiffres pour un mot, les caractères pour une expression.
     Ordre stable : d'abord le lexique sans audio, puis les ajouts validés dans l'ordre de leur validation (un nouvel ajout vient à la fin).
+    Cochez ✓ ce qui est enregistré : l'onglet « Enregistrés » le garde dans l'ordre de la prise (noms numérotés pour Audacity).
   </p>
   <div class="flex flex-wrap gap-2">
     <label class="sr-only" for="rec-search">Rechercher</label>
@@ -87,15 +97,17 @@
             title="Mots puis expressions (selon la recherche et le thème choisis) : un nom de fichier .wav par ligne, numéroté">⤓ Exporter les noms de fichiers</button>
   </div>
   <nav class="rec-tabs" role="tablist" aria-label="Que voir">
-    <a href="#mots" role="tab" data-rectab="mots">Mots <small>({{ words|length }})</small></a>
-    <a href="#expressions" role="tab" data-rectab="expressions">Expressions <small>({{ expressions|length }})</small></a>
+    <a href="#mots" role="tab" data-rectab="mots">Mots <small>(<span data-count="mots">{{ words|length }}</span>)</small></a>
+    <a href="#expressions" role="tab" data-rectab="expressions">Expressions <small>(<span data-count="expressions">{{ expressions|length }}</span>)</small></a>
+    <a href="#enregistres" role="tab" data-rectab="enregistres">✓ Enregistrés <small>(<span data-count="enregistres">0</span>)</small></a>
   </nav>
   <div class="rec-wrap" data-recpanel="mots">
     <table class="rec-table">
-      <thead><tr><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Exemple d'expression</th><th>Thème</th><th>Fichier</th><th>Origine</th></tr></thead>
+      <thead><tr><th class="rec-done" title="Enregistré">✓</th><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Exemple d'expression</th><th>Thème</th><th>Fichier</th><th>Origine</th></tr></thead>
       <tbody>
         {% for r in words %}
         <tr data-i="{{ forloop.counter0 }}" data-theme="{{ r.theme }}" data-search="{{ r.hanzi }} {{ r.pinyin }} {{ r.french|lower }}">
+          <td class="rec-done"><input type="checkbox" data-done aria-label="{{ r.hanzi }} enregistré"></td>
           <td class="hanzi">{{ r.hanzi }}</td>
           <td class="rec-hk">{{ r.pinyin }}</td>
           <td>{{ r.french }}</td>
@@ -105,7 +117,7 @@
           <td><span class="rec-origin {% if r.origin == 'Lexique' %}rec-origin-lexique{% else %}rec-origin-ajout{% endif %}">{% if r.origin == 'Lexique' %}① {% else %}② {% endif %}{{ r.origin }}</span></td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="text-center text-gray-500 py-6">Tous les mots ont leur audio.</td></tr>
+        <tr><td colspan="8" class="text-center text-gray-500 py-6">Tous les mots ont leur audio.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -138,10 +150,11 @@
 
   <div class="rec-wrap" data-recpanel="expressions" hidden>
     <table class="rec-table">
-      <thead><tr><th class="rec-hk">Expression</th><th>Français</th><th>Thème</th><th>Fichier</th><th>Origine</th></tr></thead>
+      <thead><tr><th class="rec-done" title="Enregistré">✓</th><th class="rec-hk">Expression</th><th>Français</th><th>Thème</th><th>Fichier</th><th>Origine</th></tr></thead>
       <tbody>
         {% for r in expressions %}
         <tr data-i="{{ forloop.counter0 }}" data-theme="{{ r.theme }}" data-search="{{ r.hanzi }} {{ r.pinyin }} {{ r.french|lower }}">
+          <td class="rec-done"><input type="checkbox" data-done aria-label="{{ r.hanzi }} enregistrée"></td>
           <td class="rec-furigana">{% for char, syl in r.furigana %}<ruby class="hanzi">{{ char }}<rt>{{ syl }}</rt></ruby>{% endfor %}</td>
           <td>{{ r.french }}</td>
           <td class="text-gray-600">{{ r.theme }}</td>
@@ -149,9 +162,23 @@
           <td><span class="rec-origin {% if r.origin == 'Lexique' %}rec-origin-lexique{% else %}rec-origin-ajout{% endif %}">{% if r.origin == 'Lexique' %}① {% else %}② {% endif %}{{ r.origin }}</span></td>
         </tr>
         {% empty %}
-        <tr><td colspan="5" class="text-center text-gray-500 py-6">Toutes les expressions ont leur audio.</td></tr>
+        <tr><td colspan="6" class="text-center text-gray-500 py-6">Toutes les expressions ont leur audio.</td></tr>
         {% endfor %}
       </tbody>
+    </table>
+  </div>
+
+  <!-- Coché ✓ : dans l'ordre de la prise (RecordedItem), filtré par jour ; décocher le remet à enregistrer. -->
+  <div class="rec-wrap" data-recpanel="enregistres" hidden>
+    <div class="rec-done-tools">
+      <label for="rec-day" class="text-sm font-semibold text-gray-700">Prise du</label>
+      <select id="rec-day" class="min-h-9 px-2 border border-gray-300 rounded-md text-sm bg-white"><option value="">tous les jours</option></select>
+      <button type="button" id="rec-export-done" class="rec-export-btn"
+              title="Les noms de fichiers enregistrés (jour choisi), dans l'ordre de la prise, numérotés">⤓ Noms numérotés (Audacity)</button>
+    </div>
+    <table class="rec-table">
+      <thead><tr><th class="rec-n">N°</th><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Fichier</th><th>Coché</th><th></th></tr></thead>
+      <tbody id="rec-done-rows"></tbody>
     </table>
   </div>
 </div>
@@ -162,21 +189,54 @@
   </div>
   <div class="rec-show-card" id="rec-show-card"></div>
   <div class="rec-show-nav">
+    <div style="grid-column: 1 / -1; text-align: center"><button type="button" class="rec-show-done" data-show="done" aria-pressed="false">✓ Enregistré</button></div>
     <button type="button" data-show="-1">← Précédent</button>
     <button type="button" data-show="1" class="is-next">Suivant →</button>
   </div>
 </dialog>
 {{ words|json_script:"rec-words-data" }}
 {{ expressions|json_script:"rec-expressions-data" }}
+{{ recorded|json_script:"rec-recorded-data" }}
 
 <script>
+  /* ✓ Enregistré (RecordedItem, api_recorded) : partagé par tous les membres.
+     Un élément coché sort de sa liste (filtre), entre à la fin de
+     « Enregistrés » ; décoché, il reprend sa place. Clé : type + nom de fichier. */
+  window.RecDone = (function () {
+    const API = '/api/a-enregistrer/enregistre';
+    const DATA = { mots: JSON.parse(document.getElementById('rec-words-data').textContent),
+                   expressions: JSON.parse(document.getElementById('rec-expressions-data').textContent) };
+    const KIND = { mots: 'word', expressions: 'expression' };
+    const key = (kind, filename) => `${kind}|${filename}`;
+    const done = new Map(JSON.parse(document.getElementById('rec-recorded-data').textContent)
+      .map((r) => [key(r.kind, r.filename), r]));
+    const listeners = [];
+    const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '');
+    const changed = () => listeners.forEach((f) => f());
+    return {
+      DATA, KIND,
+      has: (tab, i) => done.has(key(KIND[tab], DATA[tab][i].filename)),
+      entries: () => [...done.values()],
+      onChange: (f) => listeners.push(f),
+      async set(tab, i, on) {
+        const r = DATA[tab][i];
+        const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+          body: JSON.stringify({ kind: KIND[tab], filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french, done: on }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || res.status);
+        if (data.recorded) done.set(key(data.recorded.kind, data.recorded.filename), data.recorded);
+        else done.delete(key(KIND[tab], r.filename));
+        changed();
+      },
+    };
+  })();
+
   /* Slideshow: the items of the open tab, as filtered, one at a time.
      A double click (or a double tap) on « Suivant » moves one item only:
      a second click is ignored while the previous move settles (450 ms),
      as are repeated clicks of one gesture and held-down keys. */
   (function () {
-    const DATA = { mots: JSON.parse(document.getElementById('rec-words-data').textContent),
-                   expressions: JSON.parse(document.getElementById('rec-expressions-data').textContent) };
+    const DATA = RecDone.DATA;
     const dialog = document.getElementById('rec-show'), card = document.getElementById('rec-show-card');
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     let list = [], pos = 0, tab = 'mots', lockedUntil = 0;
@@ -196,6 +256,7 @@
         ? `<div class="rec-show-example">${esc(r.example.target)}<small>${esc(r.example.french)}</small></div>` : '';
       card.innerHTML = `${main}<div class="rec-show-french">${esc(r.french)}</div>${example}
         <div class="rec-show-meta">${r.theme ? `${esc(r.theme)} · ` : ''}<span class="rec-file">${esc(r.filename)}</span> · ${esc(r.origin)}</div>`;
+      dialog.querySelector('[data-show="done"]').setAttribute('aria-pressed', String(RecDone.has(tab, list[pos])));
       dialog.querySelector('[data-show="-1"]').disabled = pos === 0;
       dialog.querySelector('[data-show="1"]').disabled = pos === list.length - 1;
     }
@@ -222,12 +283,22 @@
 
     document.getElementById('rec-show-open').addEventListener('click', () => open(-1));
     document.querySelectorAll('.rec-table tbody').forEach((tbody) => tbody.addEventListener('click', (e) => {
+      if (e.target.closest('.rec-done')) return;     // la case ✓, pas le diaporama
       const tr = e.target.closest('tr[data-i]');
       if (tr) open(Number(tr.dataset.i));
     }));
     dialog.addEventListener('click', (e) => {
       const b = e.target.closest('[data-show]');
       if (b?.dataset.show === 'close') { dialog.close(); return; }
+      // ✓ Enregistré : coché (ou décoché) ; on reste sur l'élément, « Suivant » pour continuer.
+      // (L'élément reste dans la liste parcourue : elle est refaite à la prochaine ouverture.)
+      if (b?.dataset.show === 'done') {
+        if (b.disabled) return;
+        b.disabled = true;
+        RecDone.set(tab, list[pos], b.getAttribute('aria-pressed') !== 'true')
+          .then(render).catch((err) => alert(`Échec : ${err.message}`)).finally(() => { b.disabled = false; });
+        return;
+      }
       if (b && e.detail <= 1) move(Number(b.dataset.show));   // detail 2+: the same double click
     });
     dialog.addEventListener('keydown', (e) => {
@@ -251,22 +322,93 @@
     const filter = () => {
       const q = search.value.trim(), t = theme.value;
       const matches = SearchMatch.compile(q);
-      document.querySelectorAll('.rec-table tr[data-search]').forEach((tr) => {
-        tr.hidden = (t && tr.dataset.theme !== t) || (q && !matches(tr.dataset.search));
+      ['mots', 'expressions'].forEach((tab) => {
+        let left = 0;
+        document.querySelectorAll(`[data-recpanel="${tab}"] tr[data-search]`).forEach((tr) => {
+          const isDone = RecDone.has(tab, Number(tr.dataset.i));
+          tr.querySelector('[data-done]').checked = isDone;
+          if (!isDone) left += 1;
+          tr.hidden = isDone || (t && tr.dataset.theme !== t) || (q && !matches(tr.dataset.search));
+        });
+        document.querySelector(`[data-count="${tab}"]`).textContent = left;
       });
     };
+    RecDone.onChange(filter);
+    // La case ✓ d'une ligne.
+    document.querySelectorAll('[data-recpanel] tbody').forEach((tbody) => tbody.addEventListener('change', (e) => {
+      const box = e.target.closest('[data-done]');
+      if (!box) return;
+      const tab = box.closest('[data-recpanel]').dataset.recpanel;
+      box.disabled = true;
+      RecDone.set(tab, Number(box.closest('tr').dataset.i), box.checked)
+        .catch((err) => { box.checked = !box.checked; alert(`Échec : ${err.message}`); })
+        .finally(() => { box.disabled = false; });
+    }));
     search.addEventListener('input', filter);
     theme.addEventListener('change', filter);
     // Two tabs by #hash: words, expressions.
     const tabs = [...document.querySelectorAll('[data-rectab]')];
     const show = () => {
-      const name = location.hash.slice(1) === 'expressions' ? 'expressions' : 'mots';
+      const name = ['expressions', 'enregistres'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mots';
       tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.rectab === name)));
       document.querySelectorAll('[data-recpanel]').forEach((p) => { p.hidden = p.dataset.recpanel !== name; });
     };
     tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', t.getAttribute('href')); show(); }));
     window.addEventListener('hashchange', show);
     show();
+    filter();
+  })();
+
+  /* « Enregistrés » : les éléments cochés encore à envoyer (ceux dont l'audio est
+     sur la plateforme ne sont plus dans les listes), dans l'ordre de la prise,
+     numérotés pour le jour choisi -- comme les étiquettes d'Audacity. */
+  (function () {
+    const { DATA, KIND } = RecDone;
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const rowsByKey = new Map();
+    ['mots', 'expressions'].forEach((tab) => DATA[tab].forEach((r, i) => rowsByKey.set(`${KIND[tab]}|${r.filename}`, { tab, i, r })));
+    const day = document.getElementById('rec-day'), body = document.getElementById('rec-done-rows');
+    const dayOf = (iso) => new Date(iso).toLocaleDateString('fr-FR');
+    const list = () => RecDone.entries()
+      .map((e) => ({ e, row: rowsByKey.get(`${e.kind}|${e.filename}`) })).filter((x) => x.row)
+      .sort((a, b) => a.e.at.localeCompare(b.e.at));
+    const shown = () => list().filter((x) => !day.value || dayOf(x.e.at) === day.value);
+    function render() {
+      const all = list();
+      document.querySelector('[data-count="enregistres"]').textContent = all.length;
+      const days = [...new Set(all.map((x) => dayOf(x.e.at)))];
+      const keep = day.value;
+      day.innerHTML = '<option value="">tous les jours</option>' + days.map((d) => `<option>${esc(d)}</option>`).join('');
+      day.value = days.includes(keep) ? keep : '';
+      const rows = shown();
+      body.innerHTML = rows.length ? rows.map(({ e, row }, n) => `<tr>
+          <td class="rec-n">${n + 1}</td>
+          <td class="hanzi">${esc(row.r.hanzi)}</td><td class="rec-hk">${esc(row.r.pinyin)}</td><td>${esc(row.r.french)}</td>
+          <td class="rec-file">${esc(row.r.filename)}</td>
+          <td class="text-gray-600 text-xs">${esc(new Date(e.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}${e.by ? ` · ${esc(e.by)}` : ''}</td>
+          <td><button type="button" class="rec-undo" data-undo="${row.tab}|${row.i}" title="Pas encore enregistré : le remettre dans sa liste">↺ Décocher</button></td></tr>`).join('')
+        : '<tr><td colspan="7" class="text-center text-gray-500 py-6">Rien de coché pour l’instant : cochez ✓ ce qui est enregistré.</td></tr>';
+    }
+    RecDone.onChange(render);
+    day.addEventListener('change', render);
+    body.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-undo]');
+      if (!b) return;
+      const [tab, i] = b.dataset.undo.split('|');
+      b.disabled = true;
+      RecDone.set(tab, Number(i), false).catch((err) => { b.disabled = false; alert(`Échec : ${err.message}`); });
+    });
+    // Les noms de fichiers, un par ligne, numérotés dans l'ordre de la prise.
+    document.getElementById('rec-export-done').addEventListener('click', () => {
+      const names = shown().map(({ row }) => row.r.filename);
+      if (!names.length) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([names.map((n, i) => `${i + 1}. ${n}`).join('\r\n') + '\r\n'], { type: 'text/plain;charset=utf-8' }));
+      a.download = `enregistres-${(day.value || 'tous').replaceAll('/', '-')}.txt`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+    render();
   })();
 
   /* Export des noms de fichiers : un seul fichier pour les mots puis les expressions, les lignes

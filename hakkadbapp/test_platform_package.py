@@ -125,6 +125,26 @@ class RecordingsPackageTest(TestCase):
         second.save(update_fields=["status"])
         self.assertEqual(names()[2:], ["甲", "丙", "乙"])
 
+    def test_recorded_ticks(self):
+        """✓ Enregistré : tout membre connecté coche ou décoche (clé : type +
+        nom de fichier) ; la page passe la liste, dans l'ordre de la prise."""
+        from .models import RecordedItem
+
+        url = "/api/a-enregistrer/enregistre"
+        body = lambda **kw: {"kind": "word", "filename": "wuk5ka1.wav", "hanzi": "屋家", "done": True, **kw}
+        self.assertEqual(self.client.post(url, body(), content_type="application/json").status_code, 403)
+        self.client.force_login(User.objects.create_user("lecteur"))
+        self.assertEqual(self.client.post(url, body(), content_type="application/json").json()["recorded"]["filename"], "wuk5ka1.wav")
+        self.client.post(url, body(), content_type="application/json")       # deux fois : une seule ligne
+        self.client.post(url, body(kind="expression", filename="我爱屋家.wav"), content_type="application/json")
+        self.assertEqual(list(RecordedItem.objects.values_list("filename", flat=True)), ["wuk5ka1.wav", "我爱屋家.wav"])
+        html = self.client.get("/a-enregistrer/").content.decode()
+        self.assertIn('id="rec-recorded-data"', html)
+        self.assertIn("wuk5ka1.wav", html)
+        self.client.post(url, body(done=False), content_type="application/json")
+        self.assertEqual(list(RecordedItem.objects.values_list("filename", flat=True)), ["我爱屋家.wav"])
+        self.assertEqual(self.client.post(url, body(kind="autre"), content_type="application/json").status_code, 400)
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

@@ -10,13 +10,16 @@
 Each with the file name the platform export expects: digit-tone pinyin for
 a word ("on1lok6.wav"), the hanzi for an expression ("我爱屋家.wav"),
 with no sign at all (see audio_names)."""
+import json
 import re
 
 from django.contrib.auth.views import redirect_to_login
+from django.http import JsonResponse
 from django.shortcuts import render
+from django.views.decorators.http import require_POST
 
 from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
-from .models import Expression, LexiconAddition, Word
+from .models import Expression, LexiconAddition, RecordedItem, Word
 
 
 SYLLABLE_RE = re.compile(r"[a-zA-Züāáǎàēéěèīíǐìōóǒòūúǔù'’]+[0-8¹²³⁴⁵⁶⁷⁸]?")
@@ -137,9 +140,42 @@ def page(request):
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
     words, expressions, covered, snapshot_date = to_record()
+    # Coché « enregistré » (RecordedItem) : hors de la liste à enregistrer,
+    # dans « Enregistrés », dans l'ordre de la prise ; un élément qui n'est
+    # plus à enregistrer (son audio est sur la plateforme) n'y est plus.
+    recorded = [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")]
     return render(request, "hakkadbapp/recordings.html", {
         "title": "Mots à enregistrer", "page": "recordings", "words": words, "expressions": expressions,
-        "covered": covered, "snapshot_date": snapshot_date,
+        "covered": covered, "recorded": recorded, "snapshot_date": snapshot_date,
         "themes": sorted({r["theme"] for r in words + expressions if r["theme"]}, key=str.lower),
         "added": sum(1 for r in words + expressions if r["origin"] != "Lexique"),
     })
+
+
+def _recorded_json(r):
+    who = r.recorded_by
+    return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(),
+            "by": (who.get_full_name() or who.username) if who else ""}
+
+
+@require_POST
+def api_recorded(request):
+    """POST {kind: word|expression, filename, hanzi, pinyin, french, done: bool} :
+    coché « enregistré » (à la fin de la liste), ou décoché. Tout membre
+    connecté : c'est peut-être lui qui enregistre."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    kind, filename = data.get("kind"), str(data.get("filename") or "").strip()[:255]
+    if kind not in ("word", "expression") or not filename:
+        return JsonResponse({"error": "Élément invalide."}, status=400)
+    if not data.get("done"):
+        RecordedItem.objects.filter(kind=kind, filename=filename).delete()
+        return JsonResponse({"ok": True, "recorded": None})
+    item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
+        "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
+        "french": str(data.get("french") or "")[:500], "recorded_by": request.user})
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item)})

@@ -755,3 +755,30 @@ class SentenceAnalysis(models.Model):
 
     def __str__(self):
         return self.label or self.target_key
+
+
+class RecordedItem(models.Model):
+    """« À enregistrer » : un mot ou une expression coché « enregistré » par
+    la personne qui enregistre, dans l'ordre de la prise (recorded_at), pour
+    aligner les fichiers avec leurs noms (étiquettes Audacity). La clé est le
+    nom de fichier attendu : deux homophones à enregistrer partagent le leur.
+    Décoché : la ligne est supprimée. Une fois l'audio sur la plateforme,
+    l'élément n'est plus à enregistrer et sort de la liste (la ligne reste)."""
+    KIND_CHOICES = [("word", "Mot"), ("expression", "Expression")]
+
+    kind = models.CharField(max_length=12, choices=KIND_CHOICES)
+    filename = models.CharField(max_length=255)
+    # Ce qui a été enregistré, tel qu'affiché au moment de cocher.
+    hanzi = models.TextField(blank=True, default="")
+    pinyin = models.TextField(blank=True, default="")
+    french = models.TextField(blank=True, default="")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["kind", "filename"], name="recorded_item_unique")]
+
+    def __str__(self):
+        return f"{self.filename} ({self.kind})"
