@@ -36,6 +36,8 @@
   .rec-show-nav button:disabled { opacity: 0.4; }
   .rec-show-btn { min-height: 2.25rem; padding: 0 0.9rem; border-radius: 0.5rem; background: var(--color-brand, #9B1C1C); color: #fff;
                   font-weight: 700; font-size: 0.9rem; }
+  .rec-export-btn { min-height: 2.25rem; padding: 0 0.9rem; border-radius: 0.5rem; border: 1px solid #DDD0BD; background: #fff;
+                    color: #544D45; font-weight: 700; font-size: 0.9rem; }
   /* Hakka columns: larger and centred. */
   .rec-table td.hanzi, .rec-table td.rec-hk, .rec-table th.rec-hk { text-align: center; }
   .rec-table td.hanzi { font-size: 1.55rem !important; line-height: 1.2; }
@@ -52,6 +54,9 @@
   .rec-tabs a { padding: 0.4rem 0.9rem; font-weight: 700; color: #6E655C; border-bottom: 3px solid transparent; margin-bottom: -2px; }
   .rec-tabs a[aria-selected="true"] { color: var(--color-brand, #9B1C1C); border-bottom-color: var(--color-brand, #9B1C1C); }
   .rec-tabs small { font-weight: 400; color: #8C8478; }
+  .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
+  .rec-covered > summary small { font-weight: 400; color: #8C8478; }
+  .rec-covered[hidden] { display: none; }
   .rec-furigana { font-size: 1.6rem; line-height: 2.5; text-align: center; }
   .rec-furigana ruby { margin-right: 0.08em; }
   /* The pinyin in the site's plain font, not the hanzi's calligraphic one. */
@@ -77,6 +82,8 @@
       {% for t in themes %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
     </select>
     <button type="button" id="rec-show-open" class="rec-show-btn">▶ Diaporama</button>
+    <button type="button" id="rec-export-names" class="rec-export-btn"
+            title="Mots puis expressions (selon la recherche et le thème choisis) : un nom de fichier .wav par ligne, numéroté">⤓ Exporter les noms de fichiers</button>
   </div>
   <nav class="rec-tabs" role="tablist" aria-label="Que voir">
     <a href="#mots" role="tab" data-rectab="mots">Mots <small>({{ words|length }})</small></a>
@@ -102,6 +109,31 @@
       </tbody>
     </table>
   </div>
+
+  {% if covered %}
+  <!-- Sans audio, mais lus comme un mot de la plateforme qui en a un (même pinyin, ton compris) :
+       rien à enregistrer, le zip pour e-reo reprend cet audio et le signale (platform_package). -->
+  <details class="rec-covered" data-recpanel="mots">
+    <summary>Couverts par un homophone <small>({{ covered|length }}) : rien à enregistrer, l'audio de l'homophone sera repris à l'export</small></summary>
+    <div class="rec-wrap">
+      <table class="rec-table">
+        <thead><tr><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Audio repris de</th><th>Thème</th><th>Origine</th></tr></thead>
+        <tbody>
+          {% for r in covered %}
+          <tr>
+            <td class="hanzi">{{ r.hanzi }}</td>
+            <td class="rec-hk">{{ r.pinyin }}</td>
+            <td>{{ r.french }}</td>
+            <td class="rec-example">{{ r.homophone }}</td>
+            <td class="text-gray-600">{{ r.theme }}</td>
+            <td><span class="rec-origin {% if r.origin == 'Lexique' %}rec-origin-lexique{% else %}rec-origin-ajout{% endif %}">{{ r.origin }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endif %}
 
   <div class="rec-wrap" data-recpanel="expressions" hidden>
     <table class="rec-table">
@@ -234,6 +266,29 @@
     tabs.forEach((t) => t.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(null, '', t.getAttribute('href')); show(); }));
     window.addEventListener('hashchange', show);
     show();
+  })();
+
+  /* Export des noms de fichiers : un seul fichier pour les mots puis les expressions, les lignes
+     que la recherche et le thème laissent visibles (les deux onglets). */
+  (function () {
+    const DATA = { mots: JSON.parse(document.getElementById('rec-words-data').textContent),
+                   expressions: JSON.parse(document.getElementById('rec-expressions-data').textContent) };
+    const rows = () => ['mots', 'expressions'].flatMap((name) =>
+      [...document.querySelectorAll(`[data-recpanel="${name}"] tr[data-i]`)]
+        .filter((tr) => !tr.hidden).map((tr) => ({ type: name === 'mots' ? 'Mot' : 'Expression', ...DATA[name][Number(tr.dataset.i)] })));
+    const today = new Date().toISOString().slice(0, 10);
+    const download = (text, name, mime) => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    // Les noms de fichiers seuls, un par ligne, numérotés.
+    document.getElementById('rec-export-names').addEventListener('click', () => {
+      const names = rows().map((r) => r.filename).filter(Boolean);
+      download(names.map((n, i) => `${i + 1}. ${n}`).join('\r\n') + '\r\n', `a-enregistrer-fichiers-${today}.txt`, 'text/plain;charset=utf-8');
+    });
   })();
 </script>
 {% endblock %}

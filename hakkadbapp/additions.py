@@ -30,7 +30,30 @@ def _deny(request):
     return HttpResponseForbidden("Votre compte ne permet pas la saisie.")
 
 
-def _addition_json(a):
+def on_platform_ids(platform_ids=None):
+    """Les identifiants d'ajouts que le lexique a déjà, c'est-à-dire reçus par
+    la plateforme et ramenés par son dernier import : le lexique est
+    reconstruit depuis cet import, et un ajout reçu sous un autre identifiant
+    y est relié (platform_package.relink_additions). Ces ajouts sortent des
+    listes « en cours » (Validés, À enregistrer, Caractères). Sans
+    `platform_ids` : tous."""
+    words, expressions = Word.objects.exclude(platform_id=None), Expression.objects.exclude(platform_id=None)
+    if platform_ids is not None:
+        ids = [p for p in platform_ids if p]
+        words, expressions = words.filter(platform_id__in=ids), expressions.filter(platform_id__in=ids)
+    return set(words.values_list("platform_id", flat=True)) | set(expressions.values_list("platform_id", flat=True))
+
+
+def _additions_json(additions):
+    """_addition_json pour une liste : « sur la plateforme » en deux requêtes."""
+    additions = list(additions)
+    on = on_platform_ids([a.platform_id for a in additions])
+    return [_addition_json(a, on) for a in additions]
+
+
+def _addition_json(a, on_platform=None):
+    if on_platform is None:
+        on_platform = on_platform_ids([a.platform_id])
     return {
         "id": a.id,
         "kind": a.kind,
@@ -45,6 +68,8 @@ def _addition_json(a):
         "input_text": a.input_text,
         "word_type": a.word_type,
         "platform_id": a.platform_id,
+        # Validé et reçu par la plateforme (dernier import) : déjà dans le lexique.
+        "on_platform": a.status == LexiconAddition.STATUS_VALIDATED and a.platform_id in on_platform,
         "created_by": a.created_by.username if a.created_by else "",
         "by_ai": bool(a.created_by and a.created_by.username == AI_USERNAME),
         "ai_pending": a.ai_pending,
@@ -324,10 +349,10 @@ def additions_api(request):
         if message:
             return JsonResponse({"error": message}, status=400)
         return JsonResponse({"ok": True, "addition": _addition_json(addition),
-                             "words": [_addition_json(w) for w in words]}, status=201)
+                             "words": _additions_json(words)}, status=201)
 
     additions = LexiconAddition.objects.select_related("created_by", "updated_by")
-    return JsonResponse({"additions": [_addition_json(a) for a in additions]})
+    return JsonResponse({"additions": _additions_json(additions)})
 
 
 @require_POST
@@ -352,7 +377,7 @@ def addition_update(request, addition_id):
     if message:
         return JsonResponse({"error": message}, status=400)
     return JsonResponse({"ok": True, "addition": _addition_json(addition),
-                         "words": [_addition_json(w) for w in words]})
+                         "words": _additions_json(words)})
 
 
 @require_POST
@@ -500,7 +525,7 @@ def additions_rename_source(request):
             a.observations = a.observations.replace(f"source : {old}.", f"source : {new}.")
             a.updated_by = request.user
             a.save(update_fields=["source", "observations", "updated_by", "updated_at"])
-    return JsonResponse({"ok": True, "additions": [_addition_json(a) for a in additions]})
+    return JsonResponse({"ok": True, "additions": _additions_json(additions)})
 
 
 # « Garder tel quel » in the « Lectures à vérifier » panel: the reading isn't reported again.
@@ -595,7 +620,7 @@ def additions_bulk(request):
                         set_pinyin(a, request.user, proposed)
                 else:
                     set_pinyin(a, request.user, payload.get("pinyin"), keep=payload.get("keep") is True)
-        return JsonResponse({"ok": True, "additions": [_addition_json(a) for a in additions],
+        return JsonResponse({"ok": True, "additions": _additions_json(additions),
                              "report": [pinyin_report(a) for a in additions]})
 
     if payload.get("action") == "toggle-kind":
@@ -613,7 +638,7 @@ def additions_bulk(request):
                     return JsonResponse({"error": message}, status=400)
                 addition.updated_by = request.user
                 addition.save(update_fields=["kind", "hanzi", "pinyin", "input_text", "updated_by", "updated_at"])
-        return JsonResponse({"ok": True, "additions": [_addition_json(a) for a in additions]})
+        return JsonResponse({"ok": True, "additions": _additions_json(additions)})
 
     status = payload.get("status")
     if status not in STATUSES:
@@ -632,4 +657,4 @@ def additions_bulk(request):
             addition.ai_pending = False      # sorted by a person (« Suggestions IA » → Brouillons)
             addition.updated_by = request.user
             addition.save(update_fields=["status", "ai_pending", "updated_by", "updated_at"])
-    return JsonResponse({"ok": True, "additions": [_addition_json(a) for a in additions]})
+    return JsonResponse({"ok": True, "additions": _additions_json(additions)})

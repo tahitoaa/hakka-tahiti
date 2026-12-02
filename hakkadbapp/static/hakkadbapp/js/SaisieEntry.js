@@ -28,6 +28,58 @@ class SaisieEntry {
         return String(type || '').trim().toLowerCase() === 'onomatopée';
     }
 
+    /** Le style du lexique e-reo pour une traduction (français ou anglais) :
+     *  un mot s'écrit en minuscules, sans point final, ses sens proches
+     *  séparés par des virgules ; une expression s'écrit comme une phrase,
+     *  avec une majuscule au début. → [{ message, fix }] : `fix` est le
+     *  texte corrigé (le bouton « Corriger »), ou '' quand il n'y a rien à
+     *  proposer. `properNoun` : un nom propre garde sa majuscule. */
+    static styleIssues(text, kind, { properNoun = false } = {}) {
+        const value = String(text || '');
+        const t = value.trim();
+        if (!t) return [];
+        const issues = [];
+        const first = t.charAt(0);
+        const isUpper = first !== first.toLowerCase() && first === first.toUpperCase();
+        const isLower = first !== first.toUpperCase() && first === first.toLowerCase();
+        if (kind === 'expression') {
+            if (isLower) issues.push({ message: 'une expression commence par une majuscule, comme une phrase',
+                fix: first.toUpperCase() + t.slice(1) });
+        } else {
+            // « Ma'a » ou « Papeete » : un nom propre garde sa majuscule ; un
+            // sigle (« ADN ») aussi.
+            const acronym = /^\p{Lu}{2,}\b/u.test(t);
+            if (isUpper && !properNoun && !acronym) {
+                issues.push({ message: 'un mot s’écrit en minuscules (sauf nom propre)',
+                    fix: first.toLowerCase() + t.slice(1) });
+            }
+            // Un point final, sauf « etc. », « … » et les longues explications
+            // (plusieurs phrases, comme pour les particules).
+            if (/[^.]\.$/.test(t) && !/\betc\.$/i.test(t) && !/\.\s/.test(t.slice(0, -1))) {
+                issues.push({ message: 'pas de point final', fix: t.slice(0, -1).trimEnd() });
+            }
+            if (/;|\s\/\s/.test(t)) {
+                issues.push({ message: 'les sens proches se séparent par des virgules',
+                    fix: t.replace(/\s*;\s*|\s+\/\s+/g, ', ') });
+            }
+        }
+        if (value !== t || /\s{2,}/.test(t)) {
+            issues.push({ message: 'espaces en trop', fix: t.replace(/\s{2,}/g, ' ') });
+        }
+        return issues;
+    }
+
+    /** Le texte avec toutes les corrections de styleIssues appliquées. */
+    static styleFix(text, kind, options) {
+        let out = String(text || '');
+        for (let i = 0; i < 5; i += 1) {
+            const issue = SaisieEntry.styleIssues(out, kind, options).find((x) => x.fix && x.fix !== out);
+            if (!issue) break;
+            out = issue.fix;
+        }
+        return out;
+    }
+
     /** Space-separated words, a «…» block being one (Sentence.splitWords). */
     static words(text) {
         return String(text || '').match(/«[^»]*»?\S*|\S+/gu) || [];

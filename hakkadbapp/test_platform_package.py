@@ -1,0 +1,177 @@
+"""Page « Plateforme » → « Préparer un zip pour e-reo » (platform_package) :
+audios d'un dossier, ajouts validés, corrections « À faire » ; et, après un
+import de la plateforme, les ajouts reliés à leur nouvel identifiant.
+
+Run: python manage.py test hakkadbapp.test_platform_package --settings=hakkadbapp.settings_test
+"""
+from django.contrib.auth.models import User
+from django.test import TestCase
+
+from .audio_names import wav_name
+from .models import LexiconAddition, ReviewComment, Traces, Word
+from .platform_package import build, relink_additions
+
+PLATFORM = {
+    "themes": {"t1": {"translations": {"primary": "Maison", "secondary": "", "target": ""}}},
+    "words": {
+        "w1": {"audio": "", "themes": ["t1"], "in_expression": [], "translations": {"primary": "maison", "secondary": "house", "target": "wuk⁵ka¹ 屋家"}},
+        "w2": {"audio": "uuid-1", "themes": [], "translations": {"primary": "moi", "secondary": "me", "target": "ngai² 我"}},
+        "w3": {"audio": "", "themes": [], "translations": {"primary": "aimer", "secondary": "", "target": "oi⁴ 爱"}},
+    },
+    "expressions": {
+        "e1": {"audio": "", "themes": ["t1"], "components": {}, "translations": {"primary": "J'aime ma maison", "secondary": "", "target": "ngai² oi⁴ wuk⁵ka¹ 我爱屋家"}},
+    },
+}
+
+
+class RecordingsPackageTest(TestCase):
+    def setUp(self):
+        Traces.objects.create(platform_data=PLATFORM)
+
+    def test_platform_items_matched_by_file_name(self):
+        r = build(["wuk5ka1.wav", "ngai2.wav", "我爱屋家.wav", "inconnu.wav"])
+        found = {(i["file"], i["id"], i["has_audio"]) for i in r["items"]}
+        # w2 a déjà un audio : il ne prend que le sien (par identifiant), jamais « ngai2.wav ».
+        self.assertEqual(found, {("wuk5ka1.wav", "w1", False), ("我爱屋家.wav", "e1", False)})
+        self.assertEqual(r["unmatched"], ["inconnu.wav", "ngai2.wav"])
+        self.assertEqual(set(r["themes"]), {"t1"})
+        # Le JSON de la plateforme, tel quel.
+        self.assertEqual(next(i for i in r["items"] if i["id"] == "w1")["payload"], PLATFORM["words"]["w1"])
+
+    def test_validated_additions_as_new_items(self):
+        word = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1",
+                                              french="à la maison", themes="Maison")
+        expr = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="我 爱 屋下 ，",
+                                              pinyin="ngai2 oi4 wuk5 ha1 ，", french="J'aime être chez moi")
+        LexiconAddition.objects.create(kind="word", status="draft", hanzi="屋", pinyin="wuk5")
+        word.refresh_from_db()
+        expr.refresh_from_db()
+        r = build([wav_name("wuk5 ha1"), wav_name("我 爱 屋下 ，"), "wuk5.wav"])
+        by_id = {i["id"]: i for i in r["items"]}
+        self.assertEqual(set(by_id), {word.platform_id, expr.platform_id})
+        w = by_id[word.platform_id]["payload"]
+        self.assertEqual(w["translations"]["target"], "wuk⁵ha¹ 屋下")
+        self.assertEqual(w["themes"], ["t1"])
+        self.assertEqual(w["in_expression"], [expr.platform_id])
+        e = by_id[expr.platform_id]["payload"]
+        self.assertEqual(e["components"], {"ngai² 我": "w2", "oi⁴ 爱": "w3", "wuk⁵ha¹ 屋下": word.platform_id})
+        self.assertTrue(e["translations"]["target"].startswith("ngai² oi⁴ wuk⁵ha¹"))
+        self.assertEqual(r["unmatched"], ["wuk5.wav"])
+
+    def test_homophones_flagged(self):
+        Traces.objects.all().delete()
+        data = {**PLATFORM, "words": {**PLATFORM["words"],
+                                      "w4": {"audio": "", "themes": [], "translations": {"primary": "hache", "target": "oi⁴ 斧"}}}}
+        Traces.objects.create(platform_data=data)
+        r = build(["oi4.wav"])
+        self.assertEqual(len(r["items"]), 2)
+        self.assertTrue(any("homophones" in w for w in r["warnings"]))
+
+    def test_word_takes_its_homophones_audio(self):
+        """Un mot sans audio ni enregistrement, lu comme un mot de la
+        plateforme qui a un audio (ngai2 / w2) : il reprend cet audio,
+        signalé ; un autre ton (ngai1) ne compte pas."""
+        same = LexiconAddition.objects.create(kind="word", status="validated", hanzi="涯", pinyin="ngai2", french="moi (var.)")
+        other = LexiconAddition.objects.create(kind="word", status="validated", hanzi="挨", pinyin="ngai1", french="subir")
+        for a in (same, other):
+            a.refresh_from_db()
+        r = build(additions=True, platform_names=["uuid-1"])
+        by_id = {i["id"]: i for i in r["items"]}
+        self.assertEqual(by_id[same.platform_id]["homophone"]["id"], "w2")
+        self.assertEqual((by_id[same.platform_id]["platform_file"], by_id[same.platform_id]["exportable"]), ("uuid-1", True))
+        self.assertNotIn("homophone", by_id[other.platform_id])
+        self.assertFalse(by_id[other.platform_id]["exportable"])
+        self.assertTrue(any("涯" in w and "homophone" in w for w in r["warnings"]))
+        # Un enregistrement à son nom l'emporte sur l'homophone.
+        r2 = build(["涯.wav"], additions=True, platform_names=["uuid-1"])
+        mine = {i["id"]: i for i in r2["items"]}[same.platform_id]
+        self.assertEqual((mine["file"], mine.get("homophone")), ("涯.wav", None))
+
+    def test_homophone_lists_on_recordings_page(self):
+        from .recordings import to_record
+        LexiconAddition.objects.create(kind="word", status="validated", hanzi="涯", pinyin="ngai2", french="moi (var.)")
+        words, _expressions, covered, _date = to_record()
+        self.assertEqual([(r["hanzi"], r["homophone"]) for r in covered], [("涯", "ngai² 我 — moi")])
+        self.assertNotIn("涯", [r["hanzi"] for r in words])
+        # La page : la section repliée « Couverts par un homophone ».
+        self.client.force_login(User.objects.create_user("lecteur"))
+        html = self.client.get("/a-enregistrer/").content.decode()
+        self.assertIn("Couverts par un homophone", html)
+        self.assertIn("ngai² 我 — moi", html)
+
+    def test_additions_without_audio(self):
+        a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
+        a.refresh_from_db()
+        self.assertEqual(build()["items"], [])
+        r = build(additions=True)
+        self.assertEqual([(i["id"], i["file"], i["origin"]) for i in r["items"]], [(a.platform_id, "", "addition")])
+
+    def test_only_items_with_their_audio_are_exportable(self):
+        """Une correction ou un ajout n'est exportable qu'avec son audio :
+        l'audio actuel de la plateforme (dossier nommé par le champ
+        « audio ») ou un nouvel enregistrement (pinyin.wav ou hanzi.wav)."""
+        w2 = Word.objects.create(french="moi", english="me", mandarin="", platform_id="w2")
+        w3 = Word.objects.create(french="aimer", english="", mandarin="", platform_id="w3")
+        for w in (w2, w3):
+            ReviewComment.objects.create(target_type="word", target_id=w.id, kind="correction", field="english",
+                                         current_value="", proposed_value="x", status="todo")
+        word = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
+        expr = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="我 爱 屋下",
+                                              pinyin="ngai2 oi4 wuk5ha1", french="J'aime chez moi")
+        other = LexiconAddition.objects.create(kind="word", status="validated", hanzi="斧", pinyin="bu3", french="hache")
+        for a in (word, expr, other):
+            a.refresh_from_db()
+        r = build(["屋下.wav", "ngai2oi4wuk5ha1.wav", "ngai2.wav"], additions=True, corrections=True,
+                  platform_names=["UUID-1.WAV", "autre.mp3"])
+        by_id = {i["id"]: i for i in r["items"]}
+        # w2 : son audio actuel trouvé (casse et extension ignorées), son champ inchangé ;
+        # « ngai2.wav » (son pinyin) n'est pas pris.
+        self.assertEqual((by_id["w2"]["platform_file"], by_id["w2"]["exportable"]), ("UUID-1.WAV", True))
+        self.assertEqual(by_id["w2"]["file"], "")
+        # Sans le dossier de la plateforme, la correction de w2 n'est pas exportable (pas de repli sur le pinyin).
+        self.assertFalse({i["id"]: i for i in build(["ngai2.wav"], corrections=True)["items"]}["w2"]["exportable"])
+        self.assertEqual(by_id["w2"]["payload"]["audio"], "uuid-1")
+        # w3 : pas d'audio sur la plateforme, aucun enregistrement : non exportable.
+        self.assertFalse(by_id["w3"]["exportable"])
+        # Ajouts : un mot d'après ses caractères, une expression d'après son pinyin.
+        self.assertEqual((by_id[word.platform_id]["file"], by_id[word.platform_id]["exportable"]), ("屋下.wav", True))
+        self.assertEqual(by_id[expr.platform_id]["file"], "ngai2oi4wuk5ha1.wav")
+        self.assertFalse(by_id[other.platform_id]["exportable"])
+        self.assertEqual(r["platform_files_used"], 1)
+        # Comme dans les exports d'e-reo : l'audio nommé par son seul identifiant, sans extension.
+        r2 = build(corrections=True, platform_names=["uuid-1"])
+        self.assertEqual({i["id"]: i for i in r2["items"]}["w2"]["platform_file"], "uuid-1")
+        self.assertTrue(any("hache" in w and "non exportable" in w for w in r["warnings"]))
+
+    def test_todo_corrections_applied_to_the_platform_payload(self):
+        w = Word.objects.create(french="maison", english="house", mandarin="", platform_id="w1")
+        common = dict(target_type="word", target_id=w.id, kind="correction", field="english")
+        ReviewComment.objects.create(**common, current_value="house", proposed_value="home", status="todo")
+        ReviewComment.objects.create(**common, current_value="house", proposed_value="hut", status="open")
+        r = build(corrections=True)
+        [item] = r["items"]
+        self.assertEqual((item["id"], item["origin"]), ("w1", "platform"))
+        self.assertEqual(item["payload"]["translations"]["secondary"], "home")
+        self.assertEqual(item["payload"]["themes"], ["t1"])
+        self.assertEqual(len(item["changes"]), 1)
+        # Le dernier instantané n'est pas modifié.
+        self.assertEqual(Traces.objects.latest("timestamp").platform_data["words"]["w1"]["translations"]["secondary"], "house")
+        # Avec l'audio : la même ligne.
+        r = build(["wuk5ka1.wav"], corrections=True)
+        self.assertEqual([(i["id"], i["file"]) for i in r["items"]], [("w1", "wuk5ka1.wav")])
+
+    def test_additions_relinked_after_a_platform_import(self):
+        a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1")
+        e = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="我 爱 屋下 ，", pinyin="ngai2 oi4 wuk5 ha1 ，")
+        words = {**PLATFORM["words"], "new-w": {"translations": {"target": "wuk⁵ha¹ 屋下"}}}
+        expressions = {"new-e": {"translations": {"target": "ngai² oi⁴ wuk⁵ha¹, 我爱屋下，"}}}
+        self.assertEqual(relink_additions(words, expressions), 2)
+        a.refresh_from_db(); e.refresh_from_db()
+        self.assertEqual((a.platform_id, e.platform_id), ("new-w", "new-e"))
+        self.assertEqual(relink_additions(words, expressions), 0)
+
+    def test_page_owner_only(self):
+        self.client.force_login(User.objects.create_user("membre", password="x"))
+        self.assertEqual(self.client.get("/plateforme/").status_code, 403)
+        self.client.force_login(User.objects.create_superuser("tahit", password="x"))
+        self.assertContains(self.client.get("/plateforme/"), "Préparer un zip")

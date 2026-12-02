@@ -19,6 +19,7 @@
         ? AdditionList : {};
 
     const AI_API = '/api/ia/suggestion';
+    const COMMENTS_API = '/api/commentaires';      // (ValidationTable.COMMENTS_API)
 
     /* The form, and the drafts under it. What is proposed is handled on
        the "Validation" page (AdditionList.js). */
@@ -87,8 +88,134 @@
             document.addEventListener('hanzi-mode-change', () => this.renderAll());
 
             this.bind();
+            this.bindInfo();
             this.setKind('word');
             this.list.load();
+            this.loadInfo();
+        }
+
+        // ---- infos et remarques de l'ajout ouvert ----------------------------
+        // Ce que montre la carte du diaporama du Suivi (ValidationShow.render) :
+        // statut, auteur, visas, lectures nouvelles, doublons et remarques
+        // (IA et membres), pour qui passe d'un ajout à l'autre ici (‹ ›).
+
+        /** Remarques, visas, lectures du lexique et doublons : en arrière-plan,
+         *  chacun redessine l'encadré quand il arrive. */
+        loadInfo() {
+            this.comments = [];
+            const redraw = () => this.renderInfo();
+            AdditionList.request(`${COMMENTS_API}?scope=additions`)
+                .then((data) => { this.comments = data.comments || []; redraw(); }).catch(() => {});
+            if (typeof Visas !== 'undefined') {
+                Visas.load().then(redraw).catch(() => {});
+                document.addEventListener('visas-change', redraw);
+            }
+            if (typeof CharReview !== 'undefined') CharReview.load().then(redraw).catch(() => {});
+            if (typeof Duplicates !== 'undefined') Duplicates.load().then(redraw).catch(() => {});
+        }
+
+        openRemarks(id) {
+            return (this.comments || []).filter((c) => c.target_id === id && ['open', 'todo'].includes(c.status));
+        }
+
+        renderInfo(message = '', isError = false) {
+            const box = document.getElementById('saisie-info');
+            if (!box) return;
+            const a = this.editingId && (this.additions || []).find((x) => x.id === this.editingId);
+            if (!a) { box.hidden = true; box.innerHTML = ''; return; }
+            const esc = escapeHtml;
+            const date = a.updated_at ? new Date(a.updated_at).toLocaleDateString('fr-FR') : '';
+            const author = a.by_ai ? '🤖 IA' : esc(a.created_by || '?');
+            const edited = a.updated_by && a.updated_by !== a.created_by ? `, modifié par ${esc(a.updated_by)}` : '';
+            const remarks = this.openRemarks(a.id);
+            const visas = typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('addition', a.id, a.created_by) : '';
+            const notes = typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : '';
+            const dups = typeof Duplicates !== 'undefined' && Duplicates.ready() && Duplicates.of(a.id) ? Duplicates.list(a) : '';
+            box.innerHTML = `
+                <div class="saisie-info-meta"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.statusLabels[a.status] || a.status)}</span>
+                  ${AdditionList.incompleteBadge(a)}<span>par <b>${author}</b>${edited}${date ? ` · ${date}` : ''}</span>${visas}</div>
+                ${notes}
+                ${dups}
+                <div class="saisie-info-head">💬 Remarques${remarks.length ? ` (${remarks.length})` : ''}</div>
+                ${remarks.length ? `<ul class="vs-remarks">${remarks.map((c) => `<li>
+                    <b>${c.by_ai ? '🤖 IA' : esc(c.author)}</b> ${c.has_proposal
+                        ? `· ${esc(c.field_label)} : <del>${esc(c.current_value) || 'vide'}</del> → <ins>${esc(c.proposed_value)}</ins>` : ''}
+                    <div>${esc(c.text)}</div>
+                    <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-info-remark') : ''}
+                      <button type="button" class="saisie-btn saisie-btn-neutral" data-info-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>`
+                    : '<p class="text-gray-500">Aucune remarque en cours.</p>'}
+                ${this.commenting ? `<div class="saisie-info-comment">
+                    <textarea data-info-text rows="2" aria-label="Commentaire sur cet ajout" placeholder="Votre remarque sur cet ajout…"></textarea>
+                    <div class="flex gap-2"><button type="button" class="saisie-btn saisie-btn-validate" data-info="send">Envoyer</button>
+                      <button type="button" class="saisie-btn saisie-btn-neutral" data-info="cancel">Annuler</button></div></div>`
+                    : '<div><button type="button" class="saisie-btn saisie-btn-neutral" data-info="comment">💬 Commenter</button></div>'}
+                <p class="saisie-info-msg${isError ? ' is-error' : ''}" role="status">${esc(message)}</p>`;
+            // Fusionner / supprimer un doublon : depuis le Suivi (ses confirmations y sont).
+            box.querySelectorAll('[data-dup-merge], [data-dup-delete]').forEach((b) => b.remove());
+            box.hidden = false;
+            if (this.commenting) box.querySelector('[data-info-text]')?.focus();
+        }
+
+        bindInfo() {
+            const box = document.getElementById('saisie-info');
+            if (!box) return;
+            box.addEventListener('click', async (event) => {
+                const b = event.target.closest('button');
+                if (!b) return;
+                // ✎ d'un doublon : cet autre ajout ouvert ici.
+                if (b.dataset.dupEdit) {
+                    const other = this.additions.find((x) => x.id === Number(b.dataset.dupEdit));
+                    if (other && this.confirmLeave()) this.edit(other);
+                    return;
+                }
+                if (b.dataset.info === 'comment') { this.commenting = true; this.renderInfo(); return; }
+                if (b.dataset.info === 'cancel') { this.commenting = false; this.renderInfo(); return; }
+                const id = this.editingId;
+                if (!id) return;
+                try {
+                    if (b.dataset.info === 'send') {
+                        const text = box.querySelector('[data-info-text]')?.value.trim();
+                        if (!text) return;
+                        await whileBusy(b, 'Envoi…', async () => {
+                            const data = await request(COMMENTS_API, { target_type: 'addition', target_id: id, text });
+                            this.comments.unshift(data.comment);
+                            this.commenting = false;
+                            this.renderInfo('✓ Commentaire ajouté');
+                        });
+                    } else if (b.dataset.infoRemark) {
+                        const action = b.dataset.infoRemark;
+                        await whileBusy(b, '…', async () => {
+                            const data = await request(`${COMMENTS_API}/${b.dataset.cid}`, { action });
+                            this.comments = this.comments.map((c) => (c.id === data.comment.id ? data.comment : c));
+                            if (data.addition) this.applyToForm(data.addition, data.comment);
+                            this.renderInfo(action === 'apply' ? AdditionList.appliedMessage(data.comment) : 'Remarque écartée');
+                        });
+                    }
+                } catch (err) {
+                    this.renderInfo(`Échec : ${err.message}`, true);
+                }
+            });
+        }
+
+        /** « Appliquer » : le serveur a corrigé l'ajout ; le champ du
+         *  formulaire suit, sans compter comme une modification à enregistrer
+         *  si le formulaire n'en avait pas. */
+        applyToForm(addition, comment) {
+            this.list.upsert(addition);
+            const input = { french: this.el.french, english: this.el.english, themes: this.el.themes,
+                observations: this.el.observations }[comment?.field];
+            if (!input || addition.id !== this.editingId) return;
+            const clean = this.openedState && this.formState() === this.openedState;
+            input.value = addition[comment.field] ?? '';
+            input.classList.remove('is-ai');
+            this.renderMeaning();
+            if (clean) this.openedState = this.formState();
+        }
+
+        /** Des modifications non enregistrées : on les abandonne ? */
+        confirmLeave() {
+            return !this.openedState || this.formState() === this.openedState
+                || confirm('Les modifications de cet ajout ne sont pas enregistrées : les abandonner ?');
         }
 
         get additions() {
@@ -181,6 +308,14 @@
                 clearTimeout(this.meaningTimer);
                 this.meaningTimer = setTimeout(() => this.renderMeaning(), 250);
             }));
+            document.getElementById('saisie-style-warning')?.addEventListener('click', (event) => {
+                const b = event.target.closest('[data-style-fix]');
+                if (!b) return;
+                const input = this.el[b.dataset.styleFix];
+                input.value = SaisieEntry.styleFix(input.value, this.kind, { properNoun: /nom propre/i.test(this.wordType()) });
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                this.renderMeaning();
+            });
             document.getElementById('saisie-kind-warning')?.addEventListener('click', (event) => {
                 const b = event.target.closest('[data-switch-kind]');
                 if (b) this.switchKind(b.dataset.switchKind);
@@ -524,7 +659,27 @@
          *  additions (same kind, not rejected) sharing a French or English
          *  sense with the entry -- possible duplicates written otherwise
          *  (same rule as the Suivi's « Doublons », addition_duplicates.py). */
+        /** ⚠ sous les traductions quand le style du lexique n'est pas suivi
+         *  (SaisieEntry.styleIssues), avec « Corriger » quand c'est possible. */
+        renderStyleWarning() {
+            const box = document.getElementById('saisie-style-warning');
+            if (!box) return;
+            const properNoun = /nom propre/i.test(this.wordType());
+            const rows = [['french', 'Français'], ['english', 'Anglais']].map(([field, label]) => {
+                const input = this.el[field];
+                if (input.readOnly) return '';
+                const issues = SaisieEntry.styleIssues(input.value, this.kind, { properNoun });
+                if (!issues.length) return '';
+                const fix = SaisieEntry.styleFix(input.value, this.kind, { properNoun });
+                return `<div class="saisie-kind-warning">⚠ ${label} : ${issues.map((i) => escapeHtml(i.message)).join(' ; ')}.
+                    ${fix && fix !== input.value ? `<button type="button" data-style-fix="${field}"
+                        title="${escapeHtml(fix)}">Corriger</button>` : ''}</div>`;
+            }).join('');
+            box.innerHTML = rows;
+        }
+
         renderMeaning() {
+            this.renderStyleWarning();
             const el = document.getElementById('saisie-meaning');
             if (!el) return;
             const fr = SaisieEntry.senses(this.el.french.value, 'fr');
@@ -794,6 +949,8 @@
                     (data.words || []).forEach((w) => this.list.upsert(w));
                     this.list.upsert(data.addition);
                     this.list.flash([data.addition, ...(data.words || [])].map((a) => a.id));
+                    // Les doublons, recalculés après la modification.
+                    if (typeof Duplicates !== 'undefined') Duplicates.refresh(() => this.renderInfo());
                     // Going through a Suivi table: on to its next row, or back to it after the last.
                     const r = this.review(data.addition.id);
                     if (r) {
@@ -854,6 +1011,8 @@
             if (validate) validate.hidden = !(addition.status === 'review' && AdditionList.canValidate());
             this.renderReviewNav();      // (after the validate button: the keys shown follow it)
             this.openedState = this.formState();
+            this.commenting = false;
+            this.renderInfo();
             this.el.form.scrollIntoView({ behavior: 'smooth', block: 'start' });
             this.el.text.focus();
         }
@@ -991,6 +1150,8 @@
             this.active = 0;
             this.updateText();
             this.renderReviewNav();
+            this.commenting = false;
+            this.renderInfo();
         }
     }
 

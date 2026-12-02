@@ -266,6 +266,14 @@ def find_words_by_hanzi_with_disambiguation(token, all_words):
         if (not constraints) or any(c in french or c in pinyin for c in constraints):
             matches.append(word)
 
+    # A hint that is exactly one candidate's reading (着:chok⁵, written by
+    # the platform import for homographs) picks it alone, even when another
+    # reading contains it (a¹ / ka¹).
+    if constraints and len(matches) > 1:
+        exact = [w for w in matches if (w.pinyin() or "").lower() in constraints]
+        if exact:
+            matches = exact
+
     if len(matches) == 1:
         return matches
 

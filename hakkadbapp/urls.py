@@ -18,7 +18,8 @@ from django.contrib import admin
 from django.urls import path
 from . import views
 from . import ask_ai
-from . import addition_duplicates, addition_merge, additions, ai, assistant, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, recordings, rey, search_sources, sources, surprising_readings, visas
+from . import pwa
+from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -26,6 +27,10 @@ from django.contrib.auth import views as auth_views
 urlpatterns = [
     # Users are managed by hand there (2-3 editors); see permissions.py.
     path('admin/', admin.site.urls),
+    # Application installable (Android / Chrome) : voir pwa.py.
+    path('manifest.webmanifest', pwa.manifest, name='manifest'),
+    path('sw.js', pwa.service_worker, name='service_worker'),
+    path('hors-ligne/', pwa.offline, name='offline'),
     path('connexion/', auth_views.LoginView.as_view(extra_context={"title": "Connexion", "page": "login"}), name='login'),
     path('deconnexion/', auth_views.LogoutView.as_view(), name='logout'),
     path('', views.flashcards, name='flashcards'),
@@ -108,6 +113,12 @@ urlpatterns = [
     path("corrections-ereo/", platform_corrections.page, name="platform_corrections"),
     path("api/corrections-ereo", platform_corrections.api, name="api_platform_corrections"),
     path("a-enregistrer/", recordings.page, name="recordings"),
+    path("plateforme/", platform_upload.page, name="platform"),
+    path("api/plateforme/paquet", platform_package.package, name="platform_package"),
+    path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),
+    path("plateforme/analyse", platform_upload.analysis, name="platform_analysis"),
+    path("api/plateforme/diff", platform_diff.api_last_import, name="platform_diff"),
+    path("api/plateforme/majuscules", case_fixes.api, name="platform_case_fixes"),
     path("api/ajouts/", additions.additions_api, name="additions_api"),
     path("api/ajouts/lot", additions.additions_bulk, name="additions_bulk"),
     path("api/ajouts/caracteres", char_review.api_characters, name="additions_characters"),
