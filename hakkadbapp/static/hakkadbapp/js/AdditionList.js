@@ -2243,6 +2243,18 @@ document.addEventListener('DOMContentLoaded', () => {
     table.loaded = table.load();
     if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);
     if (document.getElementById('import-form')) window.documentImport = new DocumentImport(table);
+    // « ▶ Diaporama »: the additions of the step shown, character by
+    // character (char_review.js) -- the main way to validate; « Un par un »
+    // keeps the slideshow of one addition at a time.
+    document.getElementById('cs-open')?.addEventListener('click', async () => {
+        try {
+            await Promise.all([CharReview.load(), table.loaded]);
+        } catch (err) { /* the one-by-one slideshow instead */ }
+        if (typeof CharReview === 'undefined' || !CharReview.ready() || !CharReview.slideshow(table, table.visible())) {
+            if (!table.visible().length) table.setStatus('Aucun ajout à afficher avec ce filtre.', true);
+            else window.validationShow?.open();
+        }
+    });
     document.querySelectorAll('[data-new-words]').forEach((btn) =>
         btn.addEventListener('click', () => table.aiNewWords(btn.dataset.newWords, btn)));
 

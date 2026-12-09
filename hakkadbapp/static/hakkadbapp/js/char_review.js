@@ -14,9 +14,11 @@
      a reading is replaced in all of them in one click, or an addition
      opened in the Saisie. Each member gives a reading a visa (👍 / 👎,
      visas.js); a validator accepts or refuses it, which settles it.
-     « ▶ Diaporama »: the new readings of the characters shown, one at a
-     time, corrected (→ ka¹, another reading typed), given a visa,
-     accepted or refused in one gesture or one key.
+     « ▶ Diaporama »: one character at a time, its readings and their
+     additions, validated, rejected, corrected or deleted on the spot;
+     a new reading corrected (→ ka¹, another typed), given a visa,
+     accepted or refused. The Suivi's « ▶ Diaporama » opens it too: the
+     main way to validate.
    Characters and syllables are paired here, in the browser, so an edit
    shows at once: the Han characters of the hanzi (and □) in order, against
    the syllables of the pinyin («…» text blocks and :sense hints left out);
@@ -375,10 +377,9 @@ const CharReview = (() => {
         const n = box.querySelector('[data-cr-shown]');
         if (n) n.textContent = `${shown.length} caractère${shown.length > 1 ? 's' : ''}`;
         box.querySelector('[data-cr-fold]').hidden = !state.open.size;
-        // The slideshow: the new readings of the characters shown.
-        const slides = slideKeys(all).length;
-        box.querySelector('[data-cr-show-n]').textContent = `(${slides})`;
-        box.querySelector('[data-cr-show]').disabled = !slides;
+        // The slideshow: the characters shown, one sheet each.
+        box.querySelector('[data-cr-show-n]').textContent = `(${shown.length})`;
+        box.querySelector('[data-cr-show]').disabled = !shown.length;
         // The row gone through from the keyboard keeps the focus.
         if (state.focus) list.querySelector(`[data-cr-row="${CSS.escape(state.focus)}"]`)?.focus({ preventScroll: true });
         const more = box.querySelector('[data-cr-more]');
@@ -387,23 +388,16 @@ const CharReview = (() => {
     }
 
     function say(text, isError = false) {
-        const s = box.querySelector('[data-cr-status-line]');
+        const s = box?.querySelector('[data-cr-status-line]');
+        if (!s) return;
         s.textContent = text;
         s.classList.toggle('text-red-700', isError);
     }
 
-    /** Every syllable `reading` of `char` in these additions becomes `next`;
-     *  {done, failed} or null. The slideshow doesn't ask (`ask` false). */
-    async function replaceReading(char, reading, next, button, { ask = true } = {}) {
-        const c = characters().find((x) => x.char === char);
-        const adds = (c?.readings.get(reading) || []).filter((a) => state.statuses.has(a.status));
-        if (!adds.length) return null;
-        const n = adds.length;
-        if (ask && !confirm(`Remplacer ${sup(reading)} par ${sup(next)} pour ${char} dans ${n} ajout${n > 1 ? 's' : ''} ?`)) return null;
-        let result = null;
+    /** Every syllable `reading` of `char` in `adds` becomes `next`: {done, failed}. */
+    async function replaceIn(adds, char, reading, next, button) {
+        let result = { done: 0, failed: [] };
         await AdditionList.whileBusy(button, 'Correction…', async () => {
-            let done = 0;
-            const failed = [];
             for (const a of adds) {
                 const spots = pairs(a.hanzi, a.pinyin).filter((p) => p.char === char && p.reading === reading).reverse();
                 let pinyin = a.pinyin;
@@ -412,45 +406,44 @@ const CharReview = (() => {
                     // The Saisie text held the old reading: rebuilt from the characters and the new reading.
                     const res = await AdditionList.request(`${AdditionList.API}${a.id}`, { pinyin, input_text: '' });
                     table.upsert(res.addition);
-                    done += 1;
+                    result.done += 1;
                 } catch (err) {
-                    failed.push(`${a.hanzi} (${err.message})`);
+                    result.failed.push(`${a.hanzi} (${err.message})`);
                 }
             }
-            result = { done, failed };
-            render();
-            say(`✓ ${char} : ${sup(reading)} → ${sup(next)} dans ${done} ajout${done > 1 ? 's' : ''}.${failed.length ? ` Échec : ${failed.join(', ')}` : ''}`, failed.length > 0);
         });
         return result;
     }
 
-    // ---- the slideshow: the new readings, one at a time --------------------
-    // Gone through quickly, on a tablet or with the keys: the reading big,
-    // the lexicon's and the dictionaries' next to it, the additions giving
-    // it; corrected in one gesture (→ ka¹, or another reading typed), given
-    // a visa, accepted or refused by a validator. Accepted or corrected, the
-    // next reading comes by itself; refused, it stays to be corrected.
-
-    const show = { dialog: null, keys: [], pos: 0, lockedUntil: 0, busy: false, message: '' };
-
-    /** The readings to go through, in the table's order (filter, search,
-     *  sort): each reading the lexicon doesn't give the character; under
-     *  « À trancher » those still undecided or refused, under « Refusées »
-     *  the refused ones. */
-    function slideKeys(all) {
-        return all.filter(matches).sort(sorter).flatMap((c) => [...c.readings]
-            .filter(([reading, adds]) => classify(c.char, reading) && adds.some((a) => state.statuses.has(a.status)))
-            .filter(([reading]) => {
-                const status = decisionOf(c.char, reading)?.status;
-                if (state.filter === 'todo') return !status || status === 'refused';
-                if (state.filter === 'refused') return status === 'refused';
-                return true;
-            })
-            .sort((x, y) => y[1].length - x[1].length)
-            .map(([reading]) => `${c.char}|${reading}`));
+    /** Every syllable `reading` of `char` in these additions becomes `next`;
+     *  {done, failed} or null. */
+    async function replaceReading(char, reading, next, button) {
+        const c = characters().find((x) => x.char === char);
+        const adds = (c?.readings.get(reading) || []).filter((a) => state.statuses.has(a.status));
+        if (!adds.length) return null;
+        const n = adds.length;
+        if (!confirm(`Remplacer ${sup(reading)} par ${sup(next)} pour ${char} dans ${n} ajout${n > 1 ? 's' : ''} ?`)) return null;
+        const res = await replaceIn(adds, char, reading, next, button);
+        render();
+        say(`✓ ${char} : ${sup(reading)} → ${sup(next)} dans ${res.done} ajout${res.done > 1 ? 's' : ''}.${res.failed.length ? ` Échec : ${res.failed.join(', ')}` : ''}`, res.failed.length > 0);
+        return res;
     }
 
-    const splitKey = (key) => [key.slice(0, key.indexOf('|')), key.slice(key.indexOf('|') + 1)];
+    // ---- the slideshow: one character at a time, the main way to validate ----
+    // A character's sheet: the character, its sense, the lexicon's readings
+    // (with words) and the dictionaries' on the side; then each reading the
+    // additions give it -- a new one first -- with its additions, one line
+    // each (characters, pinyin, French · English, status) and their controls:
+    // ✓ valider, ✕ rejeter (validators) or ↑ proposer, ✎ corriger in the
+    // Saisie, 🗑 supprimer after a confirmation. A new reading is corrected
+    // in one gesture (→ ka¹, or another reading typed), given a visa,
+    // accepted or refused; « Valider les N » validates a reading's complete
+    // additions. An addition shows under each of its characters.
+    //
+    // Opened from the « Caractères » step (its characters, as filtered) or
+    // from the Suivi's « ▶ Diaporama » (the additions of the step shown).
+
+    const show = { dialog: null, keys: [], ids: new Set(), pos: 0, sel: -1, confirm: null, lockedUntil: 0, busy: false, message: '', error: false };
 
     /** A reading as typed (ka2, KA², ka_), or '' when it isn't one. */
     function typedReading(text) {
@@ -459,59 +452,122 @@ const CharReview = (() => {
         return /^[a-zü]+[0-9_]?$/u.test(r) ? r : '';
     }
 
+    const decided = (s) => ['validated', 'rejected', 'on_platform'].includes(s);
+
+    /** The current character's additions (those of the slideshow, as they
+     *  are now): {readings: [[reading, [additions]]], unaligned, count}. */
+    function sheet(char) {
+        const readings = new Map();
+        const unaligned = [];
+        table.additions.filter((a) => show.ids.has(a.id)).forEach((a) => {
+            pairs(a.hanzi, a.pinyin).forEach((p) => {
+                if (p.char !== char) return;
+                if (!p.reading) { if (!unaligned.includes(a)) unaligned.push(a); return; }
+                if (!readings.has(p.reading)) readings.set(p.reading, []);
+                if (!readings.get(p.reading).includes(a)) readings.get(p.reading).push(a);
+            });
+        });
+        // A reading to settle first (refused, new), then the most used.
+        const weight = (r) => (decisionOf(char, r)?.status === 'refused' ? 0 : classify(char, r) && !decisionOf(char, r) ? 1 : classify(char, r) ? 2 : 3);
+        const sorted = [...readings].sort((x, y) => weight(x[0]) - weight(y[0]) || y[1].length - x[1].length);
+        const count = new Set([...readings.values(), unaligned].flat().map((a) => a.id)).size;
+        return { readings: sorted, unaligned, count };
+    }
+
+    /** A reading of `char` still to settle: new, and not accepted. */
+    const unsettled = (char, reading) => !!classify(char, reading) && decisionOf(char, reading)?.status !== 'accepted';
+
+    /** The additions of the slideshow and its characters, in order: those
+     *  with a reading to settle first, then the most used. Each addition is
+     *  gone through once, under its lead character (one with a reading to
+     *  settle, else the one it shares with the most additions); a character
+     *  with a reading to settle always has its sheet. */
+    function prepare(additions) {
+        show.ids = new Set(additions.map((a) => a.id));
+        const used = new Map();
+        const toSettle = new Set();
+        additions.forEach((a) => new Set(pairs(a.hanzi, a.pinyin).map((p) => {
+            if (p.char !== '□' && p.reading && unsettled(p.char, p.reading)) toSettle.add(p.char);
+            return p.char;
+        })).forEach((ch) => { if (ch !== '□') used.set(ch, (used.get(ch) || 0) + 1); }));
+        const order = (x, y) => (toSettle.has(y) - toSettle.has(x)) || used.get(y) - used.get(x) || x.localeCompare(y);
+        const keys = new Set(toSettle);
+        additions.forEach((a) => {
+            const chars = [...new Set(pairs(a.hanzi, a.pinyin).map((p) => p.char))].filter((ch) => ch !== '□').sort(order);
+            if (chars.length) keys.add(chars[0]);
+        });
+        show.keys = [...keys].sort(order);
+    }
+
     function showDialog() {
         if (show.dialog) return show.dialog;
         const d = document.createElement('dialog');
-        d.className = 'vs-dialog cs-dialog';
-        d.setAttribute('aria-labelledby', 'cs-count');
-        d.innerHTML = `<div class="vs-head"><span id="cs-count" aria-live="polite"></span>
-              <button type="button" class="vs-close" data-cs="close" aria-label="Fermer le diaporama">✕</button></div>
-            <div class="vs-card" data-cs-card></div>
-            <div class="vs-actions" data-cs-actions>
-              <button type="button" class="saisie-btn-validate" data-cs-decide="accepted" title="La lecture est juste (même si le lexique ne l’a pas encore)">✓ Accepter la lecture</button>
-              <button type="button" class="saisie-btn-reject" data-cs-decide="refused" title="La lecture est fausse : à corriger dans ces ajouts">✕ Refuser</button>
-            </div>
-            <div class="vs-nav"><button type="button" data-cs-nav="-1">← Précédente</button><button type="button" data-cs-nav="1">Suivante →</button></div>
-            <p class="vs-keys" aria-hidden="true"><kbd>←</kbd> <kbd>→</kbd> naviguer · <kbd>A</kbd> accepter · <kbd>R</kbd> refuser ·
-              <kbd>1</kbd>…<kbd>5</kbd> corriger par la lecture proposée · <kbd>L</kbd> taper une autre lecture ·
-              <kbd>+</kbd> <kbd>-</kbd> votre visa · <kbd>Échap</kbd> fermer</p>`;
+        d.className = 'vs-dialog cf-dialog';
+        d.setAttribute('aria-labelledby', 'cf-title');
+        d.innerHTML = `<div class="cf-top"><b id="cf-title"></b><span class="cf-prog" aria-hidden="true"><i></i></span>
+              <span class="cf-sum" data-cf-sum></span><span class="cf-sp"></span>
+              <button type="button" class="cf-x" data-cs="close" aria-label="Fermer le diaporama">✕</button></div>
+            <div class="cf-body" data-cs-card></div>
+            <div class="cf-nav"><button type="button" data-cs-nav="-1">← <span>Précédent</span></button>
+              <p class="cf-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> caractère · <kbd>↑</kbd><kbd>↓</kbd> ajout ·
+                <kbd>V</kbd> valider · <kbd>R</kbd> rejeter · <kbd>E</kbd> corriger · <kbd>Suppr</kbd> supprimer ·
+                <kbd>1</kbd>…<kbd>5</kbd> corriger la lecture · <kbd>L</kbd> autre lecture · <kbd>A</kbd> <kbd>X</kbd> accepter, refuser la lecture</p>
+              <button type="button" data-cs-nav="1"><span>Suivant</span> →</button></div>`;
         document.body.appendChild(d);
         d.addEventListener('click', onShowClick);
         d.addEventListener('submit', (e) => {
             const form = e.target.closest('[data-cs-other]');
             if (!form) return;
             e.preventDefault();
-            const input = form.querySelector('input');
-            const next = typedReading(input.value);
+            const next = typedReading(form.querySelector('input').value);
             if (!next) { slide('Lecture non reconnue : des lettres puis un chiffre de ton (ka2).', true); return; }
-            fix(next, form.querySelector('button'));
+            fix(form.closest('[data-cf-reading]').dataset.cfReading, next, form.querySelector('button'));
         });
-        d.addEventListener('keydown', onShowKey);
-        d.addEventListener('close', () => render());
+        // On the whole page while it is open: a redrawn sheet drops the focused
+        // button, and keys stopped there never reached the dialog.
+        document.addEventListener('keydown', (e) => { if (d.open) onShowKey(e); });
+        // Échap first closes a confirmation, then the slideshow.
+        d.addEventListener('cancel', (e) => { if (show.confirm !== null) { e.preventDefault(); show.confirm = null; slide(); } });
+        d.addEventListener('close', () => { if (box) render(); });
         const card = d.querySelector('[data-cs-card]');
         let x0 = null;
-        card.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+        let y0 = null;
+        card.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
         card.addEventListener('touchend', (e) => {
             if (x0 === null || e.target.closest('input')) { x0 = null; return; }
             const dx = e.changedTouches[0].clientX - x0;
+            const dy = e.changedTouches[0].clientY - y0;
             x0 = null;
-            if (Math.abs(dx) > 60) move(dx < 0 ? 1 : -1);
+            if (Math.abs(dx) > 70 && Math.abs(dx) > 2 * Math.abs(dy)) move(dx < 0 ? 1 : -1);
         });
         document.addEventListener('visas-change', () => { if (d.open) slide(); });
         show.dialog = d;
         return d;
     }
 
-    function openShow() {
-        show.keys = slideKeys(characters());
-        if (!show.keys.length) { say('Aucune lecture nouvelle à passer en revue avec ce filtre.', true); return; }
-        // From the character gone through in the table, if it has one.
-        const from = state.focus ? show.keys.findIndex((k) => splitKey(k)[0] === state.focus) : -1;
-        show.pos = Math.max(0, from);
+    /** Opens the slideshow on `additions` (default: those of the « Caractères »
+     *  step as filtered), from `startChar` if given. */
+    function openShow(additions = null, startChar = '') {
+        if (!data || !table) return false;
+        if (!additions) {
+            const chars = characters().filter(matches).sort(sorter);
+            additions = [...new Set(chars.flatMap((c) => [...c.readings.values(), c.unaligned].flat()))].filter((a) => state.statuses.has(a.status));
+            prepare(additions);
+            // The table's order, not the slideshow's own.
+            show.keys = chars.map((c) => c.char).filter((ch) => show.keys.includes(ch));
+        } else {
+            prepare(additions);
+        }
+        if (!show.keys.length) { say('Aucun caractère à passer en revue avec ce filtre.', true); return false; }
+        const from = startChar || state.focus;
+        show.pos = Math.max(0, from ? show.keys.indexOf(from) : 0);
+        show.sel = -1;
+        show.confirm = null;
         show.message = '';
         const d = showDialog();
         slide();
         if (!d.open) d.showModal();
+        return true;
     }
 
     function locked() {
@@ -524,44 +580,21 @@ const CharReview = (() => {
     function move(step, { force = false, message = '' } = {}) {
         if (!force && locked()) return;
         const next = Math.min(show.keys.length - 1, Math.max(0, show.pos + step));
-        if (next === show.pos) { slide(message || (step > 0 ? 'C’était la dernière lecture.' : '')); return; }
+        if (next === show.pos) { slide(message || (step > 0 ? 'C’était le dernier caractère.' : '')); return; }
         show.pos = next;
+        show.sel = -1;
+        show.confirm = null;
         const card = show.dialog.querySelector('[data-cs-card]');
         card.classList.add('is-changing');
-        setTimeout(() => { slide(message); card.classList.remove('is-changing'); card.scrollTop = 0; }, 120);
+        setTimeout(() => { slide(message); card.classList.remove('is-changing'); card.querySelector('.cf-main')?.scrollTo(0, 0); }, 120);
     }
 
-    /** The current reading, drawn again (after a change: fresh data). */
-    function slide(message = '', isError = false) {
-        const d = show.dialog;
-        if (!d || !data) return;
-        const card = d.querySelector('[data-cs-card]');
-        const [char, reading] = splitKey(show.keys[show.pos]);
-        const c = characters().find((x) => x.char === char);
-        const adds = (c?.readings.get(reading) || []).filter((a) => state.statuses.has(a.status));
-        d.querySelector('#cs-count').innerHTML = `🔤 Lectures nouvelles · <b>${show.pos + 1} / ${show.keys.length}</b>`;
-        d.querySelector('[data-cs-nav="-1"]').disabled = show.pos === 0;
-        d.querySelector('[data-cs-nav="1"]').disabled = show.pos === show.keys.length - 1;
-        const decider = typeof Visas !== 'undefined' && Visas.canDecide();
-        const decision = decisionOf(char, reading);
-        d.querySelector('[data-cs-actions]').hidden = !decider;
-        d.querySelectorAll('[data-cs-decide]').forEach((b) => {
-            b.disabled = !adds.length;
-            b.setAttribute('aria-pressed', String(decision?.status === b.dataset.csDecide));
-        });
-        const line = `<p class="vs-message${isError ? ' is-error' : ''}" role="status">${esc(message)}</p>`;
-        if (!c || !adds.length) {
-            card.innerHTML = `<div class="hanzi vs-hanzi">${esc(char)}</div><div class="vs-pinyin"><del>${esc(sup(reading))}</del></div>
-                <p class="cs-what">Plus aucun ajout ne lit ${esc(char)} ainsi (corrigé).</p>${line}`;
-            return;
-        }
+    function lexiconSide(char) {
         const info = data.chars[char] || {};
-        const kind = classify(char, reading);
         const words = info.words || {};
         const lexicon = (data.lexicon[char] || []).map((r) => {
             const w = words[r];
-            return `<li><span class="cr-chip">${esc(sup(r))}${w ? ` <small>${w.count} mot${w.count > 1 ? 's' : ''}</small>` : ''}</span>
-                <span class="cs-words">${esc((w?.words || []).slice(0, 2).join(' · '))}</span></li>`;
+            return `<li><b>${esc(sup(r))}</b> <span class="hanzi">${esc((w?.words || []).slice(0, 2).join(' '))}</span>${w ? ` <small>· ${w.count}</small>` : ''}</li>`;
         }).join('');
         let dicts = '';
         if (withDictionaries) {
@@ -572,56 +605,136 @@ const CharReview = (() => {
                 grouped.get(k).push(s);
             });
             dicts = [...grouped].map(([wenfa, list]) => {
-                const doubtful = list.every((s) => s.doubtful);
                 const title = list.map((s) => `${s.source} : ${s.raw}${s.doubtful ? ' (⚠ douteuse)' : ''}`).join('\n');
-                return `<span class="cr-chip cr-dict${doubtful ? ' is-doubt' : ''}${wenfa === reading ? ' is-same' : ''}" title="${esc(title)}">${doubtful ? '⚠ ' : ''}${
-                    esc(wenfa.startsWith('?') ? wenfa.slice(1) : sup(wenfa))} <small>${esc(list.map((s) => s.source.split(' ')[0]).join(', '))}</small></span>`;
-            }).join('') || '<span class="cr-none">aucun dictionnaire</span>';
+                return `<span title="${esc(title)}"${list.every((s) => s.doubtful) ? ' class="is-doubt"' : ''}><b>${esc(wenfa.startsWith('?') ? wenfa.slice(1) : sup(wenfa))}</b> <small>${
+                    esc(list.map((s) => s.source.split(' ')[0]).join(', '))}</small></span>`;
+            }).join(' · ') || '<small>aucun</small>';
         }
-        const n = adds.length;
-        const fixes = alternatives(c, reading).map((r, k) => `<button type="button" class="cr-replace" data-cs-fix="${esc(r)}"
-            title="Remplacer ${esc(sup(reading))} par ${esc(sup(r))} pour ${esc(char)} dans ${n === 1 ? 'cet ajout' : `ces ${n} ajouts`}"><kbd>${k + 1}</kbd> → ${esc(sup(r))}</button>`).join('');
-        const decided = decision ? `<span class="cr-decision is-${decision.status}">${decision.status === 'accepted' ? '✓ Acceptée' : '✕ Refusée'} par ${esc(decision.by)}</span>` : '';
-        const visa = typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('reading', `${char}|${reading}`) : '';
-        const shown = folded(char, reading, adds) ? adds.slice(0, FOLD_SHOW) : adds;
-        card.innerHTML = `<div class="cs-slide" data-cr-char="${esc(char)}" data-cr-reading="${esc(reading)}">
-            <div class="cs-reading"><span class="hanzi vs-hanzi">${esc(char)}</span>
-              <span class="vs-pinyin cs-py is-${kind}">${esc(sup(reading))}</span></div>
-            <div class="cs-what">${kind === 'new-char' ? 'caractère absent du lexique' : 'lecture que le lexique ne donne pas'} · ${n} ajout${n > 1 ? 's' : ''}
-              ${info.mandarin || info.meaning ? `<span class="cs-uh">${info.mandarin ? `<b>${esc(info.mandarin)}</b> ` : ''}${esc(info.meaning || '')}</span>` : ''}</div>
-            <div class="cs-verdict">${decided}${visa}</div>
-            <div class="cr-compare cs-compare">
-              <div><span class="cr-label">Lexique</span>${lexicon ? `<ul class="cs-lex">${lexicon}</ul>` : '<span class="cr-none">absent du lexique</span>'}</div>
-              ${withDictionaries ? `<div><span class="cr-label">Dictionnaires</span>${dicts}</div>` : ''}
+        const next = show.keys.slice(show.pos + 1, show.pos + 4);
+        return `<aside class="cf-side">
+            <div class="hanzi cf-big">${esc(char)}</div>
+            <div class="cf-side-txt">
+              ${info.mandarin || info.meaning ? `<div class="cf-uh">${info.mandarin ? `<b>${esc(info.mandarin)}</b> ` : ''}${esc(info.meaning || '')}</div>` : ''}
+              <div class="cf-lex"><span class="cf-lbl">Lexique</span>${lexicon ? `<ul>${lexicon}</ul>` : '<span class="cr-none">absent du lexique</span>'}</div>
+              ${withDictionaries ? `<div class="cf-lex cf-dicts"><span class="cf-lbl">Dictionnaires</span><div>${dicts}</div></div>` : ''}
             </div>
-            <div class="cs-fix"><span class="cr-label">Corriger</span>${fixes}
-              <form data-cs-other class="cs-other"><input type="text" placeholder="autre lecture (ka2)" aria-label="Autre lecture"
-                autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="saisie-btn saisie-btn-neutral">Remplacer</button></form></div>
-            <ul class="cs-adds">${shown.map((a) => additionLine(a, c, reading)).join('')}</ul>
-            ${shown.length < adds.length ? `<button type="button" class="cr-unfold" data-cr-unfold>Voir les ${adds.length - shown.length} autres ajouts</button>` : ''}
-            ${line}</div>`;
+            ${next.length ? `<div class="cf-next">Ensuite <span class="hanzi">${esc(next.join(' '))}</span></div>` : ''}
+          </aside>`;
     }
 
-    /** Every `reading` of the current character becomes `next`, then the next reading. */
-    async function fix(next, button) {
-        const [char, reading] = splitKey(show.keys[show.pos]);
-        if (next === reading || show.busy) return;
+    /** One addition: characters, pinyin (the syllable marked), French ·
+     *  English, status, controls -- or the confirmation of its deletion. */
+    function line(a, char, reading, k) {
+        const labels = AdditionList.statusLabels();
+        const missing = AdditionList.missing(a);
+        const validator = AdditionList.canValidate();
+        const remark = table.openRemarks ? table.openRemarks(a.id)[0] : null;
+        const sel = k === show.sel ? ' is-sel' : '';
+        if (show.confirm === a.id) {
+            return `<li class="cf-row is-confirm${sel}" data-cf-row="${k}" data-id="${a.id}">
+                <span class="hanzi cf-h">${esc(AdditionList.platformHanzi(a.hanzi))}</span>
+                <span class="cf-msg">Supprimer « ${esc(AdditionList.platformHanzi(a.hanzi))} »${a.french ? ` (${esc(a.french)})` : ''} ? C’est définitif.</span>
+                <span class="cf-acts"><button type="button" class="cf-t is-red" data-cf="delete-yes">Supprimer</button>
+                  <button type="button" class="cf-t" data-cf="delete-no">Annuler</button></span></li>`;
+        }
+        const own = (s) => a.status === s;
+        const main = validator
+            ? `<button type="button" class="cf-i is-ok" data-cf-status="validated" aria-pressed="${own('validated')}" ${own('validated') || own('on_platform') || missing.length ? 'disabled' : ''}
+                 title="${missing.length ? esc(`Incomplet : ${missing.join(', ')}`) : 'Valider (V)'}">✓</button>
+               <button type="button" class="cf-i is-ko" data-cf-status="rejected" aria-pressed="${own('rejected')}" ${own('rejected') || own('on_platform') ? 'disabled' : ''} title="Rejeter (R)">✕</button>`
+            : `<button type="button" class="cf-i is-ok" data-cf-status="review" ${!own('draft') || missing.length ? 'disabled' : ''}
+                 title="${missing.length ? esc(`Incomplet : ${missing.join(', ')}`) : 'Proposer à la validation (V)'}">↑</button>`;
+        const back = own('review') || own('validated') || own('rejected')
+            ? `<button type="button" class="cf-i" data-cf-status="draft" ${decided(a.status) && !validator ? 'disabled' : ''} title="Renvoyer en brouillon (B)">↺</button>` : '';
+        const canDelete = validator || !decided(a.status);
+        return `<li class="cf-row is-${esc(a.status)}${sel}" data-cf-row="${k}" data-id="${a.id}">
+            <span class="hanzi cf-h">${markHanzi(a)}</span>
+            <span class="cf-p">${reading ? pinyinMarked(a, char, reading) : esc(AdditionList.superscriptTones(a.pinyin)) || '<i>—</i>'}</span>
+            <span class="cf-fr">${esc(a.french) || '<i class="cf-miss">français ?</i>'}${a.english ? ` <i class="cf-en" lang="en">· ${esc(a.english)}</i>` : ' <i class="cf-miss">· anglais ?</i>'}${
+                a.kind !== 'word' ? ' <small class="cf-kind">expression</small>' : ''}${
+                remark ? ` <small class="cf-ai" title="${esc(remark.text)}">${remark.by_ai ? '🤖' : '💬'} ${esc(remark.has_proposal ? `${remark.field_label} → ${remark.proposed_value}` : remark.text).slice(0, 60)}</small>` : ''}</span>
+            <span class="cf-st"><i class="cf-dot is-${esc(a.status)}"></i>${esc((labels[a.status] || a.status).toLowerCase())}</span>
+            <span class="cf-acts">${main}${back}
+              <button type="button" class="cf-i" data-cf="edit" title="Corriger dans la Saisie (E)">✎</button>
+              <button type="button" class="cf-i" data-cf="delete" ${canDelete ? '' : 'disabled'}
+                title="${canDelete ? 'Supprimer (Suppr)' : 'Seuls les validateurs suppriment un ajout validé ou rejeté'}">🗑</button></span></li>`;
+    }
+
+    /** The current character, drawn again (after a change: fresh data). */
+    function slide(message = show.message, isError = show.error) {
+        const d = show.dialog;
+        if (!d || !data) return;
+        show.message = message;
+        show.error = isError;
+        const card = d.querySelector('[data-cs-card]');
+        const char = show.keys[show.pos];
+        const s = sheet(char);
+        const toSettle = s.readings.filter(([r]) => classify(char, r) && decisionOf(char, r)?.status !== 'accepted').length;
+        d.querySelector('#cf-title').innerHTML = `🔤 <span class="hanzi">${esc(char)}</span> <span class="cf-n">${show.pos + 1} / ${show.keys.length}</span>`;
+        d.querySelector('.cf-prog i').style.width = `${Math.round(100 * (show.pos + 1) / show.keys.length)}%`;
+        d.querySelector('[data-cf-sum]').textContent = `${s.count} ajout${s.count > 1 ? 's' : ''}${toSettle ? ` · ${toSettle} lecture${toSettle > 1 ? 's' : ''} à trancher` : ''}`;
+        d.querySelector('[data-cs-nav="-1"]').disabled = show.pos === 0;
+        d.querySelector('[data-cs-nav="1"]').disabled = show.pos === show.keys.length - 1;
+        const validator = AdditionList.canValidate();
+        const decider = typeof Visas !== 'undefined' && Visas.canDecide();
+        let k = 0;
+        const groups = s.readings.map(([reading, adds]) => {
+            const kind = classify(char, reading);
+            const decision = decisionOf(char, reading);
+            const n = adds.length;
+            const ready = adds.filter((a) => !decided(a.status) && !AdditionList.missing(a).length);
+            const head = kind ? (() => {
+                const fixes = alternatives({ char, readings: new Map(s.readings) }, reading).map((r, i) => `<button type="button" class="cf-t is-fix" data-cf-fix="${esc(r)}"
+                    title="Remplacer ${esc(sup(reading))} par ${esc(sup(r))} pour ${esc(char)} dans ${n === 1 ? 'cet ajout' : `ces ${n} ajouts`}"><kbd>${i + 1}</kbd>→ ${esc(sup(r))}</button>`).join('');
+                const verdict = decision ? `<span class="cr-decision is-${decision.status}">${decision.status === 'accepted' ? '✓ acceptée' : '✕ refusée'} par ${esc(decision.by)}</span>` : '';
+                const visa = typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('reading', `${char}|${reading}`) : '';
+                return `<span class="cf-m"><b>${kind === 'new-char' ? 'caractère nouveau' : 'lecture nouvelle'}</b> · ${n} ajout${n > 1 ? 's' : ''}</span>${verdict}${visa}
+                    <span class="cf-sp"></span><span class="cf-fixes">${fixes}
+                    <form data-cs-other class="cf-other"><input type="text" placeholder="autre (ka2)" aria-label="Autre lecture"
+                      autocomplete="off" autocapitalize="off" spellcheck="false"><button type="submit" class="cf-t">OK</button></form></span>
+                    ${decider ? `<button type="button" class="cf-t is-ok" data-cs-decide="accepted" aria-pressed="${decision?.status === 'accepted'}"
+                        title="La lecture est juste, même si le lexique ne l’a pas encore (A)">Accepter</button>
+                      <button type="button" class="cf-t is-ko" data-cs-decide="refused" aria-pressed="${decision?.status === 'refused'}"
+                        title="La lecture est fausse : à corriger dans ces ajouts (X)">Refuser</button>` : ''}`;
+            })() : `<span class="cf-m">lexique · ${n} ajout${n > 1 ? 's' : ''}</span><span class="cf-sp"></span>`;
+            const all = validator && ready.length > 1
+                ? `<button type="button" class="cf-t is-ok" data-cf-all title="Valider les ajouts complets de cette lecture">✓ Valider les ${ready.length}</button>` : '';
+            return `<section class="cf-grp${kind ? ` is-${kind}` : ''}${decision ? ` is-${decision.status}` : ''}" data-cf-reading="${esc(reading)}">
+                <div class="cf-gh"><span class="cf-rd">${esc(sup(reading))}</span>${head}${all}</div>
+                <ul>${adds.map((a) => line(a, char, reading, k++)).join('')}</ul></section>`;
+        }).join('');
+        const loose = s.unaligned.length ? `<section class="cf-grp is-loose" data-cf-reading="">
+            <div class="cf-gh"><span class="cf-m" title="Autant de syllabes que de caractères ? (lecture vide, ton manquant…)">⚠ lecture non alignée · ${s.unaligned.length}</span></div>
+            <ul>${s.unaligned.map((a) => line(a, char, null, k++)).join('')}</ul></section>` : '';
+        card.innerHTML = `${lexiconSide(char)}<section class="cf-main" data-cr-char="${esc(char)}">
+            ${groups || loose ? `${groups}${loose}` : `<p class="cf-empty">Plus aucun ajout pour ${esc(char)} ici.</p>`}
+            <p class="vs-message${isError ? ' is-error' : ''}" role="status">${esc(message)}</p></section>`;
+        if (show.sel >= k) show.sel = k - 1;
+        card.querySelector('.cf-row.is-sel')?.scrollIntoView({ block: 'nearest' });
+    }
+
+    const rowOf = (el) => el.closest('[data-id]');
+    const addition = (id) => table.additions.find((a) => a.id === Number(id));
+    const readingOf = (el) => el.closest('[data-cf-reading]')?.dataset.cfReading ?? null;
+
+    /** Every `reading` of the current character becomes `next` in its additions. */
+    async function fix(reading, next, button) {
+        const char = show.keys[show.pos];
+        if (!reading || next === reading || show.busy) return;
+        const adds = (sheet(char).readings.find(([r]) => r === reading) || [null, []])[1];
+        if (!adds.length) return;
         show.busy = true;
         try {
-            const res = await replaceReading(char, reading, next, button, { ask: false });
-            if (!res) return;
-            const msg = `✓ ${char} : ${sup(reading)} → ${sup(next)} dans ${res.done} ajout${res.done > 1 ? 's' : ''}.`;
-            if (res.failed.length) { slide(`${msg} Échec : ${res.failed.join(', ')}`, true); return; }
-            show.busy = false;
-            move(1, { force: true, message: msg });
+            const res = await replaceIn(adds, char, reading, next, button);
+            slide(`✓ ${char} : ${sup(reading)} → ${sup(next)} dans ${res.done} ajout${res.done > 1 ? 's' : ''}.${res.failed.length ? ` Échec : ${res.failed.join(', ')}` : ''}`, res.failed.length > 0);
         } finally {
             show.busy = false;
         }
     }
 
-    async function decideShown(status, button) {
-        const [char, reading] = splitKey(show.keys[show.pos]);
-        if (show.busy || typeof Visas === 'undefined' || !Visas.canDecide()) return;
+    async function decideShown(reading, status, button) {
+        const char = show.keys[show.pos];
+        if (show.busy || !reading || typeof Visas === 'undefined' || !Visas.canDecide()) return;
         show.busy = true;
         try {
             await Visas.decide(char, reading, status, button);
@@ -629,9 +742,60 @@ const CharReview = (() => {
             show.busy = false;
         }
         const now = decisionOf(char, reading)?.status;
-        if (now === 'accepted') move(1, { force: true, message: `✓ ${char} ${sup(reading)} acceptée.` });
-        else if (now === 'refused') slide(`✕ ${char} ${sup(reading)} refusée : choisissez la bonne lecture ci-dessus.`);
-        else slide();
+        slide(now === 'accepted' ? `✓ ${char} ${sup(reading)} acceptée.`
+            : now === 'refused' ? `✕ ${char} ${sup(reading)} refusée : choisissez la bonne lecture (→).` : '');
+    }
+
+    async function setStatus(ids, status, button) {
+        if (show.busy) return;
+        show.busy = true;
+        const done = { validated: 'validé', rejected: 'rejeté', draft: 'renvoyé en brouillon', review: 'proposé' }[status];
+        let failed = [];
+        try {
+            await AdditionList.whileBusy(button, '…', async () => {
+                for (const id of ids) {
+                    try {
+                        table.upsert((await AdditionList.request(`${AdditionList.API}${id}`, { status })).addition);
+                    } catch (err) {
+                        failed.push(`${addition(id)?.hanzi || id} (${err.message})`);
+                    }
+                }
+            });
+        } finally {
+            show.busy = false;
+        }
+        const n = ids.length - failed.length;
+        slide(failed.length ? `Échec : ${failed.join(', ')}` : `✓ ${n > 1 ? `${n} ajouts ` : ''}${done}${n > 1 ? 's' : ''}.`, failed.length > 0);
+    }
+
+    async function remove(id, button) {
+        if (show.busy) return;
+        show.busy = true;
+        try {
+            await AdditionList.whileBusy(button, '…', async () => {
+                const a = addition(id);
+                await AdditionList.request(`${AdditionList.API}${id}/supprimer`, {});
+                table.additions = table.additions.filter((x) => x.id !== id);
+                table.onRemove?.(id);
+                table.render();
+                show.confirm = null;
+                show.ids.delete(id);
+                slide(`🗑 « ${a?.hanzi || ''} » supprimé.`);
+            });
+        } catch (err) {
+            show.confirm = null;
+            slide(`Échec : ${err.message}`, true);
+        } finally {
+            show.busy = false;
+        }
+    }
+
+    function editShown(id) {
+        const char = show.keys[show.pos];
+        const s = sheet(char);
+        const ids = [...new Set([...s.readings.map(([, adds]) => adds), s.unaligned].flat().map((a) => a.id))];
+        AdditionList.rememberReview(ids.includes(id) ? ids : [id], `${location.pathname}${location.search}`, `Caractère ${char}`);
+        location.href = `${table.saisieUrl || '/saisie/'}?modifier=${id}`;
     }
 
     function onShowClick(e) {
@@ -639,41 +803,77 @@ const CharReview = (() => {
         if (e.target.closest('[data-cs="close"]')) { d.close(); return; }
         const nav = e.target.closest('[data-cs-nav]');
         if (nav) { move(Number(nav.dataset.csNav)); return; }
-        const dec = e.target.closest('[data-cs-decide]');
-        if (dec) { decideShown(dec.dataset.csDecide, dec); return; }
-        const f = e.target.closest('[data-cs-fix]');
-        if (f) { fix(f.dataset.csFix, f); return; }
-        const [char, reading] = splitKey(show.keys[show.pos] || '|');
-        if (e.target.closest('[data-cr-unfold]')) { state.unfolded.add(`${char}|${reading}`); slide(); return; }
-        const ed = e.target.closest('[data-cr-edit]');
-        if (ed) edit(Number(ed.dataset.crEdit), char);
+        const row = rowOf(e.target);
+        const b = e.target.closest('button');
+        if (row && !b) { show.sel = Number(row.dataset.cfRow); slide(); return; }
+        if (!b || e.detail > 1) return;                      // the 2nd click of a double click
+        const dec = b.closest('[data-cs-decide]');
+        if (dec) { decideShown(readingOf(dec), dec.dataset.csDecide, dec); return; }
+        if (b.dataset.cfFix) { fix(readingOf(b), b.dataset.cfFix, b); return; }
+        if (b.hasAttribute('data-cf-all')) {
+            const reading = readingOf(b);
+            const adds = (sheet(show.keys[show.pos]).readings.find(([r]) => r === reading) || [null, []])[1];
+            setStatus(adds.filter((a) => !decided(a.status) && !AdditionList.missing(a).length).map((a) => a.id), 'validated', b);
+            return;
+        }
+        if (!row) return;
+        const id = Number(row.dataset.id);
+        show.sel = Number(row.dataset.cfRow);
+        if (b.dataset.cfStatus) { setStatus([id], b.dataset.cfStatus, b); return; }
+        if (b.dataset.cf === 'edit') { editShown(id); return; }
+        if (b.dataset.cf === 'delete') { show.confirm = id; slide(); d.querySelector('[data-cf="delete-no"]')?.focus(); return; }
+        if (b.dataset.cf === 'delete-no') { show.confirm = null; slide(); return; }
+        if (b.dataset.cf === 'delete-yes') remove(id, b);
     }
 
-    /** ← → (↑ ↓, Page↑ Page↓) previous / next, Début / Fin, A accepter,
-     *  R refuser, 1…5 the readings offered, L another reading, + - a visa. */
+    /** ← → (Page↑ Page↓) character, ↑ ↓ addition, Début / Fin; on the
+     *  addition chosen: V valider (or proposer), R rejeter, B brouillon,
+     *  E corriger, Suppr supprimer (Entrée confirms); on its reading:
+     *  1…5 the readings offered, L another one, A accepter, X refuser. */
     function onShowKey(e) {
         if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.target.closest?.('input, textarea, select')) return;
         const d = show.dialog;
-        const step = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
+        const rows = [...d.querySelectorAll('[data-cf-row]')];
+        if (show.confirm !== null && e.key === 'Enter') { e.preventDefault(); d.querySelector('[data-cf="delete-yes"]')?.click(); return; }
+        const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];
         if (step) { e.preventDefault(); move(step); return; }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!rows.length) return;
+            show.sel = Math.min(rows.length - 1, Math.max(0, show.sel + (e.key === 'ArrowDown' ? 1 : -1)));
+            show.confirm = null;
+            slide();
+            return;
+        }
         if (e.key === 'Home' || e.key === 'End') {
             e.preventDefault();
             move(e.key === 'Home' ? -show.pos : show.keys.length - 1 - show.pos);
             return;
         }
+        // Without a chosen addition, the keys act on the first one.
+        const row = rows[Math.max(0, show.sel)];
+        if (!row) return;
+        const group = row.closest('[data-cf-reading]');
         const key = e.key.toLowerCase();
-        if (key === 'l') {
-            e.preventDefault();
-            d.querySelector('[data-cs-other] input')?.focus();
+        let target = null;
+        if (key === 'delete' || key === 'backspace') target = row.querySelector('[data-cf="delete"]');
+        else if (key === 'v') target = row.querySelector('[data-cf-status="validated"], [data-cf-status="review"]');
+        else if (key === 'r') target = row.querySelector('[data-cf-status="rejected"]');
+        else if (key === 'b') target = row.querySelector('[data-cf-status="draft"]');
+        else if (key === 'e') target = row.querySelector('[data-cf="edit"]');
+        else if (key === 'a') target = group?.querySelector('[data-cs-decide="accepted"]');
+        else if (key === 'x') target = group?.querySelector('[data-cs-decide="refused"]');
+        else if (/^[1-9]$/.test(key)) target = group?.querySelectorAll('[data-cf-fix]')[Number(key) - 1];
+        else if (key === 'l') {
+            const input = group?.querySelector('[data-cs-other] input');
+            if (input) { e.preventDefault(); input.focus(); }
             return;
         }
-        const target = /^[1-9]$/.test(key) ? d.querySelectorAll('[data-cs-fix]')[Number(key) - 1]
-            : { a: '[data-cs-decide="accepted"]', r: '[data-cs-decide="refused"]', '+': '[data-vz="ok"]', '-': '[data-vz="ko"]' }[key];
-        const button = typeof target === 'string' ? d.querySelector(target) : target;
-        if (button && !button.disabled && button.offsetParent !== null) {
+        if (target && !target.disabled) {
             e.preventDefault();
-            button.click();
+            show.sel = Number(row.dataset.cfRow);
+            target.click();
         }
     }
 
@@ -763,6 +963,12 @@ const CharReview = (() => {
         markHanzi,
         notes,
         ready: () => !!data,
+        /** The slideshow on the additions of `t` given (default: those of
+         *  the « Caractères » step), from `startChar`; false when empty. */
+        slideshow(t, additions = null, startChar = '') {
+            table = t;
+            return openShow(additions, startChar);
+        },
         /** The characters still to review among the additions of `t`. */
         count(t) {
             if (!data) return 0;
@@ -788,7 +994,7 @@ const CharReview = (() => {
                     <label class="cr-sort">Trier <select data-cr-sort class="min-h-9 px-2 border border-gray-300 rounded-md bg-white text-sm">
                       ${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${state.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
                     <span class="vt-sub" data-cr-shown></span>
-                    <button type="button" data-cr-show class="vs-open" title="Les lectures nouvelles une à une, à corriger, accepter ou refuser">▶ Diaporama <span data-cr-show-n></span></button>
+                    <button type="button" data-cr-show class="vs-open" title="Les caractères un par un : leurs lectures et leurs ajouts, à valider, corriger ou supprimer">▶ Diaporama <span data-cr-show-n></span></button>
                     <button type="button" data-cr-fold class="saisie-btn saisie-btn-neutral" hidden>Tout replier</button>
                     <div class="vt-kinds" role="group" aria-label="Quels caractères" data-cr-filters></div>
                     <div class="cr-statuses" data-cr-statuses></div>
