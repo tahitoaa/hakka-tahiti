@@ -31,6 +31,19 @@ Liste des demandes en cours. Les propositions d'amélioration sont dans
 - [x] **Remarques de l'IA sur les majuscules** : fait (page Plateforme → « Majuscules signalées par l'IA »), pas déployé. L'IA signale toujours les majuscules ;
   les traiter automatiquement pour tous les ajouts en attente (pas encore sur la plateforme).
 
+## Nouvelles demandes (10/12/2026)
+
+- [ ] **Un éditeur de textes en hakka**, pour saisir et parcourir des textes
+  (récits, chansons, dialogues sans audio). Point de départ possible : l'outil de
+  transcription (`transcripter`, `TranscriptLines.js`, `TranscriptDocument.js`), qui
+  sait déjà convertir la saisie en caractères et pinyin, traduire et publier.
+  À préciser : textes sans audio (un segment = une phrase ou un paragraphe ?),
+  enregistrement sur le site plutôt qu'en fichier .eaf, lecture façon « Écouter »
+  avec le sens des mots au toucher, lien avec la Saisie (mots inconnus → brouillons)
+  et la Grammaire (phrases à analyser).
+- [x] **Diaporama par caractère, mode de validation principal** (visuel A) : fait
+  (commit 9605ebb sur la branche de session), pas déployé.
+
 ## En attente d'une action ou d'une décision
 
 - [ ] **OCR de nuit des documents scannés** (`tools/ocr_nuit.py`, 02:00-08:00) :
