@@ -60,9 +60,11 @@
   .rec-done-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem; border-bottom: 1px solid #F0E8DC; }
   .rec-n { font-variant-numeric: tabular-nums; color: #8C8478; text-align: right; }
   .rec-undo { min-height: 2rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; font-size: 0.8rem; }
-  .rec-show-done { min-height: 3rem; padding: 0 1.4rem; border-radius: 9999px; border: 2px solid #059669; background: #fff;
-                   color: #065f46; font-weight: 700; font-size: 1.05rem; }
-  .rec-show-done[aria-pressed="true"] { background: #059669; color: #fff; }
+  /* ● Marquer comme enregistré : l'action attendue tant que l'élément n'est pas coché ;
+     coché, il devient « ✓ Enregistré · annuler » et « Suivant → » prend le relais. */
+  .rec-show-nav .rec-show-done { grid-column: 1 / -1; min-height: 3.5rem; border: 2px solid #059669; background: #059669; color: #fff; font-size: 1.15rem; }
+  .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #ECFDF5; color: #065f46; }
+  .rec-show-done small { font-weight: 500; opacity: 0.8; }
   .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
   .rec-covered > summary small { font-weight: 400; color: #8C8478; }
   .rec-covered[hidden] { display: none; }
@@ -189,9 +191,9 @@
   </div>
   <div class="rec-show-card" id="rec-show-card"></div>
   <div class="rec-show-nav">
-    <div style="grid-column: 1 / -1; text-align: center"><button type="button" class="rec-show-done" data-show="done" aria-pressed="false">✓ Enregistré</button></div>
-    <button type="button" data-show="-1">← Précédent</button>
-    <button type="button" data-show="1" class="is-next">Suivant →</button>
+    <button type="button" class="rec-show-done" data-show="done" aria-pressed="false">● Marquer comme enregistré</button>
+    <button type="button" data-show="-1" title="Revenir à l'élément précédent (←)">← Revenir</button>
+    <button type="button" data-show="1" title="L'élément suivant (→)">Passer →</button>
   </div>
 </dialog>
 {{ words|json_script:"rec-words-data" }}
@@ -256,9 +258,18 @@
         ? `<div class="rec-show-example">${esc(r.example.target)}<small>${esc(r.example.french)}</small></div>` : '';
       card.innerHTML = `${main}<div class="rec-show-french">${esc(r.french)}</div>${example}
         <div class="rec-show-meta">${r.theme ? `${esc(r.theme)} · ` : ''}<span class="rec-file">${esc(r.filename)}</span> · ${esc(r.origin)}</div>`;
-      dialog.querySelector('[data-show="done"]').setAttribute('aria-pressed', String(RecDone.has(tab, list[pos])));
+      // Pas encore coché : « Marquer comme enregistré » est l'action attendue, « Passer » saute
+      // l'élément. Coché : « ✓ Enregistré · annuler », et « Suivant » devient l'action attendue.
+      const isDone = RecDone.has(tab, list[pos]);
+      const done = dialog.querySelector('[data-show="done"]');
+      done.setAttribute('aria-pressed', String(isDone));
+      done.innerHTML = isDone ? '✓ Enregistré <small>· toucher pour annuler</small>' : '● Marquer comme enregistré';
+      done.title = isDone ? 'Décocher : l’élément revient dans « Mots » ou « Expressions » (Entrée)' : 'Cocher : l’élément passe dans « Enregistrés » (Entrée)';
+      const next = dialog.querySelector('[data-show="1"]');
+      next.textContent = isDone ? 'Suivant →' : 'Passer →';
+      next.classList.toggle('is-next', isDone);
       dialog.querySelector('[data-show="-1"]').disabled = pos === 0;
-      dialog.querySelector('[data-show="1"]').disabled = pos === list.length - 1;
+      next.disabled = pos === list.length - 1;
     }
 
     function open(startAt) {
@@ -305,6 +316,7 @@
       if (e.repeat) return;                    // a held-down key moves once
       if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); move(1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
+      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); dialog.querySelector('[data-show="done"]').click(); }
     });
     // Swipe on a phone or a tablet.
     let x0 = null;
