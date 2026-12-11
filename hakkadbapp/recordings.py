@@ -170,12 +170,24 @@ def _recorded_json(r):
 
 
 def _session_json(x):
-    items = sorted(x.items.all(), key=lambda r: (r.recorded_at, r.id))
+    items = sorted(x.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
                        "french": r.french, "at": r.recorded_at.isoformat()} for r in items]}
+
+
+def _place(session, keys):
+    """Range les éléments de la prise dans l'ordre des clés « kind|filename »
+    données ; ceux qui n'y sont pas suivent, dans leur ordre actuel."""
+    items = sorted(session.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
+    rank = {k: n for n, k in enumerate(keys)}
+    items.sort(key=lambda r: rank.get(f"{r.kind}|{r.filename}", len(rank)))
+    for n, r in enumerate(items):
+        if r.position != n:
+            r.position = n
+            r.save(update_fields=["position"])
 
 
 def _json_body(request):
@@ -229,8 +241,9 @@ def api_sessions(request):
     except ValueError:
         return JsonResponse({"error": "Date de la prise invalide."}, status=400)
     pending = RecordedItem.objects.filter(session__isnull=True)
+    keys = [str(k) for k in data.get("items") or [] if "|" in str(k)]
     if data.get("items") is not None:
-        wanted = {tuple(str(k).split("|", 1)) for k in data["items"] if "|" in str(k)}
+        wanted = {tuple(k.split("|", 1)) for k in keys}
         pending = [r for r in pending if (r.kind, r.filename) in wanted]
     pending = list(pending)
     if not pending:
@@ -239,6 +252,7 @@ def api_sessions(request):
         recorded_on=recorded_on, label=str(data.get("label") or "").strip()[:200],
         notes=str(data.get("notes") or "").strip()[:2000], created_by=request.user)
     RecordedItem.objects.filter(id__in=[r.id for r in pending]).update(session=session)
+    _place(session, keys)       # dans l'ordre donné (sinon celui où ils ont été cochés)
     return JsonResponse({"ok": True, "session": _session_json(session)})
 
 
@@ -246,8 +260,11 @@ def api_sessions(request):
 def api_session(request, session_id):
     """POST {status: to_process|processed} (traitée ou de nouveau à traiter),
     {label, notes}, {remove: "word|wuk5ka1.wav"} (un élément retiré de la
-    prise : de nouveau à déclarer) ou {action: "delete"} (la déclaration
-    supprimée, ses éléments de nouveau à déclarer). Tout membre connecté."""
+    prise : de nouveau à déclarer), {order: ["word|…", …]} (réordonnée),
+    {add: {kind, filename, hanzi, pinyin, french}, at: n} (un élément inséré
+    à la place n, 0 = en tête ; coché au passage s'il ne l'était pas) ou
+    {action: "delete"} (la déclaration supprimée, ses éléments de nouveau à
+    déclarer). Tout membre connecté."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     session = RecordingSession.objects.filter(id=session_id).first()
@@ -262,7 +279,30 @@ def api_session(request, session_id):
         return JsonResponse({"ok": True, "session": None})
     if "remove" in data:
         kind, _, filename = str(data["remove"]).partition("|")
-        session.items.filter(kind=kind, filename=filename).update(session=None)
+        session.items.filter(kind=kind, filename=filename).update(session=None, position=0)
+        _place(session, [])
+    if "add" in data:
+        add = data["add"] if isinstance(data["add"], dict) else {}
+        kind, filename = add.get("kind"), str(add.get("filename") or "").strip()[:255]
+        if kind not in ("word", "expression") or not filename:
+            return JsonResponse({"error": "Élément invalide."}, status=400)
+        item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
+            "hanzi": str(add.get("hanzi") or "")[:500], "pinyin": str(add.get("pinyin") or "")[:500],
+            "french": str(add.get("french") or "")[:500], "recorded_by": request.user})
+        if item.session_id and item.session_id != session.id:
+            return JsonResponse({"error": f"{filename} est déjà dans la prise du {item.session.recorded_on:%d/%m/%Y}."}, status=409)
+        keys = [f"{r.kind}|{r.filename}" for r in sorted(session.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
+                if r.id != item.id]
+        try:
+            at = max(0, min(int(data.get("at", len(keys))), len(keys)))
+        except (TypeError, ValueError):
+            at = len(keys)
+        keys.insert(at, f"{kind}|{filename}")
+        item.session = session
+        item.save(update_fields=["session"])
+        _place(session, keys)
+    if "order" in data:
+        _place(session, [str(k) for k in data["order"] or []])
     if "status" in data:
         status = data["status"]
         if status not in dict(RecordingSession.STATUS_CHOICES):

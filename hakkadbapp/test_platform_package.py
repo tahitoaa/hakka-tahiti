@@ -171,6 +171,21 @@ class RecordingsPackageTest(TestCase):
         html = self.client.get("/a-enregistrer/").content.decode()
         self.assertIn('id="rec-sessions-data"', html)
         url = f"/api/a-enregistrer/prises/{s['id']}"
+        names = lambda r: [i["filename"] for i in r.json()["session"]["items"]]
+        self.assertEqual(names(post(url, {"order": ["word|b.wav", "word|a.wav"]})), ["b.wav", "a.wav"])
+        # Insérer : un élément coché sans prise, un autre pas encore coché, ou déplacer un élément de la prise.
+        self.assertEqual(names(post(url, {"add": {"kind": "word", "filename": "c.wav"}, "at": 1})), ["b.wav", "c.wav", "a.wav"])
+        self.assertEqual(names(post(url, {"add": {"kind": "word", "filename": "d.wav", "hanzi": "水"}, "at": 0})),
+                         ["d.wav", "b.wav", "c.wav", "a.wav"])
+        self.assertEqual(names(post(url, {"add": {"kind": "word", "filename": "d.wav"}, "at": 99})), ["b.wav", "c.wav", "a.wav", "d.wav"])
+        other = post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-11", "items": []})
+        self.assertEqual(other.status_code, 400)
+        self.assertEqual(post(url, {"remove": "word|c.wav"}).status_code, 200)
+        s2 = post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-11"}).json()["session"]
+        self.assertEqual(post(url, {"add": {"kind": "word", "filename": "c.wav"}}).status_code, 409)   # dans une autre prise
+        post(f"/api/a-enregistrer/prises/{s2['id']}", {"action": "delete"})
+        RecordedItem.objects.filter(filename__in=["c.wav", "d.wav"]).delete()
+        post(url, {"order": ["word|a.wav", "word|b.wav"]})
         done = post(url, {"status": "processed"}).json()["session"]
         self.assertEqual((done["status"], done["processed_by"]), ("processed", "lecteur"))
         self.assertEqual([i["filename"] for i in post(url, {"remove": "word|a.wav"}).json()["session"]["items"]], ["b.wav"])

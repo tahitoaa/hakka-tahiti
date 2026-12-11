@@ -805,6 +805,8 @@ class RecordedItem(models.Model):
     recorded_at = models.DateTimeField(auto_now_add=True)
     # La prise déclarée qui le contient (RecordingSession), ou vide : à déclarer.
     session = models.ForeignKey(RecordingSession, related_name="items", on_delete=models.SET_NULL, null=True, blank=True)
+    # Sa place dans la prise (0, 1, …) : l'ordre de l'audio, réordonnable.
+    position = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["recorded_at", "id"]
