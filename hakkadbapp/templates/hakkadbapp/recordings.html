@@ -73,6 +73,33 @@
   .rec-show-nav .rec-show-done { grid-column: 1 / -1; min-height: 3.5rem; border: 2px solid #059669; background: #059669; color: #fff; font-size: 1.15rem; }
   .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
   .rec-show-done small { font-weight: 500; opacity: 0.8; }
+  .rec-show-head-tools { display: flex; align-items: center; gap: 0.35rem; }
+  .rec-show, .rec-show *, .rec-show *::before { box-sizing: border-box; }
+  .rec-show-theme, .rec-show-close { background: transparent; cursor: pointer; }
+  .rec-show-close { border: 0; }
+  .rec-show-theme { min-height: 2.25rem; padding: 0 0.8rem; border-radius: 9999px; border: 1px solid #4A413A; color: #D9CFC2; font-size: 0.85rem; font-weight: 600; }
+  /* Mode clair (☀) : le même studio sur fond crème, pour une pièce éclairée ou
+     un écran au soleil ; le choix est retenu sur l'appareil. */
+  .rec-show[data-theme="light"] { background: #FBF7F0; color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-show-head { background: #fff; color: #544D45; border-bottom-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-show-head b { color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-live { background: #FEE2E2; color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-show-close { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-theme { border-color: #DDD0BD; color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-hanzi,
+  .rec-show[data-theme="light"] .rec-show-card .rec-furigana { color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-show-card .rec-furigana rt { color: #9A5B00; }
+  .rec-show[data-theme="light"] .rec-show-pinyin { color: #9A5B00; }
+  .rec-show[data-theme="light"] .rec-show-french { color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-show-example { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-example small,
+  .rec-show[data-theme="light"] .rec-show-meta { color: #8C8478; }
+  .rec-show[data-theme="light"] .rec-show-meta .rec-file { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-nav { border-top-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-show-nav button { background: #fff; border-color: #DDD0BD; color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-show-nav button.is-next { background: #261F1C; border-color: #261F1C; color: #fff; }
+  .rec-show[data-theme="light"] .rec-show-nav .rec-show-done { background: #059669; border-color: #059669; color: #fff; }
+  .rec-show[data-theme="light"] .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #D1FAE5; border-color: #10b981; color: #065F46; }
   /* Déclarer l'enregistrement, et les prises déclarées. */
   .rec-declare-btn { min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px; background: #1F1B18; color: #fff; font-weight: 700; font-size: 0.9rem; }
   .rec-declare-btn:disabled { opacity: 0.4; }
@@ -249,7 +276,10 @@
 <dialog class="rec-show" id="rec-show" aria-labelledby="rec-show-count">
   <div class="rec-show-head">
     <span id="rec-show-count" aria-live="polite"></span>
-    <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
+    <span class="rec-show-head-tools">
+      <button type="button" class="rec-show-theme" data-show="theme"></button>
+      <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
+    </span>
   </div>
   <div class="rec-show-card" id="rec-show-card"></div>
   <div class="rec-show-nav">
@@ -359,6 +389,23 @@
     const dialog = document.getElementById('rec-show'), card = document.getElementById('rec-show-card');
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     let list = [], pos = 0, tab = 'mots', lockedUntil = 0;
+    /** Le pinyin tel qu'affiché (système choisi dans « J'affiche en »), les
+     *  tons en exposants : wuk⁵ka¹. */
+    const tones = (p) => {
+      const shown = typeof Romanization !== 'undefined' && Romanization.systems?.().length ? Romanization.fromPinyin(p) : p;
+      return esc(String(shown ?? '').replace(/[1-8]/g, (d) => '¹²³⁴⁵⁶⁷⁸'[d - 1]));
+    };
+    // Sombre (par défaut) ou clair, retenu sur l'appareil.
+    const themeButton = dialog.querySelector('[data-show="theme"]');
+    function setTheme(name) {
+      dialog.dataset.theme = name;
+      themeButton.textContent = name === 'light' ? '☾ Sombre' : '☀ Clair';
+      themeButton.title = name === 'light' ? 'Passer en mode sombre' : 'Passer en mode clair';
+      try { localStorage.setItem('rec-show-theme', name); } catch (e) { /* stockage indisponible */ }
+    }
+    let saved = 'dark';
+    try { saved = localStorage.getItem('rec-show-theme') || 'dark'; } catch (e) { /* idem */ }
+    setTheme(saved);
 
     const currentTab = () => (location.hash.slice(1) === 'expressions' ? 'expressions' : 'mots');
     /** The indexes of the rows the filters leave visible, in order. */
@@ -369,10 +416,10 @@
       const r = DATA[tab][list[pos]];
       document.getElementById('rec-show-count').innerHTML = `<span class="rec-live">REC</span>${tab === 'mots' ? 'Mots' : 'Expressions'} · <b>${pos + 1} / ${list.length}</b>`;
       const main = tab === 'mots'
-        ? `<div class="hanzi rec-show-hanzi">${esc(r.hanzi)}</div><div class="rec-show-pinyin">${esc(r.pinyin)}</div>`
-        : `<div class="rec-furigana">${r.furigana.map(([c, s]) => `<ruby class="hanzi">${esc(c)}<rt>${esc(s)}</rt></ruby>`).join('')}</div>`;
+        ? `<div class="hanzi rec-show-hanzi">${esc(r.hanzi)}</div><div class="rec-show-pinyin">${tones(r.pinyin)}</div>`
+        : `<div class="rec-furigana">${r.furigana.map(([c, s]) => `<ruby class="hanzi">${esc(c)}<rt>${tones(s)}</rt></ruby>`).join('')}</div>`;
       const example = tab === 'mots' && r.example
-        ? `<div class="rec-show-example">${esc(r.example.target)}<small>${esc(r.example.french)}</small></div>` : '';
+        ? `<div class="rec-show-example">${tones(r.example.target)}<small>${esc(r.example.french)}</small></div>` : '';
       card.innerHTML = `${main}<div class="rec-show-french">${esc(r.french)}</div>${example}
         <div class="rec-show-meta">${r.theme ? `${esc(r.theme)} · ` : ''}<span class="rec-file">${esc(r.filename)}</span> · ${esc(r.origin)}</div>`;
       // Pas encore coché : « Marquer comme enregistré » est l'action attendue, « Passer » saute
@@ -418,6 +465,7 @@
     dialog.addEventListener('click', (e) => {
       const b = e.target.closest('[data-show]');
       if (b?.dataset.show === 'close') { dialog.close(); return; }
+      if (b?.dataset.show === 'theme') { setTheme(dialog.dataset.theme === 'light' ? 'dark' : 'light'); return; }
       // ✓ Enregistré : coché (ou décoché) ; on reste sur l'élément, « Suivant » pour continuer.
       // (L'élément reste dans la liste parcourue : elle est refaite à la prochaine ouverture.)
       if (b?.dataset.show === 'done') {
