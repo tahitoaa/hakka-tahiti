@@ -9,17 +9,23 @@
   record, the zip for e-reo takes that audio (platform_package), flagged.
 Each with the file name the platform export expects: digit-tone pinyin for
 a word ("on1lok6.wav"), the hanzi for an expression ("我爱屋家.wav"),
-with no sign at all (see audio_names)."""
+with no sign at all (see audio_names).
+What is ticked « enregistré » (RecordedItem) is then declared as a dated
+take (RecordingSession): its items, in the order they were recorded, are
+the numbered labels to cut the audio by in Audacity; « à traiter », then
+« traitée »."""
+import datetime
 import json
 import re
 
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
 from django.shortcuts import render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
-from .models import Expression, LexiconAddition, RecordedItem, Word
+from .models import Expression, LexiconAddition, RecordedItem, RecordingSession, Word
 
 
 SYLLABLE_RE = re.compile(r"[a-zA-Züāáǎàēéěèīíǐìōóǒòūúǔù'’]+[0-8¹²³⁴⁵⁶⁷⁸]?")
@@ -144,18 +150,39 @@ def page(request):
     # dans « Enregistrés », dans l'ordre de la prise ; un élément qui n'est
     # plus à enregistrer (son audio est sur la plateforme) n'y est plus.
     recorded = [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")]
+    sessions = [_session_json(x) for x in RecordingSession.objects.select_related("created_by", "processed_by")
+                .prefetch_related("items")]
     return render(request, "hakkadbapp/recordings.html", {
         "title": "Mots à enregistrer", "page": "recordings", "words": words, "expressions": expressions,
-        "covered": covered, "recorded": recorded, "snapshot_date": snapshot_date,
+        "covered": covered, "recorded": recorded, "sessions": sessions, "snapshot_date": snapshot_date,
         "themes": sorted({r["theme"] for r in words + expressions if r["theme"]}, key=str.lower),
         "added": sum(1 for r in words + expressions if r["origin"] != "Lexique"),
     })
 
 
+def _name(user):
+    return (user.get_full_name() or user.username) if user else ""
+
+
 def _recorded_json(r):
-    who = r.recorded_by
-    return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(),
-            "by": (who.get_full_name() or who.username) if who else ""}
+    return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(), "by": _name(r.recorded_by),
+            "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id}
+
+
+def _session_json(x):
+    items = sorted(x.items.all(), key=lambda r: (r.recorded_at, r.id))
+    return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
+            "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
+            "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
+            "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
+                       "french": r.french, "at": r.recorded_at.isoformat()} for r in items]}
+
+
+def _json_body(request):
+    try:
+        return json.loads(request.body or b"{}")
+    except ValueError:
+        return None
 
 
 @require_POST
@@ -173,9 +200,79 @@ def api_recorded(request):
     if kind not in ("word", "expression") or not filename:
         return JsonResponse({"error": "Élément invalide."}, status=400)
     if not data.get("done"):
+        # Déjà dans une prise déclarée : il fait partie de son audio.
+        declared = RecordedItem.objects.filter(kind=kind, filename=filename, session__isnull=False).select_related("session").first()
+        if declared:
+            return JsonResponse({"error": f"Déjà dans la prise du {declared.session.recorded_on:%d/%m/%Y} : "
+                                          "retirez-le de la prise (onglet « Prises ») ou supprimez sa déclaration."}, status=409)
         RecordedItem.objects.filter(kind=kind, filename=filename).delete()
         return JsonResponse({"ok": True, "recorded": None})
     item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
         "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
         "french": str(data.get("french") or "")[:500], "recorded_by": request.user})
     return JsonResponse({"ok": True, "recorded": _recorded_json(item)})
+
+
+@require_POST
+def api_sessions(request):
+    """POST {recorded_on: AAAA-MM-JJ, label, notes, items: ["word|wuk5ka1.wav", …]} :
+    déclare une prise avec ces éléments cochés et pas encore déclarés
+    (tous ceux qui sont à déclarer si `items` manque), dans l'ordre de la
+    prise. Tout membre connecté."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    try:
+        recorded_on = datetime.date.fromisoformat(str(data.get("recorded_on") or ""))
+    except ValueError:
+        return JsonResponse({"error": "Date de la prise invalide."}, status=400)
+    pending = RecordedItem.objects.filter(session__isnull=True)
+    if data.get("items") is not None:
+        wanted = {tuple(str(k).split("|", 1)) for k in data["items"] if "|" in str(k)}
+        pending = [r for r in pending if (r.kind, r.filename) in wanted]
+    pending = list(pending)
+    if not pending:
+        return JsonResponse({"error": "Aucun élément à déclarer : cochez d’abord ce qui est enregistré."}, status=400)
+    session = RecordingSession.objects.create(
+        recorded_on=recorded_on, label=str(data.get("label") or "").strip()[:200],
+        notes=str(data.get("notes") or "").strip()[:2000], created_by=request.user)
+    RecordedItem.objects.filter(id__in=[r.id for r in pending]).update(session=session)
+    return JsonResponse({"ok": True, "session": _session_json(session)})
+
+
+@require_POST
+def api_session(request, session_id):
+    """POST {status: to_process|processed} (traitée ou de nouveau à traiter),
+    {label, notes}, {remove: "word|wuk5ka1.wav"} (un élément retiré de la
+    prise : de nouveau à déclarer) ou {action: "delete"} (la déclaration
+    supprimée, ses éléments de nouveau à déclarer). Tout membre connecté."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    session = RecordingSession.objects.filter(id=session_id).first()
+    if session is None:
+        return JsonResponse({"error": "Prise introuvable."}, status=404)
+    data = _json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    if data.get("action") == "delete":
+        session.items.update(session=None)
+        session.delete()
+        return JsonResponse({"ok": True, "session": None})
+    if "remove" in data:
+        kind, _, filename = str(data["remove"]).partition("|")
+        session.items.filter(kind=kind, filename=filename).update(session=None)
+    if "status" in data:
+        status = data["status"]
+        if status not in dict(RecordingSession.STATUS_CHOICES):
+            return JsonResponse({"error": "État invalide."}, status=400)
+        session.status = status
+        done = status == RecordingSession.STATUS_PROCESSED
+        session.processed_by = request.user if done else None
+        session.processed_at = timezone.now() if done else None
+    for field, limit in (("label", 200), ("notes", 2000)):
+        if field in data:
+            setattr(session, field, str(data[field] or "").strip()[:limit])
+    session.save()
+    return JsonResponse({"ok": True, "session": _session_json(session)})

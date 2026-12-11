@@ -145,6 +145,39 @@ class RecordingsPackageTest(TestCase):
         self.assertEqual(list(RecordedItem.objects.values_list("filename", flat=True)), ["我爱屋家.wav"])
         self.assertEqual(self.client.post(url, body(kind="autre"), content_type="application/json").status_code, 400)
 
+    def test_declared_takes(self):
+        """🎙 Déclarer l'enregistrement : les éléments cochés et pas encore
+        déclarés deviennent une prise datée (dans l'ordre), à traiter puis
+        traitée ; un élément déclaré ne se décoche plus ; supprimer la
+        déclaration les rend de nouveau à déclarer."""
+        from .models import RecordedItem, RecordingSession
+
+        tick = lambda f: self.client.post("/api/a-enregistrer/enregistre", {"kind": "word", "filename": f, "done": True},
+                                          content_type="application/json")
+        post = lambda url, data: self.client.post(url, data, content_type="application/json")
+        self.assertEqual(post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-10"}).status_code, 403)
+        self.client.force_login(User.objects.create_user("lecteur"))
+        self.assertEqual(post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-10"}).status_code, 400)   # rien de coché
+        for f in ("a.wav", "b.wav", "c.wav"):
+            tick(f)
+        self.assertEqual(post("/api/a-enregistrer/prises", {"recorded_on": "10/12", "items": ["word|a.wav"]}).status_code, 400)
+        s = post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-10", "label": "matin",
+                                               "items": ["word|a.wav", "word|b.wav"]}).json()["session"]
+        self.assertEqual(([i["filename"] for i in s["items"]], s["status"], s["label"]), (["a.wav", "b.wav"], "to_process", "matin"))
+        self.assertEqual(RecordedItem.objects.get(filename="c.wav").session, None)
+        undo = self.client.post("/api/a-enregistrer/enregistre", {"kind": "word", "filename": "a.wav", "done": False},
+                                content_type="application/json")
+        self.assertEqual(undo.status_code, 409)
+        html = self.client.get("/a-enregistrer/").content.decode()
+        self.assertIn('id="rec-sessions-data"', html)
+        url = f"/api/a-enregistrer/prises/{s['id']}"
+        done = post(url, {"status": "processed"}).json()["session"]
+        self.assertEqual((done["status"], done["processed_by"]), ("processed", "lecteur"))
+        self.assertEqual([i["filename"] for i in post(url, {"remove": "word|a.wav"}).json()["session"]["items"]], ["b.wav"])
+        self.assertEqual(post(url, {"action": "delete"}).json()["session"], None)
+        self.assertFalse(RecordingSession.objects.exists())
+        self.assertEqual(RecordedItem.objects.filter(session__isnull=False).count(), 0)
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

@@ -73,6 +73,31 @@
   .rec-show-nav .rec-show-done { grid-column: 1 / -1; min-height: 3.5rem; border: 2px solid #059669; background: #059669; color: #fff; font-size: 1.15rem; }
   .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
   .rec-show-done small { font-weight: 500; opacity: 0.8; }
+  /* Déclarer l'enregistrement, et les prises déclarées. */
+  .rec-declare-btn { min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px; background: #1F1B18; color: #fff; font-weight: 700; font-size: 0.9rem; }
+  .rec-declare-btn:disabled { opacity: 0.4; }
+  .rec-declare { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: end; padding: 0.75rem; background: #FBF6EE; border-bottom: 1px solid #F0E8DC; }
+  .rec-declare label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; color: #544D45; }
+  .rec-declare input { min-height: 2.25rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; font-size: 0.95rem; font-weight: 400; background: #fff; }
+  .rec-declare-what, .rec-declare-notes, .rec-declare-actions { grid-column: 1 / -1; }
+  .rec-declare-what { font-size: 0.9rem; color: #261F1C; }
+  .rec-declare-actions { display: flex; gap: 0.5rem; }
+  @media (max-width: 520px) { .rec-declare { grid-template-columns: 1fr; } }
+  .rec-pick { min-height: 2rem; padding: 0 0.8rem; border-radius: 9999px; border: 1px solid #DDD0BD; background: #fff; font-size: 0.85rem; font-weight: 600; color: #544D45; }
+  .rec-pick[aria-pressed="true"] { background: #1F1B18; border-color: #1F1B18; color: #fff; }
+  .rec-session { border-bottom: 1px solid #F0E8DC; }
+  .rec-session > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.7rem 0.75rem; cursor: pointer; list-style: none; }
+  .rec-session > summary::-webkit-details-marker { display: none; }
+  .rec-session > summary::before { content: "▸"; color: #8C8478; }
+  .rec-session[open] > summary::before { content: "▾"; }
+  .rec-session-title { font-weight: 700; color: #261F1C; }
+  .rec-session-meta { font-size: 0.8rem; color: #6E655C; }
+  .rec-session-state { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 9999px; background: #FEF3C7; color: #92400E; }
+  .rec-session-state.is-processed { background: #D1FAE5; color: #065F46; }
+  .rec-session-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.75rem 0.6rem; }
+  .rec-session-notes { padding: 0 0.75rem 0.5rem; font-size: 0.85rem; color: #544D45; }
+  .rec-session .rec-table { margin-bottom: 0.75rem; }
+  .rec-empty { padding: 1.5rem; text-align: center; color: #6E655C; }
   .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
   .rec-covered > summary small { font-weight: 400; color: #8C8478; }
   .rec-covered[hidden] { display: none; }
@@ -92,7 +117,7 @@
     {% if snapshot_date %}Audio du lexique d'après la plateforme au {{ snapshot_date|date:"d/m/Y" }}.{% else %}Aucun instantané de la plateforme : seuls les ajouts validés sont listés.{% endif %}
     Nom de fichier attendu : le pinyin avec les tons en chiffres pour un mot, les caractères pour une expression.
     Ordre stable : d'abord le lexique sans audio, puis les ajouts validés dans l'ordre de leur validation (un nouvel ajout vient à la fin).
-    Cochez ✓ ce qui est enregistré : l'onglet « Enregistrés » le garde dans l'ordre de la prise (noms numérotés pour Audacity).
+    Cochez ✓ ce qui est enregistré : l'onglet « Enregistrés » le garde dans l'ordre de la prise. À la fin de la séance, « 🎙 Déclarer l'enregistrement » en fait une prise datée : l'onglet « 🎧 Prises » liste les prises à traiter, avec leurs noms numérotés pour Audacity.
   </p>
   <div class="flex flex-wrap gap-2">
     <label class="sr-only" for="rec-search">Rechercher</label>
@@ -109,7 +134,8 @@
   <nav class="rec-tabs" role="tablist" aria-label="Que voir">
     <a href="#mots" role="tab" data-rectab="mots">Mots <small>(<span data-count="mots">{{ words|length }}</span>)</small></a>
     <a href="#expressions" role="tab" data-rectab="expressions">Expressions <small>(<span data-count="expressions">{{ expressions|length }}</span>)</small></a>
-    <a href="#enregistres" role="tab" data-rectab="enregistres">✓ Enregistrés <small>(<span data-count="enregistres">0</span>)</small></a>
+    <a href="#enregistres" role="tab" data-rectab="enregistres" title="Cochés ✓, pas encore déclarés dans une prise">✓ Enregistrés <small>(<span data-count="enregistres">0</span>)</small></a>
+    <a href="#prises" role="tab" data-rectab="prises" title="Les prises déclarées : leurs fichiers à découper dans Audacity">🎧 Prises <small>(<span data-count="prises">0</span> à traiter)</small></a>
   </nav>
   <div class="rec-wrap" data-recpanel="mots">
     <table class="rec-table">
@@ -185,11 +211,31 @@
       <select id="rec-day" class="min-h-9 px-2 border border-gray-300 rounded-md text-sm bg-white"><option value="">tous les jours</option></select>
       <button type="button" id="rec-export-done" class="rec-export-btn"
               title="Les noms de fichiers enregistrés (jour choisi), dans l'ordre de la prise, numérotés">⤓ Noms numérotés (Audacity)</button>
+      <button type="button" id="rec-declare-open" class="rec-declare-btn"
+              title="Ces éléments, dans l'ordre de la prise, forment un enregistrement daté à traiter dans Audacity">🎙 Déclarer l’enregistrement</button>
     </div>
+    <form id="rec-declare" class="rec-declare" hidden>
+      <p class="rec-declare-what" data-declare-what></p>
+      <label>Date de la prise <input type="date" name="recorded_on" required></label>
+      <label>Nom <input type="text" name="label" maxlength="200" placeholder="ex. Prise 1, ou le nom du fichier audio"></label>
+      <label class="rec-declare-notes">Remarque <input type="text" name="notes" maxlength="2000" placeholder="facultatif : micro, lieu, qui parle…"></label>
+      <div class="rec-declare-actions"><button type="submit" class="rec-declare-btn">Déclarer</button>
+        <button type="button" class="rec-export-btn" data-declare-cancel>Annuler</button></div>
+    </form>
     <table class="rec-table">
       <thead><tr><th class="rec-n">N°</th><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Fichier</th><th>Coché</th><th></th></tr></thead>
       <tbody id="rec-done-rows"></tbody>
     </table>
+  </div>
+
+  <!-- Les prises déclarées (RecordingSession) : à traiter dans Audacity, puis traitées. -->
+  <div class="rec-wrap" data-recpanel="prises" hidden>
+    <div class="rec-done-tools" role="group" aria-label="Quelles prises">
+      <button type="button" class="rec-pick" data-sessions="to_process" aria-pressed="true">À traiter</button>
+      <button type="button" class="rec-pick" data-sessions="processed" aria-pressed="false">Traitées</button>
+      <button type="button" class="rec-pick" data-sessions="" aria-pressed="false">Toutes</button>
+    </div>
+    <div id="rec-sessions"></div>
   </div>
 </div>
 <dialog class="rec-show" id="rec-show" aria-labelledby="rec-show-count">
@@ -207,6 +253,7 @@
 {{ words|json_script:"rec-words-data" }}
 {{ expressions|json_script:"rec-expressions-data" }}
 {{ recorded|json_script:"rec-recorded-data" }}
+{{ sessions|json_script:"rec-sessions-data" }}
 
 <script>
   /* ✓ Enregistré (RecordedItem, api_recorded) : partagé par tous les membres.
@@ -223,8 +270,41 @@
     const listeners = [];
     const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '');
     const changed = () => listeners.forEach((f) => f());
+    // Les prises déclarées (RecordingSession), la plus récente d'abord.
+    let sessions = JSON.parse(document.getElementById('rec-sessions-data').textContent);
+    async function post(url, body) {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || res.status);
+      return data;
+    }
+    /** Les éléments cochés suivent leur prise (ou n'en ont plus). */
+    function follow(id, session) {
+      const inside = new Set((session?.items || []).map((it) => key(it.kind, it.filename)));
+      done.forEach((e, k) => {
+        if (inside.has(k)) e.session = id;
+        else if (e.session === id) e.session = null;
+      });
+    }
     return {
-      DATA, KIND,
+      DATA, KIND, key,
+      sessions: () => sessions,
+      /** Déclare une prise : {recorded_on, label, notes, items: ["word|wuk5ka1.wav", …]}. */
+      async declare(payload) {
+        const { session } = await post('/api/a-enregistrer/prises', payload);
+        sessions = [session, ...sessions].sort((a, b) => b.recorded_on.localeCompare(a.recorded_on) || b.id - a.id);
+        follow(session.id, session);
+        changed();
+        return session;
+      },
+      /** Change une prise ({status}, {label, notes}, {remove}, {action: 'delete'}). */
+      async updateSession(id, payload) {
+        const { session } = await post(`/api/a-enregistrer/prises/${id}`, payload);
+        sessions = session ? sessions.map((x) => (x.id === id ? session : x)) : sessions.filter((x) => x.id !== id);
+        follow(id, session);
+        changed();
+        return session;
+      },
       has: (tab, i) => done.has(key(KIND[tab], DATA[tab][i].filename)),
       entries: () => [...done.values()],
       onChange: (f) => listeners.push(f),
@@ -240,6 +320,20 @@
       },
     };
   })();
+
+  /** Les noms de fichiers numérotés, un par ligne, les numéros sur une même largeur
+   *  (01. … 45.) : la colonne des noms reste alignée en passant de 9 à 10. */
+  window.recNumbered = (names) => {
+    const width = Math.max(2, String(names.length).length);
+    return names.map((n, i) => `${String(i + 1).padStart(width, '0')}. ${n}`).join('\r\n') + '\r\n';
+  };
+  window.recDownload = (text, name) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 
   /* Slideshow: the items of the open tab, as filtered, one at a time.
      A double click (or a double tap) on « Suivant » moves one item only:
@@ -369,7 +463,7 @@
     // Two tabs by #hash: words, expressions.
     const tabs = [...document.querySelectorAll('[data-rectab]')];
     const show = () => {
-      const name = ['expressions', 'enregistres'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mots';
+      const name = ['expressions', 'enregistres', 'prises'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'mots';
       tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.rectab === name)));
       document.querySelectorAll('[data-recpanel]').forEach((p) => { p.hidden = p.dataset.recpanel !== name; });
     };
@@ -380,8 +474,9 @@
   })();
 
   /* « Enregistrés » : les éléments cochés encore à envoyer (ceux dont l'audio est
-     sur la plateforme ne sont plus dans les listes), dans l'ordre de la prise,
-     numérotés pour le jour choisi -- comme les étiquettes d'Audacity. */
+     sur la plateforme ne sont plus dans les listes) et pas encore déclarés dans
+     une prise, dans l'ordre de la prise, numérotés pour le jour choisi -- comme
+     les étiquettes d'Audacity. « 🎙 Déclarer l'enregistrement » en fait une prise. */
   (function () {
     const { DATA, KIND } = RecDone;
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -390,7 +485,7 @@
     const day = document.getElementById('rec-day'), body = document.getElementById('rec-done-rows');
     const dayOf = (iso) => new Date(iso).toLocaleDateString('fr-FR');
     const list = () => RecDone.entries()
-      .map((e) => ({ e, row: rowsByKey.get(`${e.kind}|${e.filename}`) })).filter((x) => x.row)
+      .map((e) => ({ e, row: rowsByKey.get(`${e.kind}|${e.filename}`) })).filter((x) => x.row && !x.e.session)
       .sort((a, b) => a.e.at.localeCompare(b.e.at));
     const shown = () => list().filter((x) => !day.value || dayOf(x.e.at) === day.value);
     function render() {
@@ -407,8 +502,50 @@
           <td class="rec-file">${esc(row.r.filename)}</td>
           <td class="text-gray-600 text-xs">${esc(new Date(e.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}${e.by ? ` · ${esc(e.by)}` : ''}</td>
           <td><button type="button" class="rec-undo" data-undo="${row.tab}|${row.i}" title="Pas encore enregistré : le remettre dans sa liste">↺ Décocher</button></td></tr>`).join('')
-        : '<tr><td colspan="7" class="text-center text-gray-500 py-6">Rien de coché pour l’instant : cochez ✓ ce qui est enregistré.</td></tr>';
+        : '<tr><td colspan="7" class="text-center text-gray-500 py-6">Rien à déclarer : cochez ✓ ce qui est enregistré (les prises déclarées sont dans « 🎧 Prises »).</td></tr>';
+      declareOpen.disabled = !rows.length;
+      declareOpen.textContent = rows.length ? `🎙 Déclarer l’enregistrement (${rows.length})` : '🎙 Déclarer l’enregistrement';
+      if (!rows.length) form.hidden = true;
+      what();
     }
+    // 🎙 Déclarer l'enregistrement : les éléments affichés (jour choisi), dans l'ordre, deviennent une prise datée.
+    const declareOpen = document.getElementById('rec-declare-open'), form = document.getElementById('rec-declare');
+    const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    function what() {
+      const rows = shown();
+      if (!rows.length) return;
+      const first = rows[0].row.r, last = rows[rows.length - 1].row.r;
+      form.querySelector('[data-declare-what]').innerHTML = `<b>${rows.length} élément${rows.length > 1 ? 's' : ''}</b>, dans l’ordre de la prise :
+        de <span class="hanzi">${esc(first.hanzi)}</span> (${esc(first.filename)}) à <span class="hanzi">${esc(last.hanzi)}</span> (${esc(last.filename)}).`;
+    }
+    declareOpen.addEventListener('click', () => {
+      const rows = shown();
+      if (!rows.length) return;
+      form.hidden = false;
+      form.elements.recorded_on.value = isoDay(new Date(rows[0].e.at));
+      what();
+      form.elements.label.focus();
+    });
+    form.querySelector('[data-declare-cancel]').addEventListener('click', () => { form.hidden = true; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        const session = await RecDone.declare({
+          recorded_on: form.elements.recorded_on.value, label: form.elements.label.value, notes: form.elements.notes.value,
+          items: shown().map(({ e }) => `${e.kind}|${e.filename}`) });
+        form.reset();
+        form.hidden = true;
+        history.replaceState(null, '', '#prises');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        document.querySelector(`[data-session="${session.id}"]`)?.setAttribute('open', '');
+      } catch (err) {
+        alert(`Échec : ${err.message}`);
+      } finally {
+        button.disabled = false;
+      }
+    });
     RecDone.onChange(render);
     day.addEventListener('change', render);
     body.addEventListener('click', (e) => {
@@ -421,12 +558,7 @@
     // Les noms de fichiers, un par ligne, numérotés dans l'ordre de la prise.
     document.getElementById('rec-export-done').addEventListener('click', () => {
       const names = shown().map(({ row }) => row.r.filename);
-      if (!names.length) return;
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([names.map((n, i) => `${i + 1}. ${n}`).join('\r\n') + '\r\n'], { type: 'text/plain;charset=utf-8' }));
-      a.download = `enregistres-${(day.value || 'tous').replaceAll('/', '-')}.txt`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      if (names.length) recDownload(recNumbered(names), `enregistres-${(day.value || 'tous').replaceAll('/', '-')}.txt`);
     });
     render();
   })();
@@ -450,8 +582,88 @@
     // Les noms de fichiers seuls, un par ligne, numérotés.
     document.getElementById('rec-export-names').addEventListener('click', () => {
       const names = rows().map((r) => r.filename).filter(Boolean);
-      download(names.map((n, i) => `${i + 1}. ${n}`).join('\r\n') + '\r\n', `a-enregistrer-fichiers-${today}.txt`, 'text/plain;charset=utf-8');
+      download(recNumbered(names), `a-enregistrer-fichiers-${today}.txt`, 'text/plain;charset=utf-8');
     });
+  })();
+
+  /* « 🎧 Prises » : les prises déclarées, à traiter dans Audacity puis traitées.
+     Chacune : sa liste dans l'ordre de la prise (les étiquettes numérotées),
+     l'export des noms, « Marquer traitée », retirer un élément (de nouveau à
+     déclarer) ou supprimer la déclaration. */
+  (function () {
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const box = document.getElementById('rec-sessions');
+    const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString('fr-FR');
+    const when = (iso) => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+    let pick = 'to_process';
+    const opened = new Set();
+    function card(x) {
+      const processed = x.status === 'processed';
+      const rows = x.items.map((it, n) => `<tr>
+          <td class="rec-n">${String(n + 1).padStart(Math.max(2, String(x.items.length).length), '0')}</td>
+          <td class="hanzi">${esc(it.hanzi)}</td><td class="rec-hk">${esc(it.pinyin)}</td><td>${esc(it.french)}</td>
+          <td class="rec-file">${esc(it.filename)}</td>
+          <td class="text-gray-600 text-xs">${esc(when(it.at))}</td>
+          <td><button type="button" class="rec-undo" data-remove="${esc(`${it.kind}|${it.filename}`)}" title="Pas dans cet audio : le retirer de la prise (de nouveau à déclarer)">Retirer</button></td></tr>`).join('');
+      return `<details class="rec-session" data-session="${x.id}"${opened.has(x.id) ? ' open' : ''}>
+        <summary><span class="rec-session-title">🎧 Prise du ${esc(day(x.recorded_on))}${x.label ? ` · ${esc(x.label)}` : ''}</span>
+          <span class="rec-session-state${processed ? ' is-processed' : ''}">${processed ? '✓ traitée' : 'à traiter'}</span>
+          <span class="rec-session-meta">${x.items.length} fichier${x.items.length > 1 ? 's' : ''}${x.by ? ` · déclarée par ${esc(x.by)}` : ''}${
+            processed && x.processed_at ? ` · traitée le ${esc(when(x.processed_at))}${x.processed_by ? ` par ${esc(x.processed_by)}` : ''}` : ''}</span></summary>
+        ${x.notes ? `<p class="rec-session-notes">${esc(x.notes)}</p>` : ''}
+        <div class="rec-session-tools">
+          <button type="button" class="rec-export-btn" data-names title="Un nom de fichier par ligne, numéroté dans l'ordre de la prise : les étiquettes à poser dans Audacity">⤓ Noms numérotés (Audacity)</button>
+          <button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>
+          <button type="button" class="rec-export-btn" data-delete title="Les éléments redeviennent « à déclarer » dans « Enregistrés »">Supprimer la déclaration</button>
+        </div>
+        <table class="rec-table">
+          <thead><tr><th class="rec-n">N°</th><th class="rec-hk">Caractères</th><th class="rec-hk">Pinyin</th><th>Français</th><th>Fichier</th><th>Coché</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="7" class="rec-empty">Plus aucun élément.</td></tr>'}</tbody></table>
+      </details>`;
+    }
+    function render() {
+      const all = RecDone.sessions();
+      document.querySelector('[data-count="prises"]').textContent = all.filter((x) => x.status === 'to_process').length;
+      document.querySelectorAll('[data-sessions]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sessions === pick)));
+      const shown = all.filter((x) => !pick || x.status === pick);
+      box.innerHTML = shown.length ? shown.map(card).join('')
+        : `<p class="rec-empty">${pick === 'to_process' ? 'Aucune prise à traiter.' : pick === 'processed' ? 'Aucune prise traitée.' : 'Aucune prise déclarée.'}
+           Déclarez-en une depuis « ✓ Enregistrés ».</p>`;
+    }
+    RecDone.onChange(render);
+    document.querySelectorAll('[data-sessions]').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.sessions; render(); }));
+    box.addEventListener('toggle', (e) => {
+      const d = e.target.closest?.('[data-session]');
+      if (d) { if (d.open) opened.add(Number(d.dataset.session)); else opened.delete(Number(d.dataset.session)); }
+    }, true);
+    box.addEventListener('click', async (e) => {
+      const b = e.target.closest('button');
+      const d = b?.closest('[data-session]');
+      if (!d) return;
+      const id = Number(d.dataset.session);
+      const x = RecDone.sessions().find((s) => s.id === id);
+      if (b.hasAttribute('data-names')) {
+        const label = `${x.recorded_on}${x.label ? `-${x.label}` : ''}`.replace(/[^\p{L}\p{N}_-]+/gu, '-');
+        recDownload(recNumbered(x.items.map((it) => it.filename)), `prise-${label}.txt`);
+        return;
+      }
+      let payload = null;
+      if (b.dataset.status) payload = { status: b.dataset.status };
+      else if (b.dataset.remove) payload = { remove: b.dataset.remove };
+      else if (b.hasAttribute('data-delete')) {
+        if (!confirm(`Supprimer la déclaration de la prise du ${day(x.recorded_on)} ? Ses ${x.items.length} éléments redeviennent « à déclarer ».`)) return;
+        payload = { action: 'delete' };
+      }
+      if (!payload) return;
+      b.disabled = true;
+      try {
+        await RecDone.updateSession(id, payload);
+      } catch (err) {
+        b.disabled = false;
+        alert(`Échec : ${err.message}`);
+      }
+    });
+    render();
   })();
 </script>
 {% endblock %}

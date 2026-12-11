@@ -757,6 +757,34 @@ class SentenceAnalysis(models.Model):
         return self.label or self.target_key
 
 
+class RecordingSession(models.Model):
+    """« À enregistrer » : une prise déclarée -- les éléments cochés
+    « enregistré » d'une séance, dans l'ordre de la prise, qui forment un
+    enregistrement daté à découper dans Audacity (étiquettes numérotées).
+    À traiter, puis traitée une fois les fichiers découpés et nommés.
+    Supprimée : ses éléments redeviennent « à déclarer »."""
+    STATUS_TO_PROCESS = "to_process"
+    STATUS_PROCESSED = "processed"
+    STATUS_CHOICES = [(STATUS_TO_PROCESS, "À traiter"), (STATUS_PROCESSED, "Traitée")]
+
+    recorded_on = models.DateField()
+    label = models.CharField(max_length=200, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_TO_PROCESS)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-recorded_on", "-id"]
+
+    def __str__(self):
+        return f"Prise du {self.recorded_on:%d/%m/%Y}{f' ({self.label})' if self.label else ''}"
+
+
 class RecordedItem(models.Model):
     """« À enregistrer » : un mot ou une expression coché « enregistré » par
     la personne qui enregistre, dans l'ordre de la prise (recorded_at), pour
@@ -775,6 +803,8 @@ class RecordedItem(models.Model):
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
+    # La prise déclarée qui le contient (RecordingSession), ou vide : à déclarer.
+    session = models.ForeignKey(RecordingSession, related_name="items", on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         ordering = ["recorded_at", "id"]
