@@ -1,4 +1,5 @@
 {% extends "hakkadbapp/base.html" %}
+{% load static %}
 {% block content %}
 <style>
   .rec-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
@@ -13,7 +14,7 @@
      centre, les boutons dans une barre fixe en bas (ils ne bougent jamais). */
   .rec-show { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; inset: 0; padding: 0; border: 0;
               border-radius: 0; background: #1F1B18; color: #F5EFE6; }
-  .rec-show[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .rec-show[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
   .rec-show::backdrop { background: rgb(20 16 14 / .8); }
   .rec-show-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.9rem;
                    background: #2A2420; color: #D9CFC2; border-bottom: 1px solid #3A322C; }
@@ -74,6 +75,42 @@
   .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
   .rec-show-done small { font-weight: 500; opacity: 0.8; }
   .rec-show-head-tools { display: flex; align-items: center; gap: 0.35rem; }
+  #rec-show-count { white-space: nowrap; }
+  .rec-show[data-mic="on"] .rec-show-done { display: none; }   /* « ✓ Garder » coche déjà l'élément */
+  @media (max-width: 480px) { .rec-hide-sm { display: none; } .rec-live { margin-right: 0.35rem; } }
+  .rec-show-theme[aria-pressed="true"] { background: #7F1D1D; border-color: #ef4444; color: #fff; }
+  .rec-show-theme small { font-size: 0.65rem; text-transform: uppercase; letter-spacing: .05em; opacity: 0.8; }
+  /* 🎙 Micro (bêta) : enregistrer chaque élément depuis la page. */
+  .rec-mic { display: grid; gap: 0.6rem; justify-items: center; width: 100%; max-width: 48rem; margin: 0 auto; padding: 0.75rem; border-top: 1px solid #3A322C; }
+  .rec-mic-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.75rem; width: 100%; font-size: 0.85rem; color: #C9BEB0; }
+  .rec-mic select { max-width: 16rem; min-height: 2.2rem; padding: 0 0.5rem; border-radius: 0.4rem; border: 1px solid #4A413A; background: #2A2420; color: #E8DFD2; }
+  .rec-meter { flex: 1 1 8rem; max-width: 18rem; height: 0.6rem; border-radius: 9999px; background: #3A322C; overflow: hidden; }
+  .rec-meter i { display: block; height: 100%; width: 0; background: #10b981; transition: width 60ms linear; }
+  .rec-meter i.is-hot { background: #ef4444; }
+  .rec-mic-go { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; min-width: 13rem; min-height: 4rem; padding: 0 1.5rem;
+                border-radius: 9999px; border: 3px solid #ef4444; background: #B91C1C; color: #fff; font-size: 1.2rem; font-weight: 800; cursor: pointer; }
+  .rec-mic-go.is-on { background: #1F1B18; color: #FCA5A5; animation: rec-pulse 1.2s ease-in-out infinite; }
+  @keyframes rec-pulse { 50% { box-shadow: 0 0 0 0.6rem rgb(239 68 68 / .25); } }
+  @media (prefers-reduced-motion: reduce) { .rec-mic-go.is-on { animation: none; } }
+  .rec-mic-go:disabled { opacity: 0.4; cursor: default; }
+  .rec-mic audio { width: min(100%, 26rem); height: 2.5rem; }
+  .rec-mic-keep { min-height: 3rem; padding: 0 1.2rem; border-radius: 0.6rem; border: 2px solid #059669; background: #059669; color: #fff; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
+  .rec-mic-redo { min-height: 3rem; padding: 0 1rem; border-radius: 0.6rem; border: 1px solid #4A413A; background: transparent; color: #E8DFD2; font-weight: 700; cursor: pointer; }
+  .rec-mic-warn { color: #FCD34D; font-weight: 600; }
+  .rec-mic-err { color: #FCA5A5; font-weight: 600; }
+  .rec-mic-ok { color: #6EE7B7; font-weight: 600; }
+  .rec-mic .rec-play, .rec-mic-retry { color: inherit; }
+  .rec-play { margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 9999px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .rec-show .rec-play { background: transparent; border-color: #10b981; color: #6EE7B7; font-size: 0.85rem; }
+  .rec-show[data-theme="light"] .rec-mic { border-top-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-mic-line { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-mic select { background: #fff; border-color: #DDD0BD; color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-meter { background: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-mic-go.is-on { background: #fff; color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-mic-redo { border-color: #DDD0BD; color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-mic-warn { color: #92400E; }
+  .rec-show[data-theme="light"] .rec-mic-err { color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-mic-ok, .rec-show[data-theme="light"] .rec-play { color: #065F46; }
   .rec-show, .rec-show *, .rec-show *::before { box-sizing: border-box; }
   .rec-show-theme, .rec-show-close { background: transparent; cursor: pointer; }
   .rec-show-close { border: 0; }
@@ -277,11 +314,13 @@
   <div class="rec-show-head">
     <span id="rec-show-count" aria-live="polite"></span>
     <span class="rec-show-head-tools">
+      <button type="button" class="rec-show-theme" data-show="mic" aria-pressed="false" title="Enregistrer chaque élément directement depuis la page (bêta)">🎙 Micro <small>bêta</small></button>
       <button type="button" class="rec-show-theme" data-show="theme"></button>
       <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
     </span>
   </div>
   <div class="rec-show-card" id="rec-show-card"></div>
+  <div class="rec-mic" id="rec-mic" hidden></div>
   <div class="rec-show-nav">
     <button type="button" class="rec-show-done" data-show="done" aria-pressed="false">● Marquer comme enregistré</button>
     <button type="button" data-show="-1" title="Revenir à l'élément précédent (←)">← Revenir</button>
@@ -292,6 +331,7 @@
 {{ expressions|json_script:"rec-expressions-data" }}
 {{ recorded|json_script:"rec-recorded-data" }}
 {{ sessions|json_script:"rec-sessions-data" }}
+<script src="{% static 'hakkadbapp/js/WavRecorder.js' %}"></script>
 
 <script>
   /* ✓ Enregistré (RecordedItem, api_recorded) : partagé par tous les membres.
@@ -308,6 +348,7 @@
     const listeners = [];
     const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '');
     const changed = () => listeners.forEach((f) => f());
+    const player = new Audio();
     // Les prises déclarées (RecordingSession), la plus récente d'abord.
     let sessions = JSON.parse(document.getElementById('rec-sessions-data').textContent);
     async function post(url, body) {
@@ -351,10 +392,45 @@
         changed();
       },
       has: (tab, i) => done.has(key(KIND[tab], DATA[tab][i].filename)),
+      entry: (tab, i) => done.get(key(KIND[tab], DATA[tab][i].filename)),
       entries: () => [...done.values()],
+      /** 🎙 Micro (bêta) : le .wav de l'élément envoyé au stockage (adresse
+       *  signée), puis déclaré ; l'élément est coché au passage. */
+      async saveAudio(tab, i, blob, seconds) {
+        const r = DATA[tab][i];
+        const item = { kind: KIND[tab], filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french };
+        const { upload } = await post('/api/a-enregistrer/audio/envoi', item);
+        const put = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: blob });
+        if (!put.ok) throw new Error(`envoi refusé (${put.status}) ${(await put.text()).slice(0, 150)}`);
+        const { recorded } = await post('/api/a-enregistrer/audio/enregistre', { ...item, path: upload.path, seconds });
+        const k = key(recorded.kind, recorded.filename);
+        done.set(k, recorded);
+        sessions.forEach((x) => x.items.forEach((it) => {
+          if (key(it.kind, it.filename) === k) Object.assign(it, { audio: true, seconds: recorded.seconds });
+        }));
+        changed();
+        return recorded;
+      },
+      /** Adresses signées (quelques heures) des .wav : {clé: url}. */
+      async audioUrls(keys) {
+        return (await post('/api/a-enregistrer/audio/ecouter', { items: keys })).urls;
+      },
+      /** ▶ : écoute le .wav d'un élément (clé « word|wuk5ka1.wav »). */
+      async play(k) {
+        const url = (await this.audioUrls([k]))[k];
+        if (!url) throw new Error('pas d’audio');
+        player.pause();
+        player.src = url;
+        await player.play();
+      },
       onChange: (f) => listeners.push(f),
       async set(tab, i, on) {
         const r = DATA[tab][i];
+        if (!on && done.get(key(KIND[tab], r.filename))?.audio
+            && !confirm(`Décocher « ${r.hanzi} » supprime aussi son enregistrement (${r.filename}). Continuer ?`)) {
+          changed();
+          return;
+        }
         const res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
           body: JSON.stringify({ kind: KIND[tab], filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french, done: on }) });
         const data = await res.json().catch(() => ({}));
@@ -372,6 +448,15 @@
     const width = Math.max(2, String(names.length).length);
     return names.map((n, i) => `${String(i + 1).padStart(width, '0')}. ${n}`).join('\r\n') + '\r\n';
   };
+  /** ▶ 1,4 s : écouter l'enregistrement fait depuis la page. */
+  window.recPlay = (k, seconds) => `<button type="button" class="rec-play" data-play="${k.replace(/"/g, '&quot;')}" title="Écouter l’enregistrement fait depuis la page">▶${
+    seconds ? ` ${seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</button>`;
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-play]');
+    if (!b) return;
+    e.stopPropagation();
+    RecDone.play(b.dataset.play).catch((err) => alert(`Écoute impossible : ${err.message}`));
+  }, true);
   window.recDownload = (text, name) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
@@ -399,13 +484,154 @@
     const themeButton = dialog.querySelector('[data-show="theme"]');
     function setTheme(name) {
       dialog.dataset.theme = name;
-      themeButton.textContent = name === 'light' ? '☾ Sombre' : '☀ Clair';
+      themeButton.innerHTML = name === 'light' ? '☾<span class="rec-hide-sm"> Sombre</span>' : '☀<span class="rec-hide-sm"> Clair</span>';
       themeButton.title = name === 'light' ? 'Passer en mode sombre' : 'Passer en mode clair';
       try { localStorage.setItem('rec-show-theme', name); } catch (e) { /* stockage indisponible */ }
     }
     let saved = 'dark';
     try { saved = localStorage.getItem('rec-show-theme') || 'dark'; } catch (e) { /* idem */ }
     setTheme(saved);
+
+    /* 🎙 Micro (bêta) : ● Enregistrer / ■ Arrêter (Espace), réécouter, puis
+       « ✓ Garder → suivant » (Entrée) ou « ↺ Refaire ». Le .wav part en arrière-
+       plan pendant qu'on enregistre le suivant ; un envoi raté se réessaie. */
+    const micBox = document.getElementById('rec-mic'), micButton = dialog.querySelector('[data-show="mic"]');
+    const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                    set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } } };
+    const mic = { on: store.get('rec-mic') === 'on', rec: null, devices: [], deviceId: store.get('rec-mic-device') || '',
+                  phase: 'idle', clip: null, t0: 0, timer: null, error: '', sends: new Map() };
+    const keyOf = (i) => `${RecDone.KIND[tab]}|${DATA[tab][i].filename}`;
+    const secs = (n) => `${n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+    let levelFrame = 0, lastLevel = 0;
+    function onLevel(peak) {
+      lastLevel = Math.max(lastLevel * 0.85, peak);
+      if (levelFrame) return;
+      levelFrame = requestAnimationFrame(() => {
+        levelFrame = 0;
+        const bar = micBox.querySelector('.rec-meter i');
+        if (bar) { bar.style.width = `${Math.min(100, Math.round(lastLevel * 100))}%`; bar.classList.toggle('is-hot', lastLevel > 0.97); }
+      });
+    }
+    async function micOpen() {
+      if (!WavRecorder.supported()) { mic.error = 'Ce navigateur ne sait pas enregistrer le micro.'; return micRender(); }
+      try {
+        mic.error = '';
+        mic.rec = mic.rec || new WavRecorder({ onLevel });
+        await mic.rec.open(mic.deviceId);
+        mic.devices = await WavRecorder.devices();
+      } catch (err) {
+        if (mic.deviceId) { mic.deviceId = ''; store.set('rec-mic-device', ''); return micOpen(); }   // micro débranché
+        mic.error = err.name === 'NotAllowedError' ? 'Micro refusé : autorisez-le pour ce site (icône à gauche de l’adresse).' : `Micro indisponible : ${err.message}`;
+      }
+      micRender();
+    }
+    function micClose() {
+      clearInterval(mic.timer);
+      mic.rec?.close();
+      if (mic.clip) URL.revokeObjectURL(mic.clip.url);
+      mic.phase = 'idle';
+      mic.clip = null;
+    }
+    function setMic(on) {
+      mic.on = on;
+      store.set('rec-mic', on ? 'on' : 'off');
+      micButton.setAttribute('aria-pressed', String(on));
+      micBox.hidden = !on;
+      if (on) micOpen(); else micClose();
+    }
+    function discardClip() {
+      if (mic.clip) URL.revokeObjectURL(mic.clip.url);
+      mic.clip = null;
+      mic.phase = 'idle';
+    }
+    function toggleRecord() {
+      if (!mic.rec?.stream) return;
+      if (mic.phase === 'recording') {
+        clearInterval(mic.timer);
+        const clip = mic.rec.stop();
+        mic.clip = { ...clip, url: URL.createObjectURL(clip.blob), i: list[pos] };
+        mic.phase = 'review';
+        micRender();
+        micBox.querySelector('audio')?.play().catch(() => {});
+        return;
+      }
+      discardClip();
+      mic.rec.start();
+      mic.phase = 'recording';
+      mic.t0 = Date.now();
+      mic.timer = setInterval(() => {
+        const t = micBox.querySelector('[data-mic-time]');
+        if (t) t.textContent = secs((Date.now() - mic.t0) / 1000);
+      }, 100);
+      micRender();
+    }
+    function send(i, clip) {
+      const k = keyOf(i), t = tab;
+      mic.sends.set(k, { state: 'sending', clip, tab: t, i });
+      RecDone.saveAudio(t, i, clip.blob, clip.seconds)
+        .then(() => { mic.sends.set(k, { state: 'ok' }); URL.revokeObjectURL(clip.url); })
+        .catch((err) => mic.sends.set(k, { state: 'error', message: err.message, clip, tab: t, i }))
+        .finally(() => { if (dialog.open && mic.phase !== 'review') render(); });   // ne coupe pas une réécoute
+    }
+    function keep() {
+      if (mic.phase !== 'review' || !mic.clip) return;
+      const clip = mic.clip;
+      mic.clip = null;
+      mic.phase = 'idle';
+      send(clip.i, clip);
+      if (pos < list.length - 1) move(1); else render();
+    }
+    function micRender() {
+      micButton.setAttribute('aria-pressed', String(mic.on));
+      micBox.hidden = !mic.on;
+      dialog.dataset.mic = mic.on ? 'on' : 'off';
+      if (!mic.on || !list.length) return;
+      const i = list[pos], k = keyOf(i), entry = RecDone.entry(tab, i), sending = mic.sends.get(k);
+      const devices = mic.devices.length > 1 ? `<select data-mic-device aria-label="Micro">${mic.devices.map((d, n) =>
+        `<option value="${esc(d.deviceId)}"${d.deviceId === mic.deviceId || (!mic.deviceId && n === 0) ? ' selected' : ''}>${esc(d.label || `Micro ${n + 1}`)}</option>`).join('')}</select>`
+        : `<span>🎙 ${esc(mic.rec?.label || 'micro')}</span>`;
+      let status = '';
+      if (sending?.state === 'sending') status = '<span>⤒ Envoi…</span>';
+      else if (sending?.state === 'error') status = `<span class="rec-mic-err">✕ Envoi raté (${esc(sending.message)})</span> <button type="button" class="rec-mic-redo" data-mic="retry">↻ Réessayer</button>`;
+      else if (entry?.audio) status = `<span class="rec-mic-ok">✓ Enregistré</span>${recPlay(k, entry.seconds)}`;
+      let body;
+      if (mic.error) body = `<div class="rec-mic-line rec-mic-err">${esc(mic.error)} <button type="button" class="rec-mic-redo" data-mic="open">Réessayer</button></div>`;
+      else if (mic.phase === 'review' && mic.clip) {
+        const c = mic.clip;
+        const warn = c.peak > 0.98 ? '<span class="rec-mic-warn">⚠ Saturé : baissez le gain du micro ou éloignez-vous.</span>'
+          : c.peak < 0.05 ? '<span class="rec-mic-warn">⚠ Très faible : rapprochez-vous ou montez le gain.</span>' : '';
+        body = `<audio controls src="${c.url}"></audio>
+          <div class="rec-mic-line"><span>${secs(c.seconds)}</span>${warn}</div>
+          <div class="rec-mic-line"><button type="button" class="rec-mic-keep" data-mic="keep" title="Entrée">✓ Garder${pos < list.length - 1 ? ' → suivant' : ''}</button>
+            <button type="button" class="rec-mic-redo" data-mic="redo" title="Espace">↺ Refaire</button></div>`;
+      } else {
+        const on = mic.phase === 'recording';
+        body = `<button type="button" class="rec-mic-go${on ? ' is-on' : ''}" data-mic="go" ${mic.rec?.stream ? '' : 'disabled'} title="Espace">
+            ${on ? `■ Arrêter <span data-mic-time>${secs((Date.now() - mic.t0) / 1000)}</span>` : entry?.audio ? '● Réenregistrer' : '● Enregistrer'}</button>`;
+      }
+      micBox.innerHTML = `<div class="rec-mic-line">${devices}<span class="rec-meter"><i></i></span>${status}</div>${body}`;
+    }
+    micBox.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mic]');
+      if (!b) return;
+      const what = b.dataset.mic;
+      if (what === 'go') toggleRecord();
+      if (what === 'keep') keep();
+      if (what === 'redo') { discardClip(); toggleRecord(); }
+      if (what === 'open') micOpen();
+      if (what === 'retry') {
+        const failed = mic.sends.get(keyOf(list[pos]));
+        if (failed?.clip) send(failed.i, failed.clip);
+        micRender();
+      }
+    });
+    micBox.addEventListener('change', (e) => {
+      if (!e.target.matches('[data-mic-device]')) return;
+      mic.deviceId = e.target.value;
+      store.set('rec-mic-device', mic.deviceId);
+      micOpen();
+    });
+    dialog.addEventListener('close', micClose);
 
     const currentTab = () => (location.hash.slice(1) === 'expressions' ? 'expressions' : 'mots');
     /** The indexes of the rows the filters leave visible, in order. */
@@ -414,7 +640,7 @@
 
     function render() {
       const r = DATA[tab][list[pos]];
-      document.getElementById('rec-show-count').innerHTML = `<span class="rec-live">REC</span>${tab === 'mots' ? 'Mots' : 'Expressions'} · <b>${pos + 1} / ${list.length}</b>`;
+      document.getElementById('rec-show-count').innerHTML = `<span class="rec-live">REC</span><span class="rec-hide-sm">${tab === 'mots' ? 'Mots' : 'Expressions'} · </span><b>${pos + 1} / ${list.length}</b>`;
       const main = tab === 'mots'
         ? `<div class="hanzi rec-show-hanzi">${esc(r.hanzi)}</div><div class="rec-show-pinyin">${tones(r.pinyin)}</div>`
         : `<div class="rec-furigana">${r.furigana.map(([c, s]) => `<ruby class="hanzi">${esc(c)}<rt>${tones(s)}</rt></ruby>`).join('')}</div>`;
@@ -434,6 +660,7 @@
       next.classList.toggle('is-next', isDone);
       dialog.querySelector('[data-show="-1"]').disabled = pos === 0;
       next.disabled = pos === list.length - 1;
+      micRender();
     }
 
     function open(startAt) {
@@ -443,13 +670,15 @@
       pos = Math.max(0, list.indexOf(startAt));
       render();
       if (!dialog.open) dialog.showModal();
+      if (mic.on && !mic.rec?.stream) micOpen();
     }
 
     function move(step) {
       const now = Date.now();
       if (now < lockedUntil) return;          // a second click of a double click
       const next = Math.min(list.length - 1, Math.max(0, pos + step));
-      if (next === pos) return;
+      if (next === pos || mic.phase === 'recording') return;
+      if (mic.phase === 'review') discardClip();
       lockedUntil = now + 450;
       pos = next;
       card.classList.add('is-changing');      // a visible change, so a move is never missed
@@ -465,6 +694,7 @@
     dialog.addEventListener('click', (e) => {
       const b = e.target.closest('[data-show]');
       if (b?.dataset.show === 'close') { dialog.close(); return; }
+      if (b?.dataset.show === 'mic') { setMic(!mic.on); return; }
       if (b?.dataset.show === 'theme') { setTheme(dialog.dataset.theme === 'light' ? 'dark' : 'light'); return; }
       // ✓ Enregistré : coché (ou décoché) ; on reste sur l'élément, « Suivant » pour continuer.
       // (L'élément reste dans la liste parcourue : elle est refaite à la prochaine ouverture.)
@@ -477,8 +707,13 @@
       }
       if (b && e.detail <= 1) move(Number(b.dataset.show));   // detail 2+: the same double click
     });
-    dialog.addEventListener('keydown', (e) => {
-      if (e.repeat) return;                    // a held-down key moves once
+    // Sur le document : le panneau du micro se redessine et le focus quitte le dialogue.
+    document.addEventListener('keydown', (e) => {
+      if (!dialog.open || e.repeat) return;    // a held-down key moves once
+      if (e.target.closest('select, audio')) return;
+      // Micro : Espace enregistre / arrête (ou refait), Entrée garde la prise.
+      if (mic.on && e.key === ' ') { e.preventDefault(); if (mic.phase === 'review') discardClip(); toggleRecord(); return; }
+      if (mic.on && e.key === 'Enter' && mic.phase === 'review') { e.preventDefault(); keep(); return; }
       if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); move(1); }
       if (e.key === 'ArrowLeft') { e.preventDefault(); move(-1); }
       if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); dialog.querySelector('[data-show="done"]').click(); }
@@ -562,7 +797,7 @@
       body.innerHTML = rows.length ? rows.map(({ e, row }, n) => `<tr>
           <td class="rec-n">${n + 1}</td>
           <td class="hanzi">${esc(row.r.hanzi)}</td><td class="rec-hk">${esc(row.r.pinyin)}</td><td>${esc(row.r.french)}</td>
-          <td class="rec-file">${esc(row.r.filename)}</td>
+          <td class="rec-file">${esc(row.r.filename)}${e.audio ? recPlay(`${e.kind}|${e.filename}`, e.seconds) : ''}</td>
           <td class="text-gray-600 text-xs">${esc(new Date(e.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}${e.by ? ` · ${esc(e.by)}` : ''}</td>
           <td><button type="button" class="rec-undo" data-undo="${row.tab}|${row.i}" title="Pas encore enregistré : le remettre dans sa liste">↺ Décocher</button></td></tr>`).join('')
         : '<tr><td colspan="7" class="text-center text-gray-500 py-6">Rien à déclarer : cochez ✓ ce qui est enregistré (les prises déclarées sont dans « 🎧 Prises »).</td></tr>';
@@ -683,7 +918,7 @@
       const rows = x.items.map((it, n) => `<tr data-key="${esc(itemKey(it))}">
           <td class="rec-n">${String(n + 1).padStart(Math.max(2, String(x.items.length).length), '0')}</td>
           <td class="hanzi">${esc(it.hanzi)}</td><td class="rec-hk">${esc(it.pinyin)}</td><td>${esc(it.french)}</td>
-          <td class="rec-file">${esc(it.filename)}</td>
+          <td class="rec-file">${esc(it.filename)}${it.audio ? recPlay(itemKey(it), it.seconds) : ''}</td>
           <td class="text-gray-600 text-xs">${esc(when(it.at))}</td>
           <td class="rec-moves">
             <button type="button" class="rec-undo" data-move="-1" ${n ? '' : 'disabled'} title="Monter d'une place" aria-label="Monter">↑</button>
@@ -698,6 +933,7 @@
         ${x.notes ? `<p class="rec-session-notes">${esc(x.notes)}</p>` : ''}
         <div class="rec-session-tools">
           <button type="button" class="rec-export-btn" data-names title="Un nom de fichier par ligne, numéroté dans l'ordre de la prise : les étiquettes à poser dans Audacity">⤓ Noms numérotés (Audacity)</button>
+          ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav enregistrés depuis la page, nommés pour la plateforme, et la liste numérotée">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
           <button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>
           <button type="button" class="rec-export-btn" data-delete title="Les éléments redeviennent « à déclarer » dans « Enregistrés »">Supprimer la déclaration</button>
         </div>
@@ -734,6 +970,35 @@
       if (!d) return;
       const id = Number(d.dataset.session);
       const x = RecDone.sessions().find((s) => s.id === id);
+      if (b.hasAttribute('data-zip')) {
+        const withAudio = x.items.filter((it) => it.audio), missing = x.items.length - withAudio.length;
+        if (missing && !confirm(`${missing} élément${missing > 1 ? 's' : ''} sans enregistrement fait depuis la page : le zip ne contiendra que les ${withAudio.length} autres. Continuer ?`)) return;
+        const text = b.textContent;
+        b.disabled = true;
+        try {
+          const urls = await RecDone.audioUrls(withAudio.map(itemKey));
+          const files = [];
+          for (const [n, it] of withAudio.entries()) {
+            b.textContent = `⤓ ${n + 1} / ${withAudio.length}…`;
+            const res = await fetch(urls[itemKey(it)]);
+            if (!res.ok) throw new Error(`${it.filename} : ${res.status}`);
+            files.push({ name: it.filename, data: new Uint8Array(await res.arrayBuffer()) });
+          }
+          files.push({ name: 'liste-numerotee.txt', data: new TextEncoder().encode(recNumbered(x.items.map((it) => it.filename))) });
+          const label = `${x.recorded_on}${x.label ? `-${x.label}` : ''}`.replace(/[^\p{L}\p{N}_-]+/gu, '-');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([WavRecorder.zip(files)], { type: 'application/zip' }));
+          a.download = `prise-${label}.zip`;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        } catch (err) {
+          alert(`Échec du zip : ${err.message}`);
+        } finally {
+          b.disabled = false;
+          b.textContent = text;
+        }
+        return;
+      }
       if (b.hasAttribute('data-names')) {
         const label = `${x.recorded_on}${x.label ? `-${x.label}` : ''}`.replace(/[^\p{L}\p{N}_-]+/gu, '-');
         recDownload(recNumbered(x.items.map((it) => it.filename)), `prise-${label}.txt`);

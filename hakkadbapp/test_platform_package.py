@@ -193,6 +193,36 @@ class RecordingsPackageTest(TestCase):
         self.assertFalse(RecordingSession.objects.exists())
         self.assertEqual(RecordedItem.objects.filter(session__isnull=False).count(), 0)
 
+    def test_audio_from_the_page(self):
+        """🎙 Micro (bêta) : une adresse d'envoi, puis le .wav déclaré coche
+        l'élément ; un nouvel enregistrement remplace l'ancien (supprimé du
+        stockage), décocher le supprime aussi ; les adresses d'écoute."""
+        from unittest import mock
+        from . import transcripts
+        from .models import RecordedItem
+
+        post = lambda url, data: self.client.post(url, data, content_type="application/json")
+        item = {"kind": "word", "filename": "wuk5ka1.wav", "hanzi": "屋家", "pinyin": "wuk5ka1", "french": "maison"}
+        self.assertEqual(post("/api/a-enregistrer/audio/envoi", item).status_code, 403)
+        self.client.force_login(User.objects.create_user("lecteur"))
+        with mock.patch.object(transcripts, "signed_upload_url", side_effect=lambda p: f"https://x/{p}"), \
+             mock.patch.object(transcripts, "signed_audio_url", side_effect=lambda p: f"https://x/lire/{p}"), \
+             mock.patch.object(transcripts, "delete_objects") as deleted:
+            up = post("/api/a-enregistrer/audio/envoi", item).json()["upload"]
+            self.assertRegex(up["path"], r"^a-enregistrer/word/[0-9a-f]{32}\.wav$")
+            self.assertEqual(post("/api/a-enregistrer/audio/enregistre", {**item, "path": "../x.wav"}).status_code, 400)
+            self.assertEqual(post("/api/a-enregistrer/audio/enregistre", {**item, "kind": "expression", "path": up["path"]}).status_code, 400)
+            r = post("/api/a-enregistrer/audio/enregistre", {**item, "path": up["path"], "seconds": 1.4}).json()["recorded"]
+            self.assertEqual((r["audio"], r["seconds"], r["hanzi"]), (True, 1.4, "屋家"))
+            second = post("/api/a-enregistrer/audio/envoi", item).json()["upload"]["path"]
+            post("/api/a-enregistrer/audio/enregistre", {**item, "path": second, "seconds": 1.2})
+            deleted.assert_called_once_with([up["path"]])
+            urls = post("/api/a-enregistrer/audio/ecouter", {"items": ["word|wuk5ka1.wav", "word|autre.wav"]}).json()["urls"]
+            self.assertEqual(urls, {"word|wuk5ka1.wav": f"https://x/lire/{second}"})
+            post("/api/a-enregistrer/enregistre", {**item, "done": False})
+            deleted.assert_called_with([second])
+        self.assertFalse(RecordedItem.objects.exists())
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

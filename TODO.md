@@ -33,6 +33,8 @@ Liste des demandes en cours. Les propositions d'amélioration sont dans
 
 ## Nouvelles demandes (10/12/2026)
 
+- [ ] 🎙 Enregistrer depuis la page (bêta, mode A : un .wav par élément, stockage Supabase « a-enregistrer/ ») : à tester sur Android avec le micro externe (qualité, saturation, envoi), puis décider de B (prise continue + étiquettes Audacity).
+
 - [ ] **Un éditeur de textes en hakka**, pour saisir et parcourir des textes
   (récits, chansons, dialogues sans audio). Point de départ possible : l'outil de
   transcription (`transcripter`, `TranscriptLines.js`, `TranscriptDocument.js`), qui

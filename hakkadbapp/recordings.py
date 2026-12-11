@@ -17,6 +17,7 @@ the numbered labels to cut the audio by in Audacity; « à traiter », then
 import datetime
 import json
 import re
+import uuid
 
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
@@ -25,6 +26,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
+from . import transcripts
 from .models import Expression, LexiconAddition, RecordedItem, RecordingSession, Word
 
 
@@ -166,7 +168,8 @@ def _name(user):
 
 def _recorded_json(r):
     return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(), "by": _name(r.recorded_by),
-            "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id}
+            "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id,
+            "audio": bool(r.audio_path), "seconds": r.audio_seconds}
 
 
 def _session_json(x):
@@ -175,7 +178,8 @@ def _session_json(x):
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
-                       "french": r.french, "at": r.recorded_at.isoformat()} for r in items]}
+                       "french": r.french, "at": r.recorded_at.isoformat(),
+                       "audio": bool(r.audio_path), "seconds": r.audio_seconds} for r in items]}
 
 
 def _place(session, keys):
@@ -217,7 +221,10 @@ def api_recorded(request):
         if declared:
             return JsonResponse({"error": f"Déjà dans la prise du {declared.session.recorded_on:%d/%m/%Y} : "
                                           "retirez-le de la prise (onglet « Prises ») ou supprimez sa déclaration."}, status=409)
-        RecordedItem.objects.filter(kind=kind, filename=filename).delete()
+        gone = RecordedItem.objects.filter(kind=kind, filename=filename).first()
+        if gone:
+            _drop_audio(gone.audio_path)
+            gone.delete()
         return JsonResponse({"ok": True, "recorded": None})
     item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
         "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
@@ -316,3 +323,92 @@ def api_session(request, session_id):
             setattr(session, field, str(data[field] or "").strip()[:limit])
     session.save()
     return JsonResponse({"ok": True, "session": _session_json(session)})
+
+
+# ---------------------------------------------------------------------------
+# Enregistrer depuis la page (bêta) : le navigateur enregistre un .wav par
+# élément et l'envoie directement au stockage Supabase (une adresse signée,
+# comme l'audio des transcriptions partagées : Vercel limite une requête à
+# 4,5 Mo), puis la page le déclare ici ; l'élément est coché au passage.
+# ---------------------------------------------------------------------------
+
+AUDIO_PREFIX = "a-enregistrer"
+MAX_AUDIO_SECONDS = 120
+
+
+def _drop_audio(path):
+    if path:
+        try:
+            transcripts.delete_objects([path])
+        except transcripts.StorageError:
+            pass  # un fichier orphelin dans le stockage, pas de quoi échouer
+
+
+def _item_from(data, user):
+    """L'élément (coché s'il ne l'était pas) désigné par {kind, filename,
+    hanzi, pinyin, french}, ou None s'il est invalide."""
+    kind, filename = data.get("kind"), str(data.get("filename") or "").strip()[:255]
+    if kind not in ("word", "expression") or not filename:
+        return None
+    item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
+        "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
+        "french": str(data.get("french") or "")[:500], "recorded_by": user})
+    return item
+
+
+@require_POST
+def api_audio_upload(request):
+    """POST {kind, filename} : une adresse où envoyer (PUT) le .wav."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    data = _json_body(request) or {}
+    if data.get("kind") not in ("word", "expression") or not str(data.get("filename") or "").strip():
+        return JsonResponse({"error": "Élément invalide."}, status=400)
+    path = f"{AUDIO_PREFIX}/{data['kind']}/{uuid.uuid4().hex}.wav"
+    try:
+        return JsonResponse({"ok": True, "upload": {"url": transcripts.signed_upload_url(path), "path": path}})
+    except transcripts.StorageError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+
+
+@require_POST
+def api_audio_saved(request):
+    """POST {kind, filename, hanzi, pinyin, french, path, seconds} : le .wav
+    est envoyé ; l'élément le garde (l'ancien est supprimé) et est coché."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    data = _json_body(request) or {}
+    path = str(data.get("path") or "")
+    if not re.fullmatch(rf"{AUDIO_PREFIX}/(word|expression)/[0-9a-f]{{32}}\.wav", path) or path.split("/")[1] != data.get("kind"):
+        return JsonResponse({"error": "Chemin audio invalide."}, status=400)
+    item = _item_from(data, request.user)
+    if item is None:
+        return JsonResponse({"error": "Élément invalide."}, status=400)
+    try:
+        seconds = max(0.0, min(float(data.get("seconds") or 0), MAX_AUDIO_SECONDS))
+    except (TypeError, ValueError):
+        seconds = None
+    previous = item.audio_path
+    item.audio_path, item.audio_seconds, item.audio_at = path, seconds, timezone.now()
+    item.save(update_fields=["audio_path", "audio_seconds", "audio_at"])
+    if previous and previous != path:
+        _drop_audio(previous)
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item)})
+
+
+@require_POST
+def api_audio_urls(request):
+    """POST {items: ["word|wuk5ka1.wav", …]} : {urls: {clé: adresse signée}}
+    pour écouter ou télécharger (quelques heures)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    data = _json_body(request) or {}
+    wanted = {tuple(str(k).split("|", 1)) for k in (data.get("items") or [])[:500] if "|" in str(k)}
+    urls = {}
+    try:
+        for r in RecordedItem.objects.exclude(audio_path=""):
+            if (r.kind, r.filename) in wanted:
+                urls[f"{r.kind}|{r.filename}"] = transcripts.signed_audio_url(r.audio_path)
+    except transcripts.StorageError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+    return JsonResponse({"ok": True, "urls": urls})

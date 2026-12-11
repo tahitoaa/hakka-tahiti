@@ -807,6 +807,11 @@ class RecordedItem(models.Model):
     session = models.ForeignKey(RecordingSession, related_name="items", on_delete=models.SET_NULL, null=True, blank=True)
     # Sa place dans la prise (0, 1, …) : l'ordre de l'audio, réordonnable.
     position = models.PositiveIntegerField(default=0)
+    # Enregistré depuis la page (bêta) : le .wav dans le stockage Supabase
+    # (transcripts.py, préfixe « a-enregistrer/ »), sa durée, sa date.
+    audio_path = models.CharField(max_length=255, blank=True, default="")
+    audio_seconds = models.FloatField(null=True, blank=True)
+    audio_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["recorded_at", "id"]
