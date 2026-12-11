@@ -7,35 +7,43 @@
   .rec-table td { padding: 0.75rem 0.5rem; border-top: 1px solid #F0E8DC; vertical-align: middle; }
   .rec-table tbody tr[data-i] { cursor: pointer; }
   .rec-table tbody tr[data-i]:hover { background: #FDFAF5; }
-  /* Slideshow: one item at a time, large. */
-  /* Full screen: header, the item centred, the buttons in a fixed bar at the bottom (never moving). */
+  /* « 🎙 Commencer l'enregistrement » : un élément à la fois, en grand, dans une ambiance
+     « studio » (fond sombre, voyant REC) pour ne pas le confondre avec le diaporama
+     de validation (fond clair, bandeau rouge). Plein écran : en-tête, l'élément au
+     centre, les boutons dans une barre fixe en bas (ils ne bougent jamais). */
   .rec-show { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; inset: 0; padding: 0; border: 0;
-              border-radius: 0; background: #fff; color: #261F1C; }
+              border-radius: 0; background: #1F1B18; color: #F5EFE6; }
   .rec-show[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .rec-show::backdrop { background: rgb(38 31 28 / .6); }
+  .rec-show::backdrop { background: rgb(20 16 14 / .8); }
   .rec-show-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.9rem;
-                   background: var(--color-brand, #9B1C1C); color: #fff; }
-  .rec-show-head b { font-variant-numeric: tabular-nums; }
-  .rec-show-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #fff; font-size: 1.1rem; }
+                   background: #2A2420; color: #D9CFC2; border-bottom: 1px solid #3A322C; }
+  .rec-show-head b { font-variant-numeric: tabular-nums; color: #fff; }
+  .rec-live { display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.6rem; padding: 0.1rem 0.55rem; border-radius: 9999px;
+              background: #3A1414; color: #FCA5A5; font-size: 0.72rem; font-weight: 800; letter-spacing: .08em; }
+  .rec-live::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #ef4444; animation: rec-blink 1.4s ease-in-out infinite; }
+  @keyframes rec-blink { 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .rec-live::before { animation: none; } }
+  .rec-show-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #D9CFC2; font-size: 1.1rem; }
   .rec-show-card { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 0.8rem; text-align: center;
                    min-height: 0; overflow-y: auto; padding: 1.25rem 1rem; transition: opacity .12s ease; }
   .rec-show-card.is-changing { opacity: 0.25; }
-  .rec-show-hanzi { font-size: clamp(4rem, 18vmin, 10rem) !important; line-height: 1.1; color: #9B1C1C; }
-  .rec-show-card .rec-furigana { font-size: clamp(2rem, 8vmin, 4.5rem); }
-  .rec-show-pinyin { font-size: clamp(1.6rem, 6vmin, 3rem); font-weight: 700; color: #3A3430; }
-  .rec-show-french { font-size: clamp(1.3rem, 3.8vmin, 2.1rem); color: #261F1C; max-width: 48rem; }
-  .rec-show-example { font-size: 0.95rem; color: #544D45; }
-  .rec-show-example small { display: block; color: #8C8478; }
-  .rec-show-meta { font-size: 0.8rem; color: #8C8478; }
-  .rec-show-meta .rec-file { font-size: 0.9rem; }
+  .rec-show-hanzi { font-size: clamp(4rem, 18vmin, 10rem) !important; line-height: 1.1; color: #FFBE3B; }
+  .rec-show-card .rec-furigana { font-size: clamp(2rem, 8vmin, 4.5rem); color: #FFBE3B; }
+  .rec-show-card .rec-furigana rt { color: #F5EFE6; }
+  .rec-show-pinyin { font-size: clamp(1.6rem, 6vmin, 3rem); font-weight: 700; color: #fff; }
+  .rec-show-french { font-size: clamp(1.3rem, 3.8vmin, 2.1rem); color: #E8DFD2; max-width: 48rem; }
+  .rec-show-example { font-size: 0.95rem; color: #C9BEB0; }
+  .rec-show-example small { display: block; color: #9C9284; }
+  .rec-show-meta { font-size: 0.8rem; color: #9C9284; }
+  .rec-show-meta .rec-file { font-size: 0.9rem; color: #D9CFC2; }
   .rec-show-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 100%; max-width: 48rem; margin: 0 auto;
-                  padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid #F0E8DC; }
-  .rec-show-nav button { min-height: 3.25rem; border-radius: 0.6rem; font-size: 1.05rem; font-weight: 700; border: 1px solid #DDD0BD;
-                         background: #fff; color: #544D45; touch-action: manipulation; user-select: none; }
-  .rec-show-nav button.is-next { background: var(--color-brand, #9B1C1C); border-color: var(--color-brand, #9B1C1C); color: #fff; }
-  .rec-show-nav button:disabled { opacity: 0.4; }
-  .rec-show-btn { min-height: 2.25rem; padding: 0 0.9rem; border-radius: 0.5rem; background: var(--color-brand, #9B1C1C); color: #fff;
-                  font-weight: 700; font-size: 0.9rem; }
+                  padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid #3A322C; }
+  .rec-show-nav button { min-height: 3.25rem; border-radius: 0.6rem; font-size: 1.05rem; font-weight: 700; border: 1px solid #4A413A;
+                         background: #2A2420; color: #E8DFD2; touch-action: manipulation; user-select: none; }
+  .rec-show-nav button.is-next { background: #F5EFE6; border-color: #F5EFE6; color: #1F1B18; }
+  .rec-show-nav button:disabled { opacity: 0.35; }
+  .rec-show-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px;
+                  background: #1F1B18; color: #fff; font-weight: 700; font-size: 0.9rem; }
   .rec-export-btn { min-height: 2.25rem; padding: 0 0.9rem; border-radius: 0.5rem; border: 1px solid #DDD0BD; background: #fff;
                     color: #544D45; font-weight: 700; font-size: 0.9rem; }
   /* Hakka columns: larger and centred. */
@@ -63,7 +71,7 @@
   /* ● Marquer comme enregistré : l'action attendue tant que l'élément n'est pas coché ;
      coché, il devient « ✓ Enregistré · annuler » et « Suivant → » prend le relais. */
   .rec-show-nav .rec-show-done { grid-column: 1 / -1; min-height: 3.5rem; border: 2px solid #059669; background: #059669; color: #fff; font-size: 1.15rem; }
-  .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #ECFDF5; color: #065f46; }
+  .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
   .rec-show-done small { font-weight: 500; opacity: 0.8; }
   .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
   .rec-covered > summary small { font-weight: 400; color: #8C8478; }
@@ -94,7 +102,7 @@
       <option value="">Tous les thèmes</option>
       {% for t in themes %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
     </select>
-    <button type="button" id="rec-show-open" class="rec-show-btn">▶ Diaporama</button>
+    <button type="button" id="rec-show-open" class="rec-show-btn" title="Les éléments affichés un par un, en grand, pour les enregistrer à la suite">🎙 Commencer l’enregistrement</button>
     <button type="button" id="rec-export-names" class="rec-export-btn"
             title="Mots puis expressions (selon la recherche et le thème choisis) : un nom de fichier .wav par ligne, numéroté">⤓ Exporter les noms de fichiers</button>
   </div>
@@ -187,7 +195,7 @@
 <dialog class="rec-show" id="rec-show" aria-labelledby="rec-show-count">
   <div class="rec-show-head">
     <span id="rec-show-count" aria-live="polite"></span>
-    <button type="button" class="rec-show-close" data-show="close" aria-label="Fermer le diaporama">✕</button>
+    <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
   </div>
   <div class="rec-show-card" id="rec-show-card"></div>
   <div class="rec-show-nav">
@@ -250,7 +258,7 @@
 
     function render() {
       const r = DATA[tab][list[pos]];
-      document.getElementById('rec-show-count').innerHTML = `${tab === 'mots' ? 'Mots' : 'Expressions'} · <b>${pos + 1} / ${list.length}</b>`;
+      document.getElementById('rec-show-count').innerHTML = `<span class="rec-live">REC</span>${tab === 'mots' ? 'Mots' : 'Expressions'} · <b>${pos + 1} / ${list.length}</b>`;
       const main = tab === 'mots'
         ? `<div class="hanzi rec-show-hanzi">${esc(r.hanzi)}</div><div class="rec-show-pinyin">${esc(r.pinyin)}</div>`
         : `<div class="rec-furigana">${r.furigana.map(([c, s]) => `<ruby class="hanzi">${esc(c)}<rt>${esc(s)}</rt></ruby>`).join('')}</div>`;
