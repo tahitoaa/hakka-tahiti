@@ -113,6 +113,7 @@ urlpatterns = [
     path("corrections-ereo/", platform_corrections.page, name="platform_corrections"),
     path("api/corrections-ereo", platform_corrections.api, name="api_platform_corrections"),
     path("a-enregistrer/", recordings.page, name="recordings"),
+    path("api/a-enregistrer/enregistre", recordings.api_recorded, name="recordings_recorded"),
     path("plateforme/", platform_upload.page, name="platform"),
     path("api/plateforme/paquet", platform_package.package, name="platform_package"),
     path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),

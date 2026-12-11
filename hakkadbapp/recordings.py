@@ -10,13 +10,16 @@
 Each with the file name the platform export expects: digit-tone pinyin for
 a word ("on1lok6.wav"), the hanzi for an expression ("我爱屋家.wav"),
 with no sign at all (see audio_names)."""
+import json
 import re
 
 from django.contrib.auth.views import redirect_to_login
+from django.http import JsonResponse
 from django.shortcuts import render
+from django.views.decorators.http import require_POST
 
 from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
-from .models import Expression, LexiconAddition, Word
+from .models import Expression, LexiconAddition, RecordedItem, Word
 
 
 SYLLABLE_RE = re.compile(r"[a-zA-Züāáǎàēéěèīíǐìōóǒòūúǔù'’]+[0-8¹²³⁴⁵⁶⁷⁸]?")
@@ -54,6 +57,18 @@ def to_record():
     word_themes = dict(Word.objects.exclude(platform_id=None).values_list("platform_id", "category"))
     expr_themes = dict(Expression.objects.exclude(platform_id=None).values_list("platform_id", "category"))
     lexicon_expressions = list(Expression.objects.only("text", "rendering", "french"))
+    # Les ajouts validés, y compris ceux que la plateforme a reçus : ils
+    # gardent leur place (ordre de validation) avant comme après l'import.
+    validated = {a.platform_id: a for a in LexiconAddition.objects.filter(status=LexiconAddition.STATUS_VALIDATED)}
+
+    def order(a, theme, reading):
+        """Clé de tri stable : d'abord les entrées du lexique sans audio (par
+        thème), puis les ajouts dans l'ordre de leur validation -- un nouvel
+        ajout validé vient à la fin, sans déplacer les autres."""
+        if a is None:
+            return (0, theme.lower(), reading, 0)
+        when = a.validated_at or a.created_at
+        return (1, when.isoformat() if when else "", "", a.id)
 
     def example(payload):
         for expr_id in payload.get("in_expression") or []:
@@ -68,37 +83,41 @@ def to_record():
             continue
         tr = payload.get("translations", {}) or {}
         pinyin, hanzi = split_target(tr.get("target", ""))
+        a = validated.get(platform_id)
+        theme = word_themes.get(platform_id) or (a.themes if a else "")
         words.append({"hanzi": hanzi, "pinyin": pinyin, "french": tr.get("primary", ""),
-                      "theme": word_themes.get(platform_id) or "",
-                      "filename": wav_name(pinyin), "origin": "Lexique",
-                      "example": example(payload) or _example_from_lexicon(hanzi, lexicon_expressions)})
+                      "theme": theme, "filename": wav_name(pinyin), "origin": "Ajout validé" if a else "Lexique",
+                      "example": example(payload) or _example_from_lexicon(hanzi, lexicon_expressions),
+                      "_order": order(a, theme, pinyin)})
     expressions = []
     for platform_id, payload in platform_expressions.items():
         if payload.get("audio"):
             continue
         tr = payload.get("translations", {}) or {}
         pinyin, hanzi = split_target(tr.get("target", ""))
+        a = validated.get(platform_id)
+        theme = expr_themes.get(platform_id) or (a.themes if a else "")
         expressions.append({"hanzi": hanzi, "pinyin": pinyin, "french": tr.get("primary", ""),
-                            "furigana": furigana(hanzi, pinyin),
-                            "theme": expr_themes.get(platform_id) or "",
-                            "filename": wav_name(hanzi), "origin": "Lexique"})
+                            "furigana": furigana(hanzi, pinyin), "theme": theme,
+                            "filename": wav_name(hanzi), "origin": "Ajout validé" if a else "Lexique",
+                            "_order": order(a, theme, hanzi)})
     # Validated additions the platform doesn't have yet: one it received (last
     # import, the lexicon rebuilt from it) is in the lexicon, not to record.
     from .additions import on_platform_ids
 
     in_lexicon = on_platform_ids()
-    for a in LexiconAddition.objects.filter(status=LexiconAddition.STATUS_VALIDATED):
+    for a in validated.values():
         if a.platform_id in platform_words or a.platform_id in platform_expressions or a.platform_id in in_lexicon:
             continue
         hanzi = "".join(a.hanzi.split())
         if a.kind == LexiconAddition.KIND_WORD:
             words.append({"hanzi": hanzi, "pinyin": "".join(a.pinyin.split()), "french": a.french, "theme": a.themes,
                           "filename": wav_name(a.pinyin), "origin": "Ajout validé",
-                          "example": _example_from_lexicon(hanzi, lexicon_expressions)})
+                          "example": _example_from_lexicon(hanzi, lexicon_expressions), "_order": order(a, "", "")})
         else:
             expressions.append({"hanzi": a.hanzi, "pinyin": a.pinyin, "french": a.french, "theme": a.themes,
                                 "furigana": furigana(a.hanzi, a.pinyin),
-                                "filename": wav_name(hanzi), "origin": "Ajout validé"})
+                                "filename": wav_name(hanzi), "origin": "Ajout validé", "_order": order(a, "", "")})
     # A word reading like a platform word that has an audio: covered by it.
     homophones = homophones_with_audio(platform_words)
     covered = []
@@ -107,11 +126,12 @@ def to_record():
         if found:
             covered.append({**r, "homophone": homophone_label(found[1])})
     words = [r for r in words if not homophones.get(audio_key(r["pinyin"]))]
-    covered.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["pinyin"]))
-    # Priority 1: the lexicon's own entries with no audio; then the
-    # validated additions. Within each, by theme.
-    words.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["pinyin"]))
-    expressions.sort(key=lambda r: (r["origin"] != "Lexique", r["theme"].lower(), r["hanzi"]))
+    # Priority 1: the lexicon's own entries with no audio, by theme; then the
+    # validated additions, in the order they were validated (order()).
+    for rows in (words, expressions, covered):
+        rows.sort(key=lambda r: r["_order"])
+        for r in rows:
+            r.pop("_order", None)
     return words, expressions, covered, (snapshot.timestamp if snapshot else None)
 
 
@@ -120,9 +140,42 @@ def page(request):
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
     words, expressions, covered, snapshot_date = to_record()
+    # Coché « enregistré » (RecordedItem) : hors de la liste à enregistrer,
+    # dans « Enregistrés », dans l'ordre de la prise ; un élément qui n'est
+    # plus à enregistrer (son audio est sur la plateforme) n'y est plus.
+    recorded = [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")]
     return render(request, "hakkadbapp/recordings.html", {
         "title": "Mots à enregistrer", "page": "recordings", "words": words, "expressions": expressions,
-        "covered": covered, "snapshot_date": snapshot_date,
+        "covered": covered, "recorded": recorded, "snapshot_date": snapshot_date,
         "themes": sorted({r["theme"] for r in words + expressions if r["theme"]}, key=str.lower),
         "added": sum(1 for r in words + expressions if r["origin"] != "Lexique"),
     })
+
+
+def _recorded_json(r):
+    who = r.recorded_by
+    return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(),
+            "by": (who.get_full_name() or who.username) if who else ""}
+
+
+@require_POST
+def api_recorded(request):
+    """POST {kind: word|expression, filename, hanzi, pinyin, french, done: bool} :
+    coché « enregistré » (à la fin de la liste), ou décoché. Tout membre
+    connecté : c'est peut-être lui qui enregistre."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    kind, filename = data.get("kind"), str(data.get("filename") or "").strip()[:255]
+    if kind not in ("word", "expression") or not filename:
+        return JsonResponse({"error": "Élément invalide."}, status=400)
+    if not data.get("done"):
+        RecordedItem.objects.filter(kind=kind, filename=filename).delete()
+        return JsonResponse({"ok": True, "recorded": None})
+    item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
+        "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
+        "french": str(data.get("french") or "")[:500], "recorded_by": request.user})
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item)})
