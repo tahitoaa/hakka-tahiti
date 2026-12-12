@@ -581,4 +581,18 @@
   .vt-twins ul { margin: 0.3rem 0 0; padding-left: 1.1rem; list-style: disc; }
   .vt-twins li { margin: 0.1rem 0; }
   .vt-twins summary { cursor: pointer; font-weight: 600; }
+  /* Les deux diaporamas, à égalité : par caractère, par ajout. */
+  .vs-modes { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.25rem 0.2rem 0.7rem; border-radius: 9999px; background: #fff; box-shadow: inset 0 0 0 1px #E3D7C5; }
+  .vs-modes-lbl { font-size: 0.75rem; font-weight: 700; color: #8C8478; margin-right: 0.15rem; white-space: nowrap; }
+  .vs-mode { min-height: 2.2rem; padding: 0 0.9rem; border: 0; border-radius: 9999px; cursor: pointer; background: var(--color-brand, #9B1C1C); color: #fff; font-weight: 700; font-size: 0.85rem; white-space: nowrap; }
+  .vs-mode:hover { filter: brightness(1.1); }
+  /* Diaporama par caractère : l'auteur, les observations, les remarques sous la ligne. */
+  .cf-sub { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; padding: 0 0 0.2rem; font-size: 0.72rem; color: #8C8478; min-width: 0; }
+  .cf-sub > span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cf-sub .cf-who b { color: #544D45; font-weight: 600; }
+  .cf-sub .cf-obs { color: #6E655C; }
+  .cf-sub .cf-rmk { color: #6d28d9; }
+  .cf-sub .cf-rmk.is-ai { color: #7c3aed; }
+  .cf-mode { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #B5AA9B; margin-right: 0.2rem; }
+  @media (max-width: 640px) { .cf-sub { grid-column: 1 / -1; grid-row: 3; } .vs-modes-lbl { display: none; } }
 </style>

@@ -637,7 +637,7 @@ const CharReview = (() => {
         const labels = AdditionList.statusLabels();
         const missing = AdditionList.missing(a);
         const validator = AdditionList.canValidate();
-        const remark = table.openRemarks ? table.openRemarks(a.id)[0] : null;
+        const remarks = table.openRemarks ? table.openRemarks(a.id) : [];
         const sel = k === show.sel ? ' is-sel' : '';
         if (show.confirm === a.id) {
             return `<li class="cf-row is-confirm${sel}" data-cf-row="${k}" data-id="${a.id}">
@@ -660,13 +660,32 @@ const CharReview = (() => {
             <span class="hanzi cf-h">${markHanzi(a)}</span>
             <span class="cf-p">${reading ? pinyinMarked(a, char, reading) : esc(AdditionList.superscriptTones(a.pinyin)) || '<i>—</i>'}</span>
             <span class="cf-fr">${esc(a.french) || '<i class="cf-miss">français ?</i>'}${a.english ? ` <i class="cf-en" lang="en">· ${esc(a.english)}</i>` : ' <i class="cf-miss">· anglais ?</i>'}${
-                a.kind !== 'word' ? ' <small class="cf-kind">expression</small>' : ''}${
-                remark ? ` <small class="cf-ai" title="${esc(remark.text)}">${remark.by_ai ? '🤖' : '💬'} ${esc(remark.has_proposal ? `${remark.field_label} → ${remark.proposed_value}` : remark.text).slice(0, 60)}</small>` : ''}</span>
+                a.kind !== 'word' ? ' <small class="cf-kind">expression</small>' : ''}</span>
             <span class="cf-st"><i class="cf-dot is-${esc(a.status)}"></i>${esc((labels[a.status] || a.status).toLowerCase())}</span>
             <span class="cf-acts">${main}${back}
               <button type="button" class="cf-i" data-cf="edit" title="Corriger dans la Saisie (E)">✎</button>
               <button type="button" class="cf-i" data-cf="delete" ${canDelete ? '' : 'disabled'}
-                title="${canDelete ? 'Supprimer (Suppr)' : 'Seuls les validateurs suppriment un ajout validé ou rejeté'}">🗑</button></span></li>`;
+                title="${canDelete ? 'Supprimer (Suppr)' : 'Seuls les validateurs suppriment un ajout validé ou rejeté'}">🗑</button></span>
+            ${sub(a, remarks)}</li>`;
+    }
+
+    /** Sous la ligne : qui l'a saisi (et modifié), ses observations, sa
+     *  source, les remarques ouvertes (personnes et IA). */
+    function sub(a, remarks) {
+        const parts = [];
+        const who = a.by_ai ? '🤖 IA' : (a.created_by || '');
+        if (who) {
+            const changed = a.updated_by && a.updated_by !== a.created_by ? ` → <b>${esc(a.updated_by)}</b>` : '';
+            parts.push(`<span class="cf-who" title="Saisi le ${esc(new Date(a.created_at).toLocaleDateString('fr-FR'))}">✍ <b>${esc(who)}</b>${changed}</span>`);
+        }
+        if ((a.observations || '').trim()) parts.push(`<span class="cf-obs" title="${esc(a.observations)}">📝 ${esc(a.observations)}</span>`);
+        if ((a.source || '').trim()) parts.push(`<span title="Source : ${esc(a.source)}">📄 ${esc(a.source)}</span>`);
+        remarks.forEach((r) => {
+            const text = r.has_proposal ? `${r.field_label} → ${r.proposed_value}${r.text ? ` (${r.text})` : ''}` : r.text;
+            parts.push(`<span class="cf-rmk${r.by_ai ? ' is-ai' : ''}" title="${esc(`${r.by_ai ? 'IA' : r.author || '?'} : ${text}`)}">${
+                r.by_ai ? '🤖' : `💬 <b>${esc(r.author || '?')}</b> :`} ${esc(text)}</span>`);
+        });
+        return parts.length ? `<div class="cf-sub">${parts.join('')}</div>` : '';
     }
 
     /** The current character, drawn again (after a change: fresh data). */
@@ -679,7 +698,7 @@ const CharReview = (() => {
         const char = show.keys[show.pos];
         const s = sheet(char);
         const toSettle = s.readings.filter(([r]) => classify(char, r) && decisionOf(char, r)?.status !== 'accepted').length;
-        d.querySelector('#cf-title').innerHTML = `🔤 <span class="hanzi">${esc(char)}</span> <span class="cf-n">${show.pos + 1} / ${show.keys.length}</span>`;
+        d.querySelector('#cf-title').innerHTML = `<span class="cf-mode">Par caractère</span>🔤 <span class="hanzi">${esc(char)}</span> <span class="cf-n">${show.pos + 1} / ${show.keys.length}</span>`;
         d.querySelector('.cf-prog i').style.width = `${Math.round(100 * (show.pos + 1) / show.keys.length)}%`;
         d.querySelector('[data-cf-sum]').textContent = `${s.count} ajout${s.count > 1 ? 's' : ''}${toSettle ? ` · ${toSettle} lecture${toSettle > 1 ? 's' : ''} à trancher` : ''}`;
         d.querySelector('[data-cs-nav="-1"]').disabled = show.pos === 0;

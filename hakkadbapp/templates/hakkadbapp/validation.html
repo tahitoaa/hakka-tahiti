@@ -8,8 +8,11 @@
   {% include "hakkadbapp/components/members_tabs.html" %}
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div class="flex items-center gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Suivi des ajouts</h2>
-      <button type="button" id="cs-open" class="vs-open vs-open-lg" title="Les ajouts de cette étape, caractère par caractère : lectures, validation, corrections, suppression">▶ Diaporama</button>
-      <button type="button" id="vs-open" class="vs-open vs-open-alt" title="L’ancien diaporama : les ajouts un par un, en grand">Un par un</button></div>
+      <div class="vs-modes" role="group" aria-label="Diaporama">
+        <span class="vs-modes-lbl">▶ Diaporama</span>
+        <button type="button" id="cs-open" class="vs-mode" title="Une diapo par caractère : ses lectures et tous les ajouts qui l'utilisent -- lectures, validation, corrections, suppression">🔤 Par caractère</button>
+        <button type="button" id="vs-open" class="vs-mode" title="Une diapo par ajout, en grand : chaque mot ou expression l'un après l'autre">📄 Par ajout</button>
+      </div></div>
     <input id="saisie-search" type="search" placeholder="Rechercher…" aria-label="Rechercher dans les ajouts"
            class="min-h-9 w-full sm:w-72 px-3 py-1.5 border border-gray-300 rounded-md text-base bg-white focus:outline-none focus:ring-2 focus:ring-brand-gold">
   </div>

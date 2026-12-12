@@ -1501,7 +1501,7 @@ class ValidationShow {
         const esc = AdditionList.escapeHtml;
         const head = document.getElementById('vs-count');
         if (!a) { this.card.innerHTML = '<p class="vs-empty">Cet ajout n’existe plus.</p>'; return; }
-        head.innerHTML = `${esc(this.table.statusLabels[this.table.filter] || 'Ajouts')} · <b>${this.pos + 1} / ${this.ids.length}</b>`;
+        head.innerHTML = `<span class="cf-mode">Par ajout</span>${esc(this.table.statusLabels[this.table.filter] || 'Ajouts')} · <b>${this.pos + 1} / ${this.ids.length}</b>`;
         const date = new Date(a.updated_at).toLocaleDateString('fr-FR');
         const author = a.by_ai ? '🤖 IA' : esc(a.created_by || '?');
         const edited = a.updated_by && a.updated_by !== a.created_by ? `, modifié par ${esc(a.updated_by)}` : '';
