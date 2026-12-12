@@ -176,6 +176,7 @@ def _session_json(x):
     items = sorted(x.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
+            "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
                        "french": r.french, "at": r.recorded_at.isoformat(),
@@ -282,6 +283,7 @@ def api_session(request, session_id):
         return JsonResponse({"error": "Requête illisible."}, status=400)
     if data.get("action") == "delete":
         session.items.update(session=None)
+        _drop_audio(session.audio_path)
         session.delete()
         return JsonResponse({"ok": True, "session": None})
     if "remove" in data:
@@ -310,6 +312,20 @@ def api_session(request, session_id):
         _place(session, keys)
     if "order" in data:
         _place(session, [str(k) for k in data["order"] or []])
+    if "audio" in data:
+        # L'enregistrement de la séance : {path, name, size, seconds} une fois
+        # envoyé (adresse de api_session_upload), ou null pour le retirer.
+        audio = data["audio"] if isinstance(data["audio"], dict) else None
+        path = str(audio.get("path") or "") if audio else ""
+        if audio and not re.fullmatch(rf"{AUDIO_PREFIX}/prises/{session.id}/[0-9a-f]{{32}}\.wav", path):
+            return JsonResponse({"error": "Chemin audio invalide."}, status=400)
+        previous = session.audio_path
+        session.audio_path = path
+        session.audio_name = str(audio.get("name") or "")[:255] if audio else ""
+        session.audio_size = _number(audio.get("size"), int) if audio else None
+        session.audio_seconds = _number(audio.get("seconds"), float) if audio else None
+        if previous and previous != path:
+            _drop_audio(previous)
     if "status" in data:
         status = data["status"]
         if status not in dict(RecordingSession.STATUS_CHOICES):
@@ -333,7 +349,13 @@ def api_session(request, session_id):
 # ---------------------------------------------------------------------------
 
 AUDIO_PREFIX = "a-enregistrer"
-MAX_AUDIO_SECONDS = 120
+
+
+def _number(value, kind):
+    try:
+        return max(0, kind(value)) if value is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _drop_audio(path):
@@ -384,10 +406,7 @@ def api_audio_saved(request):
     item = _item_from(data, request.user)
     if item is None:
         return JsonResponse({"error": "Élément invalide."}, status=400)
-    try:
-        seconds = max(0.0, min(float(data.get("seconds") or 0), MAX_AUDIO_SECONDS))
-    except (TypeError, ValueError):
-        seconds = None
+    seconds = _number(data.get("seconds"), float)
     previous = item.audio_path
     item.audio_path, item.audio_seconds, item.audio_at = path, seconds, timezone.now()
     item.save(update_fields=["audio_path", "audio_seconds", "audio_at"])
@@ -397,18 +416,37 @@ def api_audio_saved(request):
 
 
 @require_POST
+def api_session_upload(request, session_id):
+    """POST : une adresse où envoyer (PUT) l'enregistrement de la séance
+    (.wav, joint à la prise ; puis api_session {audio: {…}})."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    if not RecordingSession.objects.filter(id=session_id).exists():
+        return JsonResponse({"error": "Prise introuvable."}, status=404)
+    path = f"{AUDIO_PREFIX}/prises/{session_id}/{uuid.uuid4().hex}.wav"
+    try:
+        return JsonResponse({"ok": True, "upload": {"url": transcripts.signed_upload_url(path), "path": path}})
+    except transcripts.StorageError as exc:
+        return JsonResponse({"error": str(exc)}, status=502)
+
+
+@require_POST
 def api_audio_urls(request):
-    """POST {items: ["word|wuk5ka1.wav", …]} : {urls: {clé: adresse signée}}
-    pour écouter ou télécharger (quelques heures)."""
+    """POST {items: ["word|wuk5ka1.wav", "prise|12", …]} : {urls: {clé:
+    adresse signée}} pour écouter ou télécharger (quelques heures) -- un
+    élément, ou l'enregistrement de la séance d'une prise."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     data = _json_body(request) or {}
     wanted = {tuple(str(k).split("|", 1)) for k in (data.get("items") or [])[:500] if "|" in str(k)}
     urls = {}
+    sessions = [int(f) for k, f in wanted if k == "prise" and f.isdigit()]
     try:
         for r in RecordedItem.objects.exclude(audio_path=""):
             if (r.kind, r.filename) in wanted:
                 urls[f"{r.kind}|{r.filename}"] = transcripts.signed_audio_url(r.audio_path)
+        for x in RecordingSession.objects.filter(id__in=sessions).exclude(audio_path=""):
+            urls[f"prise|{x.id}"] = transcripts.signed_audio_url(x.audio_path)
     except transcripts.StorageError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
     return JsonResponse({"ok": True, "urls": urls})

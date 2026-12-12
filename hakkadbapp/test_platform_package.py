@@ -223,6 +223,38 @@ class RecordingsPackageTest(TestCase):
             deleted.assert_called_with([second])
         self.assertFalse(RecordedItem.objects.exists())
 
+    def test_session_recording_attached(self):
+        """📎 L'enregistrement de la séance joint à une prise : une adresse
+        d'envoi, puis {audio}; le remplacer ou le retirer le supprime du
+        stockage, comme supprimer la déclaration."""
+        from unittest import mock
+        from . import transcripts
+        from .models import RecordingSession
+
+        post = lambda url, data: self.client.post(url, data, content_type="application/json")
+        self.client.force_login(User.objects.create_user("lecteur"))
+        x = RecordingSession.objects.create(recorded_on="2026-12-10")
+        url = f"/api/a-enregistrer/prises/{x.id}"
+        with mock.patch.object(transcripts, "signed_upload_url", side_effect=lambda p: f"https://x/{p}"), \
+             mock.patch.object(transcripts, "signed_audio_url", side_effect=lambda p: f"https://x/lire/{p}"), \
+             mock.patch.object(transcripts, "delete_objects") as deleted:
+            self.assertEqual(post("/api/a-enregistrer/prises/999/envoi", {}).status_code, 404)
+            path = post(f"{url}/envoi", {}).json()["upload"]["path"]
+            self.assertRegex(path, rf"^a-enregistrer/prises/{x.id}/[0-9a-f]{{32}}\.wav$")
+            self.assertEqual(post(url, {"audio": {"path": "a-enregistrer/prises/999/" + "0" * 32 + ".wav"}}).status_code, 400)
+            s = post(url, {"audio": {"path": path, "name": "séance.wav", "size": 1000, "seconds": 61.5}}).json()["session"]
+            self.assertEqual(s["audio"], {"name": "séance.wav", "size": 1000, "seconds": 61.5})
+            self.assertEqual(post("/api/a-enregistrer/audio/ecouter", {"items": [f"prise|{x.id}"]}).json()["urls"],
+                             {f"prise|{x.id}": f"https://x/lire/{path}"})
+            other = post(f"{url}/envoi", {}).json()["upload"]["path"]
+            post(url, {"audio": {"path": other, "name": "b.wav"}})
+            deleted.assert_called_once_with([path])
+            self.assertIsNone(post(url, {"audio": None}).json()["session"]["audio"])
+            deleted.assert_called_with([other])
+            post(url, {"audio": {"path": path, "name": "c.wav"}})
+            post(url, {"action": "delete"})
+            deleted.assert_called_with([path])
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

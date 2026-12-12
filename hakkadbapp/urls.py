@@ -116,6 +116,7 @@ urlpatterns = [
     path("api/a-enregistrer/enregistre", recordings.api_recorded, name="recordings_recorded"),
     path("api/a-enregistrer/prises", recordings.api_sessions, name="recordings_sessions"),
     path("api/a-enregistrer/prises/<int:session_id>", recordings.api_session, name="recordings_session"),
+    path("api/a-enregistrer/prises/<int:session_id>/envoi", recordings.api_session_upload, name="recordings_session_upload"),
     path("api/a-enregistrer/audio/envoi", recordings.api_audio_upload, name="recordings_audio_upload"),
     path("api/a-enregistrer/audio/enregistre", recordings.api_audio_saved, name="recordings_audio_saved"),
     path("api/a-enregistrer/audio/ecouter", recordings.api_audio_urls, name="recordings_audio_urls"),

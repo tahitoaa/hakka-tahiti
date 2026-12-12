@@ -777,6 +777,12 @@ class RecordingSession(models.Model):
     processed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
     processed_at = models.DateTimeField(null=True, blank=True)
+    # L'enregistrement de la séance (.wav joint depuis l'onglet « Prises »),
+    # dans le stockage Supabase : à découper dans Audacity.
+    audio_path = models.CharField(max_length=255, blank=True, default="")
+    audio_name = models.CharField(max_length=255, blank=True, default="")
+    audio_size = models.BigIntegerField(null=True, blank=True)
+    audio_seconds = models.FloatField(null=True, blank=True)
 
     class Meta:
         ordering = ["-recorded_on", "-id"]

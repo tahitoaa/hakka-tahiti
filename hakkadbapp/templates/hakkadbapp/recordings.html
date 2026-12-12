@@ -159,6 +159,8 @@
   .rec-session-state { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 9999px; background: #FEF3C7; color: #92400E; }
   .rec-session-state.is-processed { background: #D1FAE5; color: #065F46; }
   .rec-session-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.75rem 0.6rem; }
+  .rec-session-audio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin: 0 0.75rem 0.6rem; padding: 0.5rem 0.7rem;
+                       border-radius: 0.5rem; background: #ECFDF5; color: #065F46; font-size: 0.85rem; }
   .rec-session-notes { padding: 0 0.75rem 0.5rem; font-size: 0.85rem; color: #544D45; }
   .rec-session .rec-table { margin-bottom: 0.75rem; }
   .rec-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0 0.75rem 0.6rem; font-size: 0.85rem; color: #544D45; }
@@ -189,7 +191,7 @@
     {% if snapshot_date %}Audio du lexique d'après la plateforme au {{ snapshot_date|date:"d/m/Y" }}.{% else %}Aucun instantané de la plateforme : seuls les ajouts validés sont listés.{% endif %}
     Nom de fichier attendu : le pinyin avec les tons en chiffres pour un mot, les caractères pour une expression.
     Ordre stable : d'abord le lexique sans audio, puis les ajouts validés dans l'ordre de leur validation (un nouvel ajout vient à la fin).
-    Cochez ✓ ce qui est enregistré : l'onglet « Enregistrés » le garde dans l'ordre de la prise. À la fin de la séance, « 🎙 Déclarer l'enregistrement » en fait une prise datée : l'onglet « 🎧 Prises » liste les prises à traiter, avec leurs noms numérotés pour Audacity.
+    Cochez ✓ ce qui est enregistré : l'onglet « Enregistrés » le garde dans l'ordre de la prise. À la fin de la séance, « 🎙 Déclarer l'enregistrement » en fait une prise datée : l'onglet « 🎧 Prises » liste les prises à traiter, avec leurs noms pour Audacity (un par ligne, dans l'ordre) ; on peut y joindre les .wav.
   </p>
   <div class="flex flex-wrap gap-2">
     <label class="sr-only" for="rec-search">Rechercher</label>
@@ -201,7 +203,7 @@
     </select>
     <button type="button" id="rec-show-open" class="rec-show-btn" title="Les éléments affichés un par un, en grand, pour les enregistrer à la suite">🎙 Commencer l’enregistrement</button>
     <button type="button" id="rec-export-names" class="rec-export-btn"
-            title="Mots puis expressions (selon la recherche et le thème choisis) : un nom de fichier .wav par ligne, numéroté">⤓ Exporter les noms de fichiers</button>
+            title="Mots puis expressions (selon la recherche et le thème choisis) : un nom par ligne, sans numéro ni .wav, pour renommer dans Audacity">⤓ Exporter les noms de fichiers</button>
   </div>
   <nav class="rec-tabs" role="tablist" aria-label="Que voir">
     <a href="#mots" role="tab" data-rectab="mots">Mots <small>(<span data-count="mots">{{ words|length }}</span>)</small></a>
@@ -282,7 +284,7 @@
       <label for="rec-day" class="text-sm font-semibold text-gray-700">Prise du</label>
       <select id="rec-day" class="min-h-9 px-2 border border-gray-300 rounded-md text-sm bg-white"><option value="">tous les jours</option></select>
       <button type="button" id="rec-export-done" class="rec-export-btn"
-              title="Les noms de fichiers enregistrés (jour choisi), dans l'ordre de la prise, numérotés">⤓ Noms numérotés (Audacity)</button>
+              title="Les noms de fichiers enregistrés (jour choisi), dans l'ordre de la prise, un par ligne, sans numéro ni .wav">⤓ Noms (Audacity)</button>
       <button type="button" id="rec-declare-open" class="rec-declare-btn"
               title="Ces éléments, dans l'ordre de la prise, forment un enregistrement daté à traiter dans Audacity">🎙 Déclarer l’enregistrement</button>
     </div>
@@ -349,6 +351,19 @@
     const csrf = () => decodeURIComponent((document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '');
     const changed = () => listeners.forEach((f) => f());
     const player = new Audio();
+    /** PUT au stockage (adresse signée), avec la progression (fetch n'en a pas). */
+    function putFile(url, blob, onProgress) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', url);
+        xhr.setRequestHeader('Content-Type', 'audio/wav');
+        if (onProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve()
+          : reject(new Error(`envoi refusé (${xhr.status}) ${xhr.responseText.slice(0, 150)}`)));
+        xhr.onerror = () => reject(new Error('envoi interrompu (connexion ?)'));
+        xhr.send(blob);
+      });
+    }
     // Les prises déclarées (RecordingSession), la plus récente d'abord.
     let sessions = JSON.parse(document.getElementById('rec-sessions-data').textContent);
     async function post(url, body) {
@@ -398,10 +413,13 @@
        *  signée), puis déclaré ; l'élément est coché au passage. */
       async saveAudio(tab, i, blob, seconds) {
         const r = DATA[tab][i];
-        const item = { kind: KIND[tab], filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french };
+        return this.saveItemAudio({ kind: KIND[tab], filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french }, blob, seconds);
+      },
+      /** Le .wav d'un élément {kind, filename, hanzi, pinyin, french} (enregistré
+       *  ici, ou joint à une prise depuis un fichier). */
+      async saveItemAudio(item, blob, seconds, onProgress = null) {
         const { upload } = await post('/api/a-enregistrer/audio/envoi', item);
-        const put = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: blob });
-        if (!put.ok) throw new Error(`envoi refusé (${put.status}) ${(await put.text()).slice(0, 150)}`);
+        await putFile(upload.url, blob, onProgress);
         const { recorded } = await post('/api/a-enregistrer/audio/enregistre', { ...item, path: upload.path, seconds });
         const k = key(recorded.kind, recorded.filename);
         done.set(k, recorded);
@@ -410,6 +428,12 @@
         }));
         changed();
         return recorded;
+      },
+      /** 📎 L'enregistrement de la séance joint à la prise id (un .wav). */
+      async attachSessionAudio(id, file, seconds, onProgress = null) {
+        const { upload } = await post(`/api/a-enregistrer/prises/${id}/envoi`, {});
+        await putFile(upload.url, file, onProgress);
+        return this.updateSession(id, { audio: { path: upload.path, name: file.name, size: file.size, seconds } });
       },
       /** Adresses signées (quelques heures) des .wav : {clé: url}. */
       async audioUrls(keys) {
@@ -442,12 +466,9 @@
     };
   })();
 
-  /** Les noms de fichiers numérotés, un par ligne, les numéros sur une même largeur
-   *  (01. … 45.) : la colonne des noms reste alignée en passant de 9 à 10. */
-  window.recNumbered = (names) => {
-    const width = Math.max(2, String(names.length).length);
-    return names.map((n, i) => `${String(i + 1).padStart(width, '0')}. ${n}`).join('\r\n') + '\r\n';
-  };
+  /** Les noms pour renommer dans Audacity : un par ligne, dans l'ordre, sans
+   *  numéro ni « .wav » (Audacity ajoute l'extension à l'export). */
+  window.recNames = (names) => names.map((n) => n.replace(/\.wav$/i, '')).join('\r\n') + '\r\n';
   /** ▶ 1,4 s : écouter l'enregistrement fait depuis la page. */
   window.recPlay = (k, seconds) => `<button type="button" class="rec-play" data-play="${k.replace(/"/g, '&quot;')}" title="Écouter l’enregistrement fait depuis la page">▶${
     seconds ? ` ${seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</button>`;
@@ -773,7 +794,7 @@
 
   /* « Enregistrés » : les éléments cochés encore à envoyer (ceux dont l'audio est
      sur la plateforme ne sont plus dans les listes) et pas encore déclarés dans
-     une prise, dans l'ordre de la prise, numérotés pour le jour choisi -- comme
+     une prise, dans l'ordre de la prise, pour le jour choisi -- les noms comme
      les étiquettes d'Audacity. « 🎙 Déclarer l'enregistrement » en fait une prise. */
   (function () {
     const { DATA, KIND } = RecDone;
@@ -853,10 +874,10 @@
       b.disabled = true;
       RecDone.set(tab, Number(i), false).catch((err) => { b.disabled = false; alert(`Échec : ${err.message}`); });
     });
-    // Les noms de fichiers, un par ligne, numérotés dans l'ordre de la prise.
+    // Les noms, un par ligne, dans l'ordre de la prise, sans numéro ni .wav.
     document.getElementById('rec-export-done').addEventListener('click', () => {
       const names = shown().map(({ row }) => row.r.filename);
-      if (names.length) recDownload(recNumbered(names), `enregistres-${(day.value || 'tous').replaceAll('/', '-')}.txt`);
+      if (names.length) recDownload(recNames(names), `enregistres-${(day.value || 'tous').replaceAll('/', '-')}.txt`);
     });
     render();
   })();
@@ -877,15 +898,15 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
-    // Les noms de fichiers seuls, un par ligne, numérotés.
+    // Les noms seuls, un par ligne, sans numéro ni .wav.
     document.getElementById('rec-export-names').addEventListener('click', () => {
       const names = rows().map((r) => r.filename).filter(Boolean);
-      download(recNumbered(names), `a-enregistrer-fichiers-${today}.txt`, 'text/plain;charset=utf-8');
+      download(recNames(names), `a-enregistrer-fichiers-${today}.txt`, 'text/plain;charset=utf-8');
     });
   })();
 
   /* « 🎧 Prises » : les prises déclarées, à traiter dans Audacity puis traitées.
-     Chacune : sa liste dans l'ordre de la prise (les étiquettes numérotées),
+     Chacune : sa liste dans l'ordre de la prise (les noms des étiquettes),
      l'export des noms, « Marquer traitée », retirer un élément (de nouveau à
      déclarer) ou supprimer la déclaration. */
   (function () {
@@ -896,6 +917,19 @@
     let pick = 'to_process';
     const opened = new Set();
     const itemKey = (it) => `${it.kind}|${it.filename}`;
+    const duration = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${String(Math.round(s % 60)).padStart(2, '0')} s` : `${s.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`);
+    const bytes = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo` : `${Math.max(1, Math.round(n / 1e3))} Ko`);
+    /** Un fichier choisi -> l'élément de la prise qui porte son nom : « wuk5ka1.wav »,
+     *  « wuk5ka1 », ou avec un numéro devant (« 01-wuk5ka1.wav », export d'Audacity). */
+    function matchItem(x, name) {
+      const base = (n) => n.normalize('NFC').toLowerCase().replace(/\.wav$/i, '').trim();
+      const byName = new Map(x.items.map((it) => [base(it.filename), it]));
+      return byName.get(base(name)) || byName.get(base(name).replace(/^\d+[\s._-]*/, '')) || null;
+    }
+    async function wavSeconds(file) {
+      const info = WavRecorder.wavInfo(await file.slice(0, 65536).arrayBuffer(), file.size);
+      return info ? info.seconds : null;
+    }
     /** Ce qu'on peut insérer dans la prise x : ses propres éléments (pour les
      *  déplacer), ceux qui sont cochés sans prise, et tout ce qui reste à
      *  enregistrer (coché au passage) -- pas ceux d'une autre prise. */
@@ -931,9 +965,16 @@
           <span class="rec-session-meta">${x.items.length} fichier${x.items.length > 1 ? 's' : ''}${x.by ? ` · déclarée par ${esc(x.by)}` : ''}${
             processed && x.processed_at ? ` · traitée le ${esc(when(x.processed_at))}${x.processed_by ? ` par ${esc(x.processed_by)}` : ''}` : ''}</span></summary>
         ${x.notes ? `<p class="rec-session-notes">${esc(x.notes)}</p>` : ''}
+        ${x.audio ? `<p class="rec-session-audio">🎧 Enregistrement de la séance : <b>${esc(x.audio.name || 'audio.wav')}</b>${
+          x.audio.seconds ? ` · ${esc(duration(x.audio.seconds))}` : ''}${x.audio.size ? ` · ${esc(bytes(x.audio.size))}` : ''}
+          ${recPlay(`prise|${x.id}`, 0)}
+          <button type="button" class="rec-undo" data-get-audio title="Télécharger le .wav de la séance">⤓ Télécharger</button>
+          <button type="button" class="rec-undo" data-drop-audio title="Retirer l'enregistrement de la prise (supprimé du stockage)">Retirer</button></p>` : ''}
         <div class="rec-session-tools">
-          <button type="button" class="rec-export-btn" data-names title="Un nom de fichier par ligne, numéroté dans l'ordre de la prise : les étiquettes à poser dans Audacity">⤓ Noms numérotés (Audacity)</button>
-          ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav enregistrés depuis la page, nommés pour la plateforme, et la liste numérotée">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
+          <button type="button" class="rec-export-btn" data-attach title="L'enregistrement de la séance (à découper dans Audacity) et/ou les .wav découpés : un fichier qui porte le nom d'un élément lui est joint">📎 Joindre des .wav</button>
+          <input type="file" accept=".wav,audio/wav,audio/x-wav,audio/wave" multiple hidden data-attach-input>
+          <button type="button" class="rec-export-btn" data-names title="Un nom par ligne, dans l'ordre de la prise, sans numéro ni .wav : les étiquettes à poser dans Audacity">⤓ Noms (Audacity)</button>
+          ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav des éléments, nommés pour la plateforme, et la liste des noms dans l'ordre">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
           <button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>
           <button type="button" class="rec-export-btn" data-delete title="Les éléments redeviennent « à déclarer » dans « Enregistrés »">Supprimer la déclaration</button>
         </div>
@@ -970,6 +1011,19 @@
       if (!d) return;
       const id = Number(d.dataset.session);
       const x = RecDone.sessions().find((s) => s.id === id);
+      if (b.hasAttribute('data-attach')) { d.querySelector('[data-attach-input]').click(); return; }
+      if (b.hasAttribute('data-get-audio')) {
+        try {
+          const url = (await RecDone.audioUrls([`prise|${id}`]))[`prise|${id}`];
+          window.open(`${url}${url.includes('?') ? '&' : '?'}download=${encodeURIComponent(x.audio.name || `prise-${x.recorded_on}.wav`)}`, '_blank');
+        } catch (err) { alert(`Téléchargement impossible : ${err.message}`); }
+        return;
+      }
+      if (b.hasAttribute('data-drop-audio')) {
+        if (!confirm(`Retirer l'enregistrement « ${x.audio.name} » de la prise ? Il est supprimé du stockage.`)) return;
+        try { await RecDone.updateSession(id, { audio: null }); } catch (err) { alert(`Échec : ${err.message}`); }
+        return;
+      }
       if (b.hasAttribute('data-zip')) {
         const withAudio = x.items.filter((it) => it.audio), missing = x.items.length - withAudio.length;
         if (missing && !confirm(`${missing} élément${missing > 1 ? 's' : ''} sans enregistrement fait depuis la page : le zip ne contiendra que les ${withAudio.length} autres. Continuer ?`)) return;
@@ -984,7 +1038,7 @@
             if (!res.ok) throw new Error(`${it.filename} : ${res.status}`);
             files.push({ name: it.filename, data: new Uint8Array(await res.arrayBuffer()) });
           }
-          files.push({ name: 'liste-numerotee.txt', data: new TextEncoder().encode(recNumbered(x.items.map((it) => it.filename))) });
+          files.push({ name: 'liste.txt', data: new TextEncoder().encode(recNames(x.items.map((it) => it.filename))) });
           const label = `${x.recorded_on}${x.label ? `-${x.label}` : ''}`.replace(/[^\p{L}\p{N}_-]+/gu, '-');
           const a = document.createElement('a');
           a.href = URL.createObjectURL(new Blob([WavRecorder.zip(files)], { type: 'application/zip' }));
@@ -1001,7 +1055,7 @@
       }
       if (b.hasAttribute('data-names')) {
         const label = `${x.recorded_on}${x.label ? `-${x.label}` : ''}`.replace(/[^\p{L}\p{N}_-]+/gu, '-');
-        recDownload(recNumbered(x.items.map((it) => it.filename)), `prise-${label}.txt`);
+        recDownload(recNames(x.items.map((it) => it.filename)), `prise-${label}.txt`);
         return;
       }
       if (b.dataset.after) {
@@ -1030,6 +1084,51 @@
         b.disabled = false;
         alert(`Échec : ${err.message}`);
       }
+    });
+    // 📎 Joindre des .wav : un fichier au nom d'un élément devient le sien ; un
+    // seul autre fichier devient l'enregistrement de la séance.
+    box.addEventListener('change', async (e) => {
+      const input = e.target.closest('[data-attach-input]');
+      if (!input || !input.files.length) return;
+      const d = input.closest('[data-session]'), id = Number(d.dataset.session);
+      const x = RecDone.sessions().find((s) => s.id === id);
+      const files = [...input.files];
+      input.value = '';
+      const notWav = files.filter((f) => !/\.wav$/i.test(f.name));
+      if (notWav.length) { alert(`Seuls les .wav sont acceptés : ${notWav.map((f) => f.name).join(', ')}.`); return; }
+      const forItems = [], others = [];
+      files.forEach((f) => { const it = matchItem(x, f.name); if (it) forItems.push({ f, it }); else others.push(f); });
+      if (others.length > 1) {
+        alert(`${others.length} fichiers ne portent le nom d'aucun élément de la prise (${others.map((f) => f.name).join(', ')}) : un seul peut être l'enregistrement de la séance.`);
+        return;
+      }
+      const lines = [];
+      if (forItems.length) lines.push(`${forItems.length} fichier${forItems.length > 1 ? 's' : ''} joint${forItems.length > 1 ? 's' : ''} à ${forItems.length > 1 ? 'leurs éléments' : 'son élément'}${
+        forItems.some(({ it }) => it.audio) ? ' (remplace l’audio existant)' : ''}`);
+      if (others.length) lines.push(`« ${others[0].name} » (${bytes(others[0].size)}) comme enregistrement de la séance${x.audio ? ', à la place de « ' + x.audio.name + ' »' : ''}`);
+      if (!confirm(`Prise du ${day(x.recorded_on)} :\n- ${lines.join('\n- ')}\n\nEnvoyer ?`)) return;
+      const button = d.querySelector('[data-attach]'), label = button.textContent;
+      button.disabled = true;
+      const failed = [];
+      const total = files.length;
+      let n = 0;
+      const progress = (p) => { button.textContent = `⤒ ${n + 1} / ${total} · ${Math.round(p * 100)} %`; };
+      for (const { f, it } of forItems) {
+        progress(0);
+        try {
+          await RecDone.saveItemAudio({ kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french },
+                                      f, await wavSeconds(f), progress);
+        } catch (err) { failed.push(`${f.name} : ${err.message}`); }
+        n += 1;
+      }
+      if (others.length) {
+        progress(0);
+        try { await RecDone.attachSessionAudio(id, others[0], await wavSeconds(others[0]), progress); } catch (err) { failed.push(`${others[0].name} : ${err.message}`); }
+      }
+      button.disabled = false;
+      button.textContent = label;
+      render();
+      if (failed.length) alert(`Envoi raté :\n${failed.join('\n')}`);
     });
     // La liste des candidats n'est remplie qu'à la saisie (des centaines de mots).
     box.addEventListener('focusin', (e) => {

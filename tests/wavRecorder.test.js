@@ -50,3 +50,10 @@ test("zip: an archive unzip can read, UTF-8 names", (t) => {
   }
   assert.equal(listing, "wuk5ka1.wav:010203|我爱屋家.wav:" + Buffer.from("hakka").toString("hex"));
 });
+
+test("wavInfo: format and duration from the header, null for another file", () => {
+  const W = load();
+  const buf = W.encodeWav([new Float32Array(48000 * 2)], 48000);   // 2 s
+  assert.deepEqual({ ...W.wavInfo(buf.slice(0, 64), buf.byteLength) }, { channels: 1, sampleRate: 48000, bits: 16, seconds: 2 });
+  assert.equal(W.wavInfo(new TextEncoder().encode("ID3 not a wave file").buffer), null);
+});

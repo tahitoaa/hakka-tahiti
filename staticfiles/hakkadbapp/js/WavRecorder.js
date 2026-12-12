@@ -158,6 +158,30 @@ class WavRecorder {
         return buffer;
     }
 
+    /** L'en-tête d'un .wav (les premiers Ko suffisent) : { channels,
+     *  sampleRate, bits, seconds } ou null si ce n'en est pas un. La durée
+     *  vient de la taille du bloc « data » ; dataSize : la taille du fichier
+     *  quand l'en-tête l'ignore (0 ou 0xFFFFFFFF, enregistrement en flux). */
+    static wavInfo(buffer, fileSize = 0) {
+        const view = new DataView(buffer);
+        const text = (o) => String.fromCharCode(view.getUint8(o), view.getUint8(o + 1), view.getUint8(o + 2), view.getUint8(o + 3));
+        if (buffer.byteLength < 12 || text(0) !== 'RIFF' || text(8) !== 'WAVE') return null;
+        let offset = 12, fmt = null;
+        while (offset + 8 <= buffer.byteLength) {
+            const id = text(offset), size = view.getUint32(offset + 4, true);
+            if (id === 'fmt ' && offset + 24 <= buffer.byteLength) {
+                fmt = { channels: view.getUint16(offset + 10, true), sampleRate: view.getUint32(offset + 12, true),
+                        byteRate: view.getUint32(offset + 16, true), bits: view.getUint16(offset + 22, true) };
+            }
+            if (id === 'data' && fmt) {
+                const data = size && size !== 0xFFFFFFFF ? size : Math.max(0, fileSize - offset - 8);
+                return { channels: fmt.channels, sampleRate: fmt.sampleRate, bits: fmt.bits, seconds: fmt.byteRate ? data / fmt.byteRate : 0 };
+            }
+            offset += 8 + size + (size % 2);
+        }
+        return null;
+    }
+
     static crc32(bytes) {
         if (!WavRecorder.CRC_TABLE) {
             WavRecorder.CRC_TABLE = new Uint32Array(256).map((_, n) => {
