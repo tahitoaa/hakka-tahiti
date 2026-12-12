@@ -2255,6 +2255,50 @@ document.addEventListener('DOMContentLoaded', () => {
             else window.validationShow?.open();
         }
     });
+    // « Validés » : un ajout identique à une entrée du lexique (mêmes caractères,
+    // même pinyin, un sens commun) qui n'y a jamais été relié -- reçu par e-reo
+    // avant que l'import sache les relier, ou déjà présent : il y est déjà. Un
+    // validateur les passe « Sur e-reo » (addition_duplicates.lexicon_twins) :
+    // ils sortent de « Validés » et du prochain export.
+    const twinsBox = $('vt-twins');
+    let twins = [];
+    const showTwins = () => {
+        if (!twinsBox) return;
+        const waiting = new Set(table.additions.filter((a) => a.status === 'validated' && !a.on_platform).map((a) => a.id));
+        const list = twins.filter((t) => waiting.has(t.id));
+        twinsBox.hidden = table.filter !== 'validated' || !list.length;
+        if (twinsBox.hidden) return;
+        const esc = AdditionList.escapeHtml, n = list.length, s = n > 1 ? 's' : '';
+        const where = { word: 'mot', expression: 'expression' };
+        twinsBox.innerHTML = `<div class="vt-twins-head"><span>☁ <b>${n} ajout${s} validé${s}</b> identique${s} à une entrée du lexique
+            (mêmes caractères, même pinyin, même sens) : ${n > 1 ? 'ils y sont' : 'il y est'} déjà.</span>
+            ${AdditionList.canValidate()
+        ? `<button type="button" class="saisie-btn saisie-btn-neutral" data-twins-link title="Les relier à leur entrée du lexique : ils passent à l’étape « Sur e-reo » et ne seront pas exportés une seconde fois">☁ Passer « Sur e-reo » (${n})</button>`
+        : '<span>Un validateur peut les passer « Sur e-reo ».</span>'}</div>
+            <details><summary>Voir la liste</summary><ul>${list.map((t) => `<li><span class="hanzi">${esc(AdditionList.platformHanzi(t.hanzi))}</span>
+              ${esc(AdditionList.superscriptTones(t.pinyin))} — ${esc(t.french)} <small>= lexique (${where[t.lexicon.type] || t.lexicon.type}, id ${esc(t.lexicon.platform_id)}) : ${esc(t.lexicon.french)}</small></li>`).join('')}</ul></details>`;
+    };
+    if (twinsBox) {
+        table.loaded.then(() => AdditionList.request('/api/ajouts/doublons-lexique', {}))
+            .then((d) => { twins = d.twins || []; showTwins(); }).catch(() => {});   // lecteurs : pas de bandeau
+        table.el.filters.addEventListener('click', () => setTimeout(showTwins));
+        twinsBox.addEventListener('click', (e) => {
+            const b = e.target.closest('[data-twins-link]');
+            if (!b) return;
+            const ids = twins.map((t) => t.id);
+            AdditionList.whileBusy(b, 'Passage…', async () => {
+                try {
+                    const { linked } = await AdditionList.request('/api/ajouts/doublons-lexique', { link: ids });
+                    twins = twins.filter((t) => !linked.includes(t.id));
+                    await table.load();
+                    showTwins();
+                    table.setStatus(`☁ ${linked.length} ajout${linked.length > 1 ? 's' : ''} passé${linked.length > 1 ? 's' : ''} « Sur e-reo ».`);
+                } catch (err) {
+                    table.setStatus(`Échec : ${err.message}`, true);
+                }
+            });
+        });
+    }
     document.querySelectorAll('[data-new-words]').forEach((btn) =>
         btn.addEventListener('click', () => table.aiNewWords(btn.dataset.newWords, btn)));
 

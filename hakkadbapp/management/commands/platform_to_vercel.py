@@ -251,6 +251,10 @@ def run_import(words, expressions, themes, source, rows=None):
         # Validated additions e-reo received under its own id take that id.
         from hakkadbapp.platform_package import relink_additions
         linked = relink_additions(words, expressions)
+        # ... and those identical to a lexicon entry (same characters, pinyin
+        # and sense) they were never linked to: « Sur e-reo » too.
+        from hakkadbapp.addition_duplicates import relink_to_lexicon
+        linked += len(relink_to_lexicon())
     return {"linked": linked,
         "words": word_result["rows_imported"], "pronunciations": word_result["pronunciations"],
         "expressions": expression_result["rows_imported"], "moved": moved, "orphaned": orphaned,

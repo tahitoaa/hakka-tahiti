@@ -23,6 +23,11 @@ Each match gets a relation (classify), most serious first:
                 meaning. A one-syllable pinyin alone is not reported:
                 homophones are the rule, not a duplicate.
   "sense_en"    an English sense in common only.
+An addition the platform received (its platform_id is in the lexicon: the
+« Sur e-reo » step) is its lexicon entry now: neither reported nor compared
+with. A validated addition whose exact duplicate is a lexicon entry it was
+never linked to can be linked to it (lexicon_twins, relink_to_lexicon):
+it moves from « Validés » to « Sur e-reo ».
 Levels (colours): "exact"; "strong" (translation, reading, spelling);
 "weak" (synonym, homophone, sense_en). An addition takes the relation and
 level of its most serious match."""
@@ -30,11 +35,13 @@ import re
 from collections import defaultdict
 
 from django.db.models import Prefetch
+from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.gzip import gzip_page
+from django.views.decorators.http import require_POST
 
 from .models import Expression, LexiconAddition, Word, WordPronunciation, to_simp
-from .permissions import editor_required, is_editor
+from .permissions import editor_required, is_editor, is_validator
 from .text_to_words import split_rendering
 
 SCOPE = (LexiconAddition.STATUS_DRAFT, LexiconAddition.STATUS_REVIEW, LexiconAddition.STATUS_VALIDATED)
@@ -102,15 +109,19 @@ def _items():
     word_prons = WordPronunciation.objects.select_related("pronunciation__initial", "pronunciation__final", "pronunciation__tone")
     for w in Word.objects.prefetch_related(Prefetch("wordpronunciation_set", queryset=word_prons)):
         items.append({"type": "word", "id": w.id, "kind": "word", "hanzi": w.char(), "pinyin": w.pinyin(),
-                      "french": w.french or "", "english": w.english or ""})
+                      "french": w.french or "", "english": w.english or "", "platform_id": w.platform_id})
     for e in Expression.objects.all():
         pinyin, hanzi = split_rendering(e.rendering or "")
         items.append({"type": "expression", "id": e.id, "kind": "expression", "hanzi": hanzi or e.text or "",
-                      "pinyin": pinyin, "french": e.french or "", "english": e.english or ""})
+                      "pinyin": pinyin, "french": e.french or "", "english": e.english or "", "platform_id": e.platform_id})
     for a in LexiconAddition.objects.all():
         items.append({"type": "addition", "id": a.id, "kind": a.kind, "hanzi": a.hanzi, "pinyin": a.pinyin,
-                      "french": a.french, "english": a.english, "status": a.status, "ai_pending": a.ai_pending})
+                      "french": a.french, "english": a.english, "status": a.status, "ai_pending": a.ai_pending,
+                      "platform_id": a.platform_id})
+    # Received by the platform: the addition is its lexicon entry now (« Sur e-reo »).
+    in_lexicon = {it["platform_id"] for it in items if it["type"] != "addition" and it["platform_id"]}
     for it in items:
+        it["_received"] = it["type"] == "addition" and it["platform_id"] in in_lexicon
         it["_hanzi"] = hanzi_key(it["hanzi"])
         it["_pinyin"], it["_syllables"] = pinyin_key(it["pinyin"])
         it["_fr"] = senses(it["french"], FR_ARTICLES)
@@ -135,7 +146,8 @@ def report():
 
     out = {}
     for k, it in enumerate(items):
-        if it["type"] != "addition" or it["status"] not in SCOPE or (it["ai_pending"] and it["status"] == LexiconAddition.STATUS_DRAFT):
+        if (it["type"] != "addition" or it["status"] not in SCOPE or it["_received"]
+                or (it["ai_pending"] and it["status"] == LexiconAddition.STATUS_DRAFT)):
             continue
         found = defaultdict(set)
         for j in index["hanzi"].get(it["_hanzi"], []) if it["_hanzi"] else []:
@@ -152,8 +164,8 @@ def report():
         matches = []
         for j, fields in found.items():
             other = items[j]
-            if other["type"] == "addition" and other.get("ai_pending") and other["status"] == LexiconAddition.STATUS_DRAFT:
-                continue
+            if other["type"] == "addition" and (other["_received"] or (other.get("ai_pending") and other["status"] == LexiconAddition.STATUS_DRAFT)):
+                continue      # received: its lexicon entry is already among the matches
             relation = classify(it, other, fields)
             if not relation:
                 continue
@@ -170,6 +182,79 @@ def report():
         out[it["id"]] = {"level": matches[0]["level"], "relation": matches[0]["relation"],
                          "count": len(matches), "matches": matches[:MAX_MATCHES]}
     return out
+
+
+def _fields(a, b):
+    fields = set()
+    if a["_hanzi"] and a["_hanzi"] == b["_hanzi"]:
+        fields.add("hakka")
+    if a["_pinyin"] and a["_pinyin"] == b["_pinyin"]:
+        fields.add("pinyin")
+    if a["_fr"] & b["_fr"]:
+        fields.add("french")
+    if a["_en"] & b["_en"]:
+        fields.add("english")
+    return fields
+
+
+def lexicon_twins():
+    """[(addition, lexicon item)] : the validated additions not received yet
+    whose exact duplicate (same kind, characters and pinyin, a sense in
+    common or none to compare) is one lexicon entry -- only one, and not
+    already the platform_id of another addition."""
+    items = _items()
+    lexicon = defaultdict(list)
+    for it in items:
+        if it["type"] != "addition" and it["platform_id"] and it["_hanzi"] and it["_pinyin"]:
+            lexicon[(it["kind"], it["_hanzi"], it["_pinyin"])].append(it)
+    taken = {it["platform_id"] for it in items if it["type"] == "addition" and it["platform_id"]}
+    out = []
+    for it in items:
+        if it["type"] != "addition" or it["status"] != LexiconAddition.STATUS_VALIDATED or it["_received"]:
+            continue
+        twins = [x for x in lexicon.get((it["kind"], it["_hanzi"], it["_pinyin"]), [])
+                 if classify(it, x, _fields(it, x)) == "exact"]
+        if len(twins) == 1 and twins[0]["platform_id"] not in taken:
+            taken.add(twins[0]["platform_id"])
+            out.append((it, twins[0]))
+    return out
+
+
+def relink_to_lexicon(ids=None):
+    """Each lexicon twin (lexicon_twins) takes the platform_id of its entry:
+    « Sur e-reo », out of « Validés » (and of the next export). `ids`: only
+    these additions. Returns the additions linked [(id, platform_id)]."""
+    linked = []
+    with transaction.atomic():
+        for it, twin in lexicon_twins():
+            if ids is not None and it["id"] not in ids:
+                continue
+            LexiconAddition.objects.filter(id=it["id"]).update(platform_id=twin["platform_id"])
+            linked.append((it["id"], twin["platform_id"]))
+    return linked
+
+
+@require_POST
+@editor_required
+def api_lexicon_twins(request):
+    """POST {} : les ajouts validés doublons exacts d'une entrée du lexique
+    (sans rien changer) ; {link: [ids]} : les relie à leur entrée (« Sur
+    e-reo »). Relier : validateurs seulement."""
+    import json
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    if "link" in data:
+        if not is_validator(request.user):
+            return JsonResponse({"error": "Seuls les validateurs (groupe « Validateurs ») peuvent faire passer un ajout « Sur e-reo »."}, status=403)
+        ids = {int(i) for i in data["link"] or [] if str(i).isdigit()}
+        return JsonResponse({"ok": True, "linked": [i for i, _p in relink_to_lexicon(ids)]})
+    return JsonResponse({"ok": True, "twins": [
+        {"id": it["id"], "hanzi": it["hanzi"], "pinyin": it["pinyin"], "french": it["french"],
+         "lexicon": {"type": tw["type"], "id": tw["id"], "platform_id": tw["platform_id"], "hanzi": tw["hanzi"],
+                     "pinyin": tw["pinyin"], "french": tw["french"]}}
+        for it, tw in lexicon_twins()]}, json_dumps_params={"ensure_ascii": False})
 
 
 @gzip_page
