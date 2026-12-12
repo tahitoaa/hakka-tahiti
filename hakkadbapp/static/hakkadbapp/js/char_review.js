@@ -589,12 +589,21 @@ const CharReview = (() => {
         setTimeout(() => { slide(message); card.classList.remove('is-changing'); card.querySelector('.cf-main')?.scrollTo(0, 0); }, 120);
     }
 
+    /** « 屋家 wuk5ga1 — maison » (char_review.py) -> caractères, pinyin, sens. */
+    function example(text) {
+        const m = /^(\S+)\s+(\S+)\s+—\s*(.*)$/.exec(String(text || ''));
+        if (!m) return `<li><span class="hanzi">${esc(text)}</span></li>`;
+        return `<li title="${esc(`${m[1]} ${sup(m[2])} — ${m[3]}`)}"><span class="hanzi cf-ex-h">${esc(AdditionList.platformHanzi(m[1]))}</span>
+            <span class="cf-ex-p">${esc(sup(m[2]))}</span><span class="cf-ex-f">${esc(m[3])}</span></li>`;
+    }
+
     function lexiconSide(char) {
         const info = data.chars[char] || {};
         const words = info.words || {};
         const lexicon = (data.lexicon[char] || []).map((r) => {
             const w = words[r];
-            return `<li><b>${esc(sup(r))}</b> <span class="hanzi">${esc((w?.words || []).slice(0, 2).join(' '))}</span>${w ? ` <small>· ${w.count}</small>` : ''}</li>`;
+            return `<li class="cf-lexr"><div class="cf-lexh"><b>${esc(sup(r))}</b>${w ? `<span class="cf-cnt">${w.count} mot${w.count > 1 ? 's' : ''}</span>` : ''}</div>
+                ${w?.words?.length ? `<ul class="cf-ex">${w.words.slice(0, 2).map(example).join('')}</ul>` : ''}</li>`;
         }).join('');
         let dicts = '';
         if (withDictionaries) {
@@ -606,19 +615,19 @@ const CharReview = (() => {
             });
             dicts = [...grouped].map(([wenfa, list]) => {
                 const title = list.map((s) => `${s.source} : ${s.raw}${s.doubtful ? ' (⚠ douteuse)' : ''}`).join('\n');
-                return `<span title="${esc(title)}"${list.every((s) => s.doubtful) ? ' class="is-doubt"' : ''}><b>${esc(wenfa.startsWith('?') ? wenfa.slice(1) : sup(wenfa))}</b> <small>${
-                    esc(list.map((s) => s.source.split(' ')[0]).join(', '))}</small></span>`;
-            }).join(' · ') || '<small>aucun</small>';
+                return `<span class="cf-chip${list.every((s) => s.doubtful) ? ' is-doubt' : ''}" title="${esc(title)}"><b>${esc(wenfa.startsWith('?') ? wenfa.slice(1) : sup(wenfa))}</b> ${
+                    esc(list.map((s) => s.source.split(' ')[0]).join(', '))}</span>`;
+            }).join('') || '<small>aucun</small>';
         }
         const next = show.keys.slice(show.pos + 1, show.pos + 4);
         return `<aside class="cf-side">
-            <div class="hanzi cf-big">${esc(char)}</div>
-            <div class="cf-side-txt">
-              ${info.mandarin || info.meaning ? `<div class="cf-uh">${info.mandarin ? `<b>${esc(info.mandarin)}</b> ` : ''}${esc(info.meaning || '')}</div>` : ''}
-              <div class="cf-lex"><span class="cf-lbl">Lexique</span>${lexicon ? `<ul>${lexicon}</ul>` : '<span class="cr-none">absent du lexique</span>'}</div>
-              ${withDictionaries ? `<div class="cf-lex cf-dicts"><span class="cf-lbl">Dictionnaires</span><div>${dicts}</div></div>` : ''}
+            <div class="cf-id">
+              <div class="hanzi cf-big">${esc(char)}</div>
+              ${info.mandarin || info.meaning ? `<div class="cf-uh">${info.mandarin ? `<b>${esc(info.mandarin)}</b>` : ''}${info.meaning ? `<span>${esc(info.meaning)}</span>` : ''}</div>` : ''}
             </div>
-            ${next.length ? `<div class="cf-next">Ensuite <span class="hanzi">${esc(next.join(' '))}</span></div>` : ''}
+            <section class="cf-sec"><h3 class="cf-lbl">Lexique</h3>${lexicon ? `<ul class="cf-lex">${lexicon}</ul>` : '<span class="cr-none">absent du lexique</span>'}</section>
+            ${withDictionaries ? `<section class="cf-sec cf-dicts"><h3 class="cf-lbl">Dictionnaires</h3><div class="cf-chips">${dicts}</div></section>` : ''}
+            ${next.length ? `<div class="cf-next"><span class="cf-lbl">Ensuite</span><span class="cf-chips">${next.map((c) => `<span class="cf-chip hanzi">${esc(c)}</span>`).join('')}</span></div>` : ''}
           </aside>`;
     }
 
