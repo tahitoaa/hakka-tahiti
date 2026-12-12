@@ -150,8 +150,23 @@
      get clipped or crowd neighbouring lines on narrow mobile viewports,
      and font-smoothing keeps the thin strokes crisp instead of blurry on
      high-DPI mobile screens. */
+  /* La police des caractères ne sert qu'aux caractères : « HakkaHanzi » est
+     la même famille (KaiTi, puis Song) limitée aux blocs CJK (unicode-range).
+     Le pinyin et le français mêlés à des caractères dans un même élément
+     .hanzi (« 毛 mao² — poils ») prennent donc la police du texte, jamais
+     la calligraphie ; les caractères gardent KaiTi. Les noms de la liste
+     d'origine suivent les polices latines : un appareil où local() ne
+     trouve rien retombe sur eux, comme avant. */
+  @font-face {
+    font-family: "HakkaHanzi";
+    src: local("Kaiti SC"), local("KaitiSC-Regular"), local("STKaiti"), local("STKaitiSC-Regular"), local("KaiTi"), local("SimKai"),
+         local("Songti SC"), local("STSongti-SC-Regular"), local("SimSun"), local("SimSun-ExtB"),
+         local("Noto Serif SC"), local("NotoSerifSC-Regular"), local("Noto Serif CJK SC"), local("NotoSerifCJKsc-Regular");
+    unicode-range: U+2E80-2FDF, U+3000-303F, U+3100-312F, U+31A0-31BF, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF00-FFEF, U+20000-3134F;
+  }
   .hanzi {
-    font-family: "KaiTi", "STKaiti", "Kaiti SC", "SimSun-ExtB", "SimSun", "Songti SC", "Noto Serif SC", serif;
+    font-family: "HakkaHanzi", "Helvetica Neue", Helvetica, Arial, Roboto, "Segoe UI", "DejaVu Sans", "Liberation Sans",
+                 "KaiTi", "STKaiti", "Kaiti SC", "SimSun-ExtB", "SimSun", "Songti SC", "Noto Serif SC", serif;
     font-weight: 600;
     /* !important: several pages pair this class with a Tailwind text-size
        utility on the same element (e.g. class="hanzi text-base") -- without

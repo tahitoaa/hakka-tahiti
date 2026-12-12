@@ -2117,7 +2117,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!d) { box.innerHTML = ''; return; }
         const fresh = d.words.filter((w) => !w.known);
         box.innerHTML = `<div class="hd-box">
-            ${d.entries.map((e) => `<div class="hd-entry"><b>${esc(e.reading)}</b> ${esc((e.senses || []).join(' ; ') || e.text).slice(0, 300)}</div>`).join('')}
+            ${d.entries.map((e) => `<div class="hd-entry"><b>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(e.reading) : e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text).slice(0, 300)}</div>`).join('')}
             <div class="hd-bar"><span class="text-sm">${d.words.length} mot${d.words.length > 1 ? 's' : ''} cité${d.words.length > 1 ? 's' : ''}, ${fresh.length} absent${fresh.length > 1 ? 's' : ''} du lexique</span>
               <button type="button" class="saisie-btn saisie-btn-ai" id="hd-create"></button></div>
             <div class="vt-wrap"><table class="vt-table no-auto-csv"><thead><tr><th class="vt-check"></th><th class="vt-hk">Caractères</th><th class="vt-hk">Pinyin</th>

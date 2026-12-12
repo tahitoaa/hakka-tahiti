@@ -719,7 +719,7 @@
             const mixed = this.entry.mixed();
             const type = this.wordType();
             this.el.preview.innerHTML = mixed.hanzi
-                ? `${escapeHtml(mixed.pinyin)} <span class="hanzi">${escapeHtml(mixed.hanzi)}</span>${type ? ` <i>(${escapeHtml(type)})</i>` : ''}` : '';
+                ? `${escapeHtml((typeof Romanization !== 'undefined' ? Romanization.display(mixed.pinyin) : mixed.pinyin))} <span class="hanzi">${escapeHtml(mixed.hanzi)}</span>${type ? ` <i>(${escapeHtml(type)})</i>` : ''}` : '';
         }
 
         /** The word's type (« emprunt anglais », or the one typed after

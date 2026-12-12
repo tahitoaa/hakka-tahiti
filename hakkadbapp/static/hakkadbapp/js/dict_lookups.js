@@ -33,7 +33,7 @@
             <tbody>${entries.map((e, k) => `<tr class="${e.kind === 'caractère' ? 'lk-head' : ''}">
               <td class="sx-char"><a class="hanzi" href="/hanzi/${encodeURIComponent([...e.hanzi][0])}/">${esc(e.hanzi)}</a>
                 ${e.kind === 'caractère' ? '' : charsLine(chars[k])}</td>
-              <td>${esc(e.reading)}</td><td class="sx-en">${esc(e.french)}</td><td class="sx-legend">${esc(KIND[e.kind] || e.kind)}</td></tr>`).join('')}</tbody></table></div>`;
+              <td>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(e.reading) : e.reading))}</td><td class="sx-en">${esc(e.french)}</td><td class="sx-legend">${esc(KIND[e.kind] || e.kind)}</td></tr>`).join('')}</tbody></table></div>`;
     }
     function renderRey() {
         const box = $('rey-result');
@@ -194,7 +194,7 @@
             ? hdx.list.map((c) => `<button type="button" class="sx-chip hdx-cand" role="option" aria-selected="false"
                 data-hdx-simp="${esc(c.simp)}" data-hdx-trad="${esc(c.trad)}" title="${esc(c.src)}">
                 <span class="hanzi">${esc(c.simp)}</span>${c.trad !== c.simp ? `<span class="hanzi">${esc(c.trad)}</span>` : ''}
-                <small>${esc(c.reading)} · ${esc(c.src)}</small></button>`).join('')
+                <small>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(c.reading) : c.reading))} · ${esc(c.src)}</small></button>`).join('')
             : '<span class="sx-legend">Aucun caractère pour cette lecture.</span>';
         if (hdx.list.length === 1) choose(hdx.list[0].simp, hdx.list[0].trad);
     }
@@ -216,12 +216,12 @@
         await busy($('hdx-go'), 'Recherche…', async () => {
             try {
                 const d = await request(`/api/hakkadict?q=${encodeURIComponent(q)}`);
-                box.innerHTML = `${d.entries.map((e) => `<div class="hd-entry"><b>${esc(e.reading)}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`).join('')}
+                box.innerHTML = `${d.entries.map((e) => `<div class="hd-entry"><b>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(e.reading) : e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`).join('')}
                     <p class="sx-legend">${d.words.length} mots parlés cités, ${d.words.filter((w) => !w.known).length} absents du lexique.
                       Pour en faire des suggestions : onglet <a class="underline" href="/suggestions-ia/">🤖 IA</a>.</p>
                     <div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Pinyin (déduit)</th><th>Sens (dictionnaire)</th><th>Lexique</th></tr></thead>
                     <tbody>${d.words.map((w) => `<tr><td class="sx-char"><span class="hanzi">${esc(w.hanzi)}</span>${w.trad !== w.hanzi ? `<small class="hanzi">${esc(w.trad)}</small>` : ''}</td>
-                      <td>${esc(w.pinyin) || '<span class="sx-none">—</span>'}${w.note ? `<div class="sx-legend">${esc(w.note)}</div>` : ''}</td>
+                      <td>${esc((typeof Romanization !== 'undefined' ? Romanization.display(w.pinyin) : w.pinyin)) || '<span class="sx-none">—</span>'}${w.note ? `<div class="sx-legend">${esc(w.note)}</div>` : ''}</td>
                       <td class="sx-en" lang="zh">${esc(w.definition)}</td><td>${w.known ? '✓ connu' : 'nouveau'}</td></tr>`).join('')}</tbody></table></div>`;
             } catch (err) {
                 box.textContent = `Échec : ${err.message}`;

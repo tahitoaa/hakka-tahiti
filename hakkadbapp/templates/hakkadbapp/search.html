@@ -1,5 +1,5 @@
 {% extends "hakkadbapp/base.html" %}
-{% load static %}
+{% load static pronunciation_tags %}
 
 {% block content %}
 {% comment %}
@@ -178,7 +178,7 @@
             <table class="th-table no-auto-csv"><tbody>
               {% for w in theme.words %}{% with hz=w.char %}
               <tr><td class="hanzi">{% if hz %}<a href="{% url 'hanzi' hz|first %}">{{ hz }}</a>{% else %}—{% endif %}</td>
-                <td class="th-py">{{ w.pinyin }}</td><td>{{ w.french|default:"" }}</td></tr>
+                <td class="th-py">{{ w.pinyin|tones }}</td><td>{{ w.french|default:"" }}</td></tr>
               {% endwith %}{% endfor %}
             </tbody></table></div>
           {% endif %}

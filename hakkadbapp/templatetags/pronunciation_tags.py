@@ -65,3 +65,13 @@ def romanize(initial, final, tone="", system_id=None):
     """A single system, for places that need plain text (default system
     when `system_id` is omitted)."""
     return romanization.romanize(initial, final, tone, system_id)
+
+
+_SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+
+
+@register.filter
+def tones(pinyin):
+    """« wuk5ka1 » -> « wuk⁵ka¹ » : les tons toujours en exposants."""
+    import re
+    return re.sub(r"(?i)([a-zü])([0-8])(?![0-9])", lambda m: m.group(1) + _SUP[int(m.group(2))], str(pinyin or ""))

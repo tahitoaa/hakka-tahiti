@@ -67,7 +67,7 @@ const TranscriptDocument = {
             const lines = [
                 hanzi ? `<div class="tr-hanzi" lang="zh">${this.escape(hanzi)}</div>`
                     : `<div class="tr-raw">${this.escape(s.transcript || '—')}</div>`,
-                hanzi && s.pinyin ? `<div class="tr-pinyin">${this.escape(s.pinyin)}</div>` : '',
+                hanzi && s.pinyin ? `<div class="tr-pinyin">${this.escape((typeof Romanization !== 'undefined' ? Romanization.display(s.pinyin) : s.pinyin))}</div>` : '',
                 s.translation ? `<div class="tr-fr" lang="fr">${this.escape(s.translation)}</div>` : '',
             ].join('');
             return `<li class="tr-seg" data-i="${i}" style="--c:${this.color(s.speaker)}">

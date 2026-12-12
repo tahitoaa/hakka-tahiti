@@ -245,7 +245,7 @@
             this.container.innerHTML = `
                 <div class="ga">
                   <div class="ga-sentence"><span class="gr-hanzi" lang="zh">${esc(s.hanzi)}</span>
-                    ${s.pinyin ? `<span class="gr-pinyin">${esc(s.pinyin)}</span>` : ''}
+                    ${s.pinyin ? `<span class="gr-pinyin">${esc((typeof Romanization !== 'undefined' ? Romanization.display(s.pinyin) : s.pinyin))}</span>` : ''}
                     ${s.french ? `<span class="gr-fr">${esc(s.french)}</span>` : ''}
                     <span class="gr-meta">${this.rules.length > 1 ? `Analyse commune aux règles : ${this.rules.map(esc).join(', ')}` : 'L\'analyse vaut pour toutes les règles qui citent cette phrase.'}</span>
                   </div>
@@ -726,7 +726,7 @@
             return `<li class="gr-ex">
                 <div>
                   <div class="gr-hanzi" lang="zh">${esc(s.hanzi)}</div>
-                  ${s.pinyin ? `<div class="gr-pinyin">${esc(s.pinyin)}</div>` : ''}
+                  ${s.pinyin ? `<div class="gr-pinyin">${esc((typeof Romanization !== 'undefined' ? Romanization.display(s.pinyin) : s.pinyin))}</div>` : ''}
                   ${s.french ? `<div class="gr-fr">${esc(s.french)}</div>` : ''}
                   <div class="gr-meta">${s.link ? `<a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(meta)}</a>` : esc(meta)}
                     ${s.rules?.length ? ` · règle : ${s.rules.map(esc).join(', ')}` : ''}</div>

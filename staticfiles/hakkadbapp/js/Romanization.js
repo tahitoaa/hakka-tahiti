@@ -198,8 +198,21 @@ var Romanization = (function () {
         var scope = root || (typeof document !== 'undefined' ? document : null);
         if (!config || !scope) return;
         scope.querySelectorAll('[data-py]').forEach(function (el) {
-            el.textContent = fromPinyin(el.getAttribute('data-py'));
+            el.textContent = display(el.getAttribute('data-py'));
         });
+    }
+
+    /** Le pinyin tel qu'affiché partout : dans le système choisi (« J'affiche
+     *  en »), les tons toujours en exposants -- même sans la configuration
+     *  chargée, ou quand une syllabe n'est pas reconnue (wuk5 -> wuk⁵). */
+    var SUP = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+    function superscript(text) {
+        return String(text == null ? '' : text).replace(/([a-zü])([0-8])(?![0-9])/gi, function (m, letter, digit) {
+            return letter + SUP[digit];
+        });
+    }
+    function display(text, systemId) {
+        return superscript(fromPinyin(text, systemId));
     }
 
     /** Display pinyin for a Dictionary word dataset (data-initials /
@@ -461,6 +474,8 @@ var Romanization = (function () {
         sourceSpelling: sourceSpelling,
         splitSyllable: splitSyllable,
         fromPinyin: fromPinyin,
+        display: display,
+        superscript: superscript,
         refresh: refresh,
         fromDataset: fromDataset,
         storedSystem: storedSystem,

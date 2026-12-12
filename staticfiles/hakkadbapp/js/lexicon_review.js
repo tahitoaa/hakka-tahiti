@@ -66,7 +66,7 @@
         box.innerHTML = found.length
             ? found.slice(0, MAX_RESULTS).map((it) => `<button type="button" class="lr-result" data-lr-pick="${key(it.type, it.id)}">
                 <span class="lr-type">${TYPE_LABELS[it.type]}</span><span class="hanzi">${esc(it.hanzi) || '—'}</span>
-                <span class="lr-py">${esc(it.pinyin)}</span><span class="lr-fr">${esc(it.french)}</span></button>`).join('')
+                <span class="lr-py">${esc((typeof Romanization !== 'undefined' ? Romanization.display(it.pinyin) : it.pinyin))}</span><span class="lr-fr">${esc(it.french)}</span></button>`).join('')
               + (found.length > MAX_RESULTS ? `<p class="lr-note">${found.length - MAX_RESULTS} autres : précisez la recherche.</p>` : '')
             : '<p class="lr-note">Aucun mot ni expression ne correspond.</p>';
     }
@@ -118,7 +118,7 @@
         box.innerHTML = `
           <div class="lr-card">
             <div class="lr-card-head"><span class="lr-type">${TYPE_LABELS[it.type]}</span>
-              <span class="hanzi lr-hanzi">${esc(it.hanzi) || '—'}</span><span class="lr-py">${esc(it.pinyin)}</span>
+              <span class="hanzi lr-hanzi">${esc(it.hanzi) || '—'}</span><span class="lr-py">${esc((typeof Romanization !== 'undefined' ? Romanization.display(it.pinyin) : it.pinyin))}</span>
               <button type="button" class="sx-chip lr-close" data-lr-act="close" aria-label="Fermer">✕</button></div>
             <dl class="lr-fields"><dt>Français</dt><dd>${esc(it.french) || '<i>—</i>'}</dd>
               <dt>Anglais</dt><dd>${esc(it.english) || '<i>—</i>'}</dd>

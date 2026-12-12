@@ -1,5 +1,5 @@
 {% extends "hakkadbapp/base.html" %}
-{% load static %}
+{% load static pronunciation_tags %}
 {% block content %}
 <style>
   .rec-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; background: #fff; }
@@ -219,9 +219,9 @@
         <tr data-i="{{ forloop.counter0 }}" data-theme="{{ r.theme }}" data-search="{{ r.hanzi }} {{ r.pinyin }} {{ r.french|lower }}">
           <td class="rec-done"><input type="checkbox" data-done aria-label="{{ r.hanzi }} enregistré"></td>
           <td class="hanzi">{{ r.hanzi }}</td>
-          <td class="rec-hk">{{ r.pinyin }}</td>
+          <td class="rec-hk">{{ r.pinyin|tones }}</td>
           <td>{{ r.french }}</td>
-          <td class="rec-example">{% if r.example %}{{ r.example.target }}<small>{{ r.example.french }}</small>{% else %}<span class="text-gray-400">—</span>{% endif %}</td>
+          <td class="rec-example">{% if r.example %}{{ r.example.target|tones }}<small>{{ r.example.french }}</small>{% else %}<span class="text-gray-400">—</span>{% endif %}</td>
           <td class="text-gray-600">{{ r.theme }}</td>
           <td class="rec-file">{{ r.filename }}</td>
           <td><span class="rec-origin {% if r.origin == 'Lexique' %}rec-origin-lexique{% else %}rec-origin-ajout{% endif %}">{% if r.origin == 'Lexique' %}① {% else %}② {% endif %}{{ r.origin }}</span></td>
@@ -245,7 +245,7 @@
           {% for r in covered %}
           <tr>
             <td class="hanzi">{{ r.hanzi }}</td>
-            <td class="rec-hk">{{ r.pinyin }}</td>
+            <td class="rec-hk">{{ r.pinyin|tones }}</td>
             <td>{{ r.french }}</td>
             <td class="rec-example">{{ r.homophone }}</td>
             <td class="text-gray-600">{{ r.theme }}</td>
@@ -265,7 +265,7 @@
         {% for r in expressions %}
         <tr data-i="{{ forloop.counter0 }}" data-theme="{{ r.theme }}" data-search="{{ r.hanzi }} {{ r.pinyin }} {{ r.french|lower }}">
           <td class="rec-done"><input type="checkbox" data-done aria-label="{{ r.hanzi }} enregistrée"></td>
-          <td class="rec-furigana">{% for char, syl in r.furigana %}<ruby class="hanzi">{{ char }}<rt>{{ syl }}</rt></ruby>{% endfor %}</td>
+          <td class="rec-furigana">{% for char, syl in r.furigana %}<ruby class="hanzi">{{ char }}<rt>{{ syl|tones }}</rt></ruby>{% endfor %}</td>
           <td>{{ r.french }}</td>
           <td class="text-gray-600">{{ r.theme }}</td>
           <td class="rec-file">{{ r.filename }}</td>
@@ -817,7 +817,7 @@
       const rows = shown();
       body.innerHTML = rows.length ? rows.map(({ e, row }, n) => `<tr>
           <td class="rec-n">${n + 1}</td>
-          <td class="hanzi">${esc(row.r.hanzi)}</td><td class="rec-hk">${esc(row.r.pinyin)}</td><td>${esc(row.r.french)}</td>
+          <td class="hanzi">${esc(row.r.hanzi)}</td><td class="rec-hk">${esc(Romanization.display(row.r.pinyin))}</td><td>${esc(row.r.french)}</td>
           <td class="rec-file">${esc(row.r.filename)}${e.audio ? recPlay(`${e.kind}|${e.filename}`, e.seconds) : ''}</td>
           <td class="text-gray-600 text-xs">${esc(new Date(e.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}${e.by ? ` · ${esc(e.by)}` : ''}</td>
           <td><button type="button" class="rec-undo" data-undo="${row.tab}|${row.i}" title="Pas encore enregistré : le remettre dans sa liste">↺ Décocher</button></td></tr>`).join('')
@@ -951,7 +951,7 @@
       const last = x.items.length - 1;
       const rows = x.items.map((it, n) => `<tr data-key="${esc(itemKey(it))}">
           <td class="rec-n">${String(n + 1).padStart(Math.max(2, String(x.items.length).length), '0')}</td>
-          <td class="hanzi">${esc(it.hanzi)}</td><td class="rec-hk">${esc(it.pinyin)}</td><td>${esc(it.french)}</td>
+          <td class="hanzi">${esc(it.hanzi)}</td><td class="rec-hk">${esc(Romanization.display(it.pinyin))}</td><td>${esc(it.french)}</td>
           <td class="rec-file">${esc(it.filename)}${it.audio ? recPlay(itemKey(it), it.seconds) : ''}</td>
           <td class="text-gray-600 text-xs">${esc(when(it.at))}</td>
           <td class="rec-moves">
