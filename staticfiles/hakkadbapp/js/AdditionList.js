@@ -80,6 +80,27 @@ class AdditionList {
         return out;
     }
 
+    /** ⚡ one button per character of an item: the three dictionaries at once
+     *  (Dictionnaires › Recherche rapide, in a new tab), with the character's
+     *  reading in the item when the syllables line up. */
+    static quickLinks(a, label = '⚡ Dictionnaires') {
+        const HAN = /\p{Script=Han}/u;
+        const chars = [...String(a.hanzi || '').replace(/«[^»]*»?/gu, ' ').replace(/:\S*/gu, ' ')].filter((c) => HAN.test(c) && c !== '□');
+        if (!chars.length) return '';
+        const syllables = [...String(a.pinyin || '').matchAll(/«[^»]*»?|([a-zA-Zü]+)([0-9_]?)/gu)]
+            .filter((m) => m[1]).map((m) => (m[1] + m[2]).toLowerCase().replace(/_$/, ''));
+        const aligned = syllables.length === chars.length;
+        const word = chars.join('');
+        const wr = aligned ? syllables.join(' ') : '';
+        const sup = (t) => AdditionList.superscriptTones(t);
+        return `<span class="qk-links" role="group" aria-label="Recherche rapide dans les dictionnaires">${label ? `<span>${label}</span>` : ''}${chars.map((c, i) => {
+            const r = aligned ? syllables[i] : '';
+            const q = new URLSearchParams({ c, ...(r ? { r } : {}), ...(chars.length > 1 ? { w: word, wr } : {}) });
+            return `<a class="qk-link" href="/dictionnaire-caracteres?${q}#rapide" target="_blank" rel="noopener"
+                title="${AdditionList.escapeHtml(`Rechercher ${c}${r ? ` (${sup(r)})` : ''} dans les sources, Rey et hakkadictionary.com`)}"><span class="hanzi">${AdditionList.escapeHtml(c)}</span></a>`;
+        }).join('')}</span>`;
+    }
+
     /** Space-separated words, a «…» block being one (Sentence.splitWords). */
     static words(text) {
         return String(text || '').match(/«[^»]*»?\S*|\S+/gu) || [];
@@ -1079,6 +1100,7 @@ class ValidationTable extends AdditionList {
                 <button type="submit" class="saisie-btn saisie-btn-neutral">Commenter</button>
               </form>
               <button type="button" class="src-open-btn" data-sources="${esc(a.hanzi.replace(/\s+/g, ''))}" data-reading="${esc(a.pinyin)}">🔎 Sources</button>
+              ${AdditionList.quickLinks(a)}
               <button type="button" class="saisie-btn saisie-btn-neutral" data-remark="mute" data-muted="${muted}">
                 ${muted ? '🔔 Réactiver l’IA sur cet ajout' : '🔕 Couper l’IA sur cet ajout'}</button>
             </div></td></tr>`;
@@ -1516,6 +1538,7 @@ class ValidationShow {
             <div class="hanzi vs-hanzi">${typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}${AdditionList.typeTag(a)}</div>
             ${a.kind === 'word' ? '<div class="vs-occurrences" data-vs-occurrences></div>' : ''}
             <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>
+            <div class="vs-quick">${AdditionList.quickLinks(a)}</div>
             ${typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : ''}
             ${typeof Duplicates !== 'undefined' && Duplicates.of(a.id) ? Duplicates.list(a) : ''}
             ${this.editing ? `<div class="vs-edit">

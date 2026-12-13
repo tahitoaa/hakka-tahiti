@@ -16,6 +16,10 @@ pages, found by syllable, read by the AI on request.
     GET  /api/rey?q=yok          -> {matches: [{syllable, pages: [{page, image, url, read}]}]}
     GET  /api/rey/page/<image>   -> {entries} if already read
     POST /api/rey/page/<image>   -> reads it (AI) and keeps it
+    GET  /api/rey/caractere?c=屋&r=wuk5,vuk
+                                 -> the pages of those readings' syllables, with
+                                    the entries of the read ones holding 屋
+                                    (Dictionnaires › Recherche rapide)
 """
 import base64
 import json
@@ -36,7 +40,9 @@ _cache = {}
 
 # Common spellings -> Rey's French ones (each tried alone and together).
 INITIALS = [("zh", "tch"), ("ch", "tch'"), ("j", "tch"), ("q", "ts'"), ("c", "ts'"), ("z", "ts"), ("x", "s"),
-            ("sh", "ch"), ("ng", "gn"), ("th", "t'"), ("ph", "p'"), ("kh", "k'"), ("t'", "t'"), ("k'", "k'")]
+            ("sh", "ch"), ("ng", "gn"), ("th", "t'"), ("ph", "p'"), ("kh", "k'"), ("t'", "t'"), ("k'", "k'"),
+            # pinyin (Wenfa): g d b unaspirated = Rey's k t p, k t p aspirated = k' t' p'; w = v
+            ("g", "k"), ("d", "t"), ("b", "p"), ("k", "k'"), ("t", "t'"), ("p", "p'"), ("w", "v")]
 FINALS = [("k", "c"), ("ung", "oung"), ("u", "ou"), ("ui", "oui"), ("iu", "iou"), ("eu", "eou")]
 
 
@@ -65,6 +71,8 @@ def spellings(q):
         for a, b in FINALS:
             if spelled.endswith(a) and not spelled.endswith(b):
                 out.append(spelled[: -len(a)] + b)
+    # u -> ou inside the syllable too (vuk -> vouc, sut -> sout)
+    out += [re.sub(r"(?<!o)u", "ou", s) for s in out if re.search(r"(?<!o)u", s)]
     # « ngi » -> « gni », initial « i » -> « y »
     out += [s.replace("gni", "gn") for s in out if "gni" in s] + [("y" + s[1:]) for s in out if s.startswith("i")]
     return list(dict.fromkeys(out))
@@ -245,3 +253,40 @@ def api_page(request, image):
         return JsonResponse({"error": f"Lecture impossible ({err.__class__.__name__}) : réessayez plus tard."}, status=503)
     return JsonResponse({"image": image, "read": True, "entries": row.entries, "chars": _chars(row), "cached": False,
                          "seconds": seconds, "tokens": {"in": usage[0], "out": usage[1]}})
+
+
+def char_lookup(forms, readings):
+    """Rey for one character (its simplified and traditional `forms`): the
+    syllables of its `readings` found in Rey (exact spellings only), each with
+    its pages; a page already read gives its entries holding the character."""
+    forms = {c for c in forms if HANZI.match(c)}
+    syllables, tried = [], set()
+    for reading in readings:
+        q = fold(reading)
+        if not q or q in tried:
+            continue
+        tried.add(q)
+        for m in search(q):
+            if m["exact"] and all(s["syllable"] != m["syllable"] for s in syllables):
+                syllables.append({"syllable": m["syllable"], "from": reading, "pages": m["pages"]})
+    images = {p["image"] for s in syllables for p in s["pages"]}
+    rows = {row.image: row for row in ReyPage.objects.filter(image__in=images)}
+    for s in syllables:
+        for p in s["pages"]:
+            row = rows.get(p["image"])
+            p["entries"] = [e for e in (row.entries or []) if forms & set(e.get("hanzi", ""))] if row else []
+        s["found"] = sum(len(p["entries"]) for p in s["pages"])
+    # The syllables where the character was found first.
+    syllables.sort(key=lambda s: not s["found"])
+    return syllables
+
+
+@editor_required
+def api_char(request):
+    if not is_editor(request.user):
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    forms = HANZI.findall(request.GET.get("c", ""))[:4]
+    if not forms:
+        return JsonResponse({"error": "Indiquez un caractère chinois."}, status=400)
+    readings = [r.strip() for r in request.GET.get("r", "").split(",") if r.strip()][:12]
+    return JsonResponse({"char": forms[0], "readings": readings, "syllables": char_lookup(forms, readings)})

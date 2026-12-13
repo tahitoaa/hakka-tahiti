@@ -595,4 +595,20 @@
   .cf-sub .cf-rmk.is-ai { color: #7c3aed; }
   .cf-mode { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #B5AA9B; margin-right: 0.2rem; }
   @media (max-width: 640px) { .cf-sub { grid-column: 1 / -1; grid-row: 3; } .vs-modes-lbl { display: none; } }
+  /* ⚡ one button per character: Dictionnaires › Recherche rapide (new tab) */
+  .qk-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: 0.78rem; color: #6E655C; vertical-align: middle; }
+  .qk-links > span { font-weight: 600; margin-right: 0.1rem; }
+  .qk-link { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; height: 1.9rem; padding: 0 0.3rem;
+             border: 1px solid #E8DFD2; border-radius: 0.45rem; background: #fff; color: #261F1C; text-decoration: none; line-height: 1; }
+  .qk-link .hanzi { font-size: 1.05rem; }
+  .qk-link:hover, .qk-link:focus-visible { border-color: #9B1C1C; background: #FBF0E6; color: #9B1C1C; }
+  .cf-sub > .qk-links { overflow: visible; white-space: normal; }
+  .cf-sub .qk-link { min-width: 1.5rem; height: 1.5rem; }
+  .cf-sub .qk-link .hanzi { font-size: 0.9rem; }
+  .vs-quick { display: flex; justify-content: center; margin-top: 0.3rem; }
+  .vs-quick .qk-link { min-width: 2.4rem; height: 2.4rem; }
+  .vs-quick .qk-link .hanzi { font-size: 1.35rem; }
+  .cf-quick { justify-self: start; font-size: 0.78rem; font-weight: 600; color: #9B1C1C; text-decoration: none; padding: 0.15rem 0.55rem;
+              border: 1px solid #E8DFD2; border-radius: 9999px; background: #fff; }
+  .cf-quick:hover { background: #FBF0E6; }
 </style>

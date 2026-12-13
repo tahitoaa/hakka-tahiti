@@ -623,6 +623,8 @@ const CharReview = (() => {
         return `<aside class="cf-side">
             <div class="cf-id">
               <div class="hanzi cf-big">${esc(char)}</div>
+              <a class="cf-quick" href="/dictionnaire-caracteres?${new URLSearchParams({ c: char })}#rapide" target="_blank" rel="noopener"
+                 title="Lectures dans les sources, Rey et hakkadictionary.com, sur une page">⚡ Dictionnaires</a>
               ${info.mandarin || info.meaning ? `<div class="cf-uh">${info.mandarin ? `<b>${esc(info.mandarin)}</b>` : ''}${info.meaning ? `<span>${esc(info.meaning)}</span>` : ''}</div>` : ''}
             </div>
             <section class="cf-sec"><h3 class="cf-lbl">Lexique</h3>${lexicon ? `<ul class="cf-lex">${lexicon}</ul>` : '<span class="cr-none">absent du lexique</span>'}</section>
@@ -685,7 +687,8 @@ const CharReview = (() => {
             parts.push(`<span class="cf-rmk${r.by_ai ? ' is-ai' : ''}" title="${esc(`${r.by_ai ? 'IA' : r.author || '?'} : ${text}`)}">${
                 r.by_ai ? '🤖' : `💬 <b>${esc(r.author || '?')}</b> :`} ${esc(text)}</span>`);
         });
-        return parts.length ? `<div class="cf-sub">${parts.join('')}</div>` : '';
+        parts.push(AdditionList.quickLinks(a, '⚡'));
+        return `<div class="cf-sub">${parts.join('')}</div>`;
     }
 
     /** The current character, drawn again (after a change: fresh data). */

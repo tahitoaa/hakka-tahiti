@@ -109,6 +109,7 @@ urlpatterns = [
     path("api/hakkadict", hakkadict.api_lookup, name="hakkadict_lookup"),
     path("api/rey", rey.api_search, name="rey_search"),
     path("api/rey/page/<int:image>", rey.api_page, name="rey_page"),
+    path("api/rey/caractere", rey.api_char, name="rey_char"),
     path("api/hakkadict/brouillons", hakkadict.api_drafts, name="hakkadict_drafts"),
     path("corrections-ereo/", platform_corrections.page, name="platform_corrections"),
     path("api/corrections-ereo", platform_corrections.api, name="api_platform_corrections"),

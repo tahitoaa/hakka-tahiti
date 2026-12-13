@@ -2,7 +2,11 @@
    - 📕 Rey 1926 (rey.py): a syllable -> Rey's pages (scans), each page read
      by the AI on request, once (kept).
    - 🔎 hakkadictionary.com (hakkadict.py): a character -> its readings,
-     senses and the spoken words the dictionary quotes. */
+     senses and the spoken words the dictionary quotes.
+   - ⚡ Recherche rapide: one character, the three at once -- its readings in
+     every source (the table's row), Rey (the pages of those readings'
+     syllables, rey.char_lookup) and hakkadictionary.com. Opened by the ⚡
+     buttons of an item's characters: ?c=屋&r=wuk5&w=屋家#rapide. */
 (function () {
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -230,4 +234,191 @@
     }
     $('hdx-go')?.addEventListener('click', searchHd);
     $('hdx-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchHd(); } });
+    // ---- ⚡ Recherche rapide ----------------------------------------------------------------
+    const qk = { char: null, reading: '', word: '', seq: 0 };
+    const sup = (t) => (typeof Romanization !== 'undefined' ? Romanization.superscript(t) : t);
+    const canEdit = () => $('qk-result')?.dataset.canEdit === '1';
+    const rowOf = (ch) => rows().find((r) => r[0] === ch) || rows().find((r) => r[1] === ch);
+
+    function sourcesCard(ch, row) {
+        if (!row) return `<p class="qk-note">« ${esc(ch)} » n’est dans aucune source.</p>`;
+        const [, trad, wenfa, guess, mandarin, english, cantonese, hakka] = row;
+        const info = (id) => (window.sxData?.sources || []).find((x) => x.id === id) || { short: id };
+        const readings = (list) => list.map(([reading, pages, flag]) => `<span class="sx-r${flag === 'd' ? ' sx-r-doubt' : flag === 'l' ? ' sx-r-low' : ''}"
+            ${flag === 'd' ? 'title="Ne concorde avec aucune autre source hakka : erreur de lecture possible"' : ''}>${flag === 'd' ? '⚠ ' : ''}${esc(sup(reading))}${pages ? `<small class="sx-p">p.${esc(pages)}</small>` : ''}</span>`).join('');
+        const plain = (t) => String(t || '').split(' ').filter(Boolean).map((r) => `<span class="sx-r">${esc(sup(r))}</span>`).join('');
+        const box = (label, html, sub = '') => `<div class="qk-src${html ? '' : ' is-empty'}"><span>${esc(label)}${sub ? ` <small>${esc(sub)}</small>` : ''}</span>
+            <div>${html || '<span class="sx-none">—</span>'}</div></div>`;
+        let lex = plain(wenfa);
+        if (!lex && guess) {
+            const [reading, source, confidence] = guess.split('|');
+            lex = `<span class="sx-guess" title="Déduite des règles ${esc(source)} (confiance ${esc(confidence)} %)">≈ ${esc(sup(reading))}<small class="sx-p">${esc(source)} ${esc(confidence)} %</small></span>`;
+        }
+        return `<div class="qk-srcs">${box('Lexique', lex, 'Wenfa')}
+            ${(window.sxData?.hakka || []).map((id) => box(info(id).short, readings(hakka[id] || []), info(id).sub)).join('')}
+            ${box('Cantonais', plain(cantonese))}${box('Mandarin', plain(mandarin))}
+            ${english ? box('Anglais', `<span class="sx-en" lang="en">${esc(english)}</span>`) : ''}</div>`;
+    }
+
+    /** The readings to try in Rey: the item's first, then the lexicon's, Rey's own
+     *  (pages already read), then the other Hakka sources'. */
+    function reyReadings(row) {
+        const out = [qk.reading];
+        if (row) {
+            out.push(...String(row[2] || '').split(' '));
+            const h = row[7] || {};
+            ['rey', 'mciver', 'baoan', 'hme', 'sht', 'chappell', ...Object.keys(h)].forEach((id) => (h[id] || [])
+                .forEach(([reading, , flag]) => { if (flag !== 'd') out.push(reading); }));
+            if (row[3]) out.push(row[3].split('|')[0]);
+        }
+        const seen = new Set();
+        return out.map((r) => foldR(r).replace(/\d+$/, '')).filter((r) => r && !seen.has(r) && seen.add(r)).slice(0, 12);
+    }
+
+    const reyEntries = (entries) => `<div class="sx-wrap"><table class="sx-table lk-entries"><thead><tr><th>Caractères</th><th>Lecture (Rey)</th><th>Français</th></tr></thead>
+        <tbody>${entries.map((e) => `<tr class="${e.kind === 'caractère' ? 'lk-head' : ''}"><td class="sx-char"><span class="hanzi">${esc(e.hanzi)}</span></td>
+          <td>${esc(e.reading)}</td><td class="sx-en">${esc(e.french)}</td></tr>`).join('')}</tbody></table></div>`;
+
+    function reyCard(d) {
+        if (!d.syllables.length) return `<p class="qk-note">Aucune syllabe de Rey pour ces lectures (${esc(d.readings.join(', ') || '—')}).
+            Essayez l’onglet <a class="underline" href="#rey">📕 Rey 1926</a>.</p>`;
+        return d.syllables.map((s, k) => {
+            const found = s.pages.filter((p) => p.entries.length);
+            const unread = s.pages.filter((p) => !p.read).length;
+            return `<div class="qk-syl" data-qk-syl="${k}">
+              <p><b>${esc(s.syllable)}</b> <span class="qk-note">(${esc(s.from)})</span> ·
+                ${found.length ? `✓ trouvé p. ${found.map((p) => p.page).join(', ')}`
+                  : `pas encore trouvé${unread ? ` · ${unread} page${unread > 1 ? 's' : ''} non lue${unread > 1 ? 's' : ''}` : ''}`}</p>
+              <div class="qk-pages">${s.pages.map((p) => `<button type="button" class="sx-chip${p.entries.length ? ' is-found' : ''}" data-qk-scan="${p.image}"
+                  title="${p.read ? (p.entries.length ? 'Page lue : le caractère y est' : 'Page lue : le caractère n’y est pas') : 'Page non lue'} — voir le scan">
+                  p. ${p.page}${p.read ? (p.entries.length ? ' ✓' : '') : ''}</button>${!p.read && canEdit()
+                  ? `<button type="button" class="sx-chip lk-ai" data-qk-read="${p.image}" title="L’IA lit la page une fois ; le résultat est gardé">✨ Lire p. ${p.page}</button>` : ''}`).join('')}</div>
+              ${found.map((p) => `<p class="qk-note">p. ${p.page}</p>${reyEntries(p.entries)}`).join('')}
+              <div data-qk-scans></div></div>`;
+        }).join('');
+    }
+
+    function hdCard(d) {
+        const words = d.words.filter((w) => w.hanzi.length > 1 || w.trad.length > 1);
+        return `${d.entries.map((e) => `<div class="hd-entry"><b>${esc(sup(e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`).join('')
+                || '<p class="qk-note">Aucune entrée.</p>'}
+            ${words.length ? `<details class="mt-2"${words.length <= 12 ? ' open' : ''}><summary class="text-sm">${words.length} mots parlés cités
+                (${words.filter((w) => !w.known).length} absents du lexique)</summary>
+              <div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Pinyin (déduit)</th><th>Sens</th><th>Lexique</th></tr></thead>
+              <tbody>${words.map((w) => `<tr><td class="sx-char"><span class="hanzi">${esc(w.hanzi)}</span>${w.trad !== w.hanzi ? `<small class="hanzi">${esc(w.trad)}</small>` : ''}</td>
+                <td>${esc((typeof Romanization !== 'undefined' ? Romanization.display(w.pinyin) : w.pinyin)) || '<span class="sx-none">—</span>'}</td>
+                <td class="sx-en" lang="zh">${esc(w.definition)}</td><td>${w.known ? '✓' : 'nouveau'}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+    }
+
+    function renderWord() {
+        const box = $('qk-word');
+        const chars = [...qk.word].filter((c) => HAN.test(c));
+        if (chars.length < 2) { box.hidden = true; return; }
+        const readings = String(qk.wordReading || '').split(/\s+/).filter(Boolean);
+        box.hidden = false;
+        box.innerHTML = `<span>Mot <span class="hanzi">${esc(qk.word)}</span> :</span>${chars.map((c, i) => {
+            const r = readings.length === chars.length ? readings[i] : '';
+            return `<a href="?${new URLSearchParams({ c, r, w: qk.word, wr: qk.wordReading || '' })}#rapide" data-qk-char="${esc(c)}" data-qk-r="${esc(r)}"
+                aria-current="${c === qk.char && i === qk.index}" data-qk-i="${i}"><span class="hanzi">${esc(c)}</span>${r ? `<small>${esc(sup(r))}</small>` : ''}</a>`;
+        }).join('')}`;
+    }
+
+    async function quick(ch, reading = '', index = 0) {
+        const box = $('qk-result');
+        if (!box || !ch) return;
+        const seq = ++qk.seq;
+        Object.assign(qk, { char: ch, reading, index });
+        $('qk-q').value = ch;
+        renderWord();
+        if (!rows().length) {
+            box.innerHTML = '<p class="qk-note">Chargement des sources…</p>';
+            document.addEventListener('sx-data', () => { if (seq === qk.seq) quick(ch, reading, index); }, { once: true });
+            return;
+        }
+        const row = rowOf(ch);
+        const [simp, trad] = row ? [row[0], row[1] || row[0]] : [ch, ch];
+        const lex = row?.[2] ? String(row[2]).split(' ').map(sup).join(', ') : '';
+        box.innerHTML = `<div class="qk-head"><a class="hanzi qk-char" href="/hanzi/${encodeURIComponent(simp)}/" title="Fiche du caractère">${esc(simp)}</a>
+              ${trad !== simp ? `<span class="hanzi qk-trad" title="Traditionnel">${esc(trad)}</span>` : ''}
+              <span class="qk-lex">${lex ? `Lexique : <b>${esc(lex)}</b>` : '<span class="qk-note">absent du lexique</span>'}
+                ${reading ? ` · dans l’item : <b>${esc(sup(reading))}</b>` : ''}</span></div>
+            <div class="qk-grid mt-3">
+              <section class="qk-card qk-wide"><h3>📖 Lectures dans les sources</h3>${sourcesCard(ch, row)}</section>
+              <section class="qk-card" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
+                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
+              <section class="qk-card" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
+                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher sur hakkadictionary.com.</p>'}</section>
+            </div>`;
+        if (!canEdit()) return;
+        const put = (id, html) => {
+            if (seq !== qk.seq) return;
+            const card = $(id);
+            card.querySelector('h3 + .qk-note')?.remove();
+            card.querySelector('h3').insertAdjacentHTML('afterend', `<div data-qk-body>${html}</div>`);
+        };
+        request(`/api/rey/caractere?${new URLSearchParams({ c: [simp, trad].join(''), r: reyReadings(row).join(',') })}`)
+            .then((d) => { qk.rey = d; put('qk-rey', reyCard(d)); })
+            .catch((err) => put('qk-rey', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
+        request(`/api/hakkadict?q=${encodeURIComponent(trad)}`)
+            .then((d) => put('qk-hd', hdCard(d)))
+            .catch((err) => put('qk-hd', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
+    }
+
+    $('qk-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const ch = [...$('qk-q').value].find((c) => HAN.test(c));
+        if (!ch) return;
+        qk.word = ''; qk.wordReading = '';
+        history.replaceState(null, '', `?${new URLSearchParams({ c: ch })}#rapide`);
+        quick(ch);
+    });
+    $('qk-word')?.addEventListener('click', (e) => {
+        const a = e.target.closest('[data-qk-char]');
+        if (!a) return;
+        e.preventDefault();
+        history.replaceState(null, '', a.getAttribute('href'));
+        quick(a.dataset.qkChar, a.dataset.qkR, Number(a.dataset.qkI));
+    });
+    $('qk-result')?.addEventListener('click', async (e) => {
+        const scan = e.target.closest('[data-qk-scan]');
+        const read = e.target.closest('[data-qk-read]');
+        if (!scan && !read) return;
+        const syl = e.target.closest('[data-qk-syl]');
+        const s = qk.rey.syllables[Number(syl.dataset.qkSyl)];
+        const image = Number((scan || read).dataset.qkScan || (scan || read).dataset.qkRead);
+        const page = s.pages.find((p) => p.image === image);
+        if (scan) {
+            const holder = syl.querySelector('[data-qk-scans]');
+            const shown = holder.querySelector(`[data-image="${image}"]`);
+            if (shown) shown.remove();
+            else holder.insertAdjacentHTML('afterbegin', `<img class="lk-scan" data-image="${image}" src="${esc(page.url)}" alt="Page ${page.page} du dictionnaire de Rey" loading="lazy">`);
+            return;
+        }
+        await busy(read, 'L’IA lit la page…', async () => {
+            try {
+                const d = await request(`/api/rey/page/${image}`, 'POST');
+                const row = rowOf(qk.char);
+                const forms = new Set([qk.char, row?.[0], row?.[1]].filter(Boolean));
+                qk.rey.syllables.forEach((x) => x.pages.forEach((p) => {
+                    if (p.image === image) { p.read = true; p.entries = d.entries.filter((en) => [...en.hanzi].some((c) => forms.has(c))); }
+                }));
+                qk.rey.syllables.forEach((x) => { x.found = x.pages.reduce((n, p) => n + p.entries.length, 0); });
+                $('qk-rey').querySelector('[data-qk-body]').innerHTML = reyCard(qk.rey);
+            } catch (err) {
+                read.insertAdjacentHTML('afterend', `<span class="qk-note">Échec : ${esc(err.message)}</span>`);
+            }
+        });
+    });
+    // Opened with ?c=屋 (the ⚡ buttons): the tab at once.
+    {
+        const params = new URLSearchParams(location.search);
+        const ch = [...(params.get('c') || '')].find((c) => HAN.test(c));
+        if (ch && $('qk-result')) {
+            if (location.hash !== '#rapide') history.replaceState(null, '', `${location.search}#rapide`);
+            qk.word = params.get('w') || '';
+            qk.wordReading = params.get('wr') || '';
+            const i = Math.max(0, [...qk.word].filter((c) => HAN.test(c)).indexOf(ch));
+            quick(ch, params.get('r') || '', i);
+        }
+    }
 })();

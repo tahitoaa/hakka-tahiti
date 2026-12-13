@@ -135,6 +135,36 @@
   .lk-align .hanzi { font-size: 0.85rem; color: #9B1C1C; text-decoration: none; }
   .lk-noalign { color: #b45309; }
   .hd-entry { font-size: 0.85rem; } .hd-entry b { color: var(--sx-red); }
+  /* ⚡ Recherche rapide */
+  .qk-word { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: #6E655C; }
+  .qk-word a { display: inline-flex; align-items: baseline; gap: 0.25rem; padding: 0.15rem 0.6rem; border: 1px solid var(--sx-line);
+               border-radius: 9999px; background: #fff; color: #261F1C; text-decoration: none; }
+  .qk-word a .hanzi { font-size: 1.3rem; }
+  .qk-word a[aria-current="true"] { border-color: #9B1C1C; background: #FBF0E6; }
+  .qk-word a small { font-size: 0.72rem; color: #8C8478; }
+  .qk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; }
+  .qk-head .qk-char { font-size: 3rem; line-height: 1; color: #9B1C1C; text-decoration: none; }
+  .qk-head .qk-trad { font-size: 1.6rem; color: #6E655C; }
+  .qk-head .qk-lex { font-size: 1.05rem; }
+  .qk-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; align-items: start; }
+  @media (min-width: 900px) { .qk-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .qk-card .sx-wrap { min-height: 0; max-height: 28rem; }
+  .qk-card { background: #fff; border: 1px solid var(--sx-line); border-radius: 0.8rem; padding: 0.7rem 0.85rem; min-width: 0; }
+  .qk-card.qk-wide { grid-column: 1 / -1; }
+  .qk-card > h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; font-weight: 700; color: #3A3430; margin-bottom: 0.45rem; }
+  .qk-card > h3 small { font-weight: 500; color: #8C8478; font-size: 0.75rem; }
+  .qk-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); gap: 0.35rem 0.8rem; }
+  .qk-src { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.3rem 0.5rem; border-radius: 0.5rem; background: #FAF7F2; }
+  .qk-src > span:first-child { font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #8C8478; }
+  .qk-src.is-empty { opacity: 0.55; }
+  .qk-src > div { display: flex; flex-wrap: wrap; gap: 0.2rem 0.35rem; }
+  .qk-src .sx-r { margin: 0; }
+  .qk-syl { border-top: 1px solid var(--sx-line); padding-top: 0.5rem; margin-top: 0.5rem; }
+  .qk-syl:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+  .qk-syl > p { font-size: 0.85rem; color: #544D45; margin-bottom: 0.35rem; }
+  .qk-pages { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.35rem; }
+  .qk-pages .sx-chip.is-found { border-color: #059669; color: #065f46; background: #ecfdf5; }
+  .qk-note { font-size: 0.8rem; color: #8C8478; }
 </style>
 
 <div class="sx-root w-full max-w-screen-xl mx-auto mt-2 space-y-3">
@@ -144,6 +174,7 @@
   </div>
   <nav class="sx-tabs" role="tablist" aria-label="Vues">
     <a href="#lectures" role="tab" data-sxtab="lectures" class="sx-tab-main">📖 Caractères</a>
+    <a href="#rapide" role="tab" data-sxtab="rapide">⚡ Recherche rapide</a>
     <a href="#correspondances" role="tab" data-sxtab="correspondances">🔀 Correspondances</a>
     <a href="#regles" role="tab" data-sxtab="regles">Règles détaillées</a>
     <a href="#rey" role="tab" data-sxtab="rey">📕 Rey 1926</a>
@@ -234,6 +265,20 @@
     <p class="sx-count" id="rey-status" role="status"></p>
     <div id="rey-result"></div>
     {% else %}<p class="text-sm text-gray-600">Connectez-vous pour chercher dans le dictionnaire de Rey.</p>{% endif %}
+  </section>
+
+  <!-- ⚡ One character at once: its readings in the sources, Rey, hakkadictionary.com
+       (dict_lookups.js; the ⚡ buttons of the items' characters open /dictionnaire-caracteres?c=屋&r=wuk5#rapide) -->
+  <section data-sxpanel="rapide" class="space-y-3" hidden>
+    <form class="sx-tools" id="qk-form">
+      <label class="sr-only" for="qk-q">Caractère</label>
+      <input id="qk-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"
+             placeholder="Un caractère : 屋" style="max-width:10rem">
+      <button type="submit" class="sx-chip">Chercher</button>
+      <span class="sx-legend">Lectures dans les sources, Rey 1926 et hakkadictionary.com sur la même page — sans IA.</span>
+    </form>
+    <div id="qk-word" class="qk-word" hidden></div>
+    <div id="qk-result" class="qk-result" data-can-edit="{{ can_edit|yesno:'1,' }}"></div>
   </section>
 
   <!-- 5. hakkadictionary.com, by character -->
