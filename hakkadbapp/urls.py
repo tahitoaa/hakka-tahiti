@@ -123,6 +123,7 @@ urlpatterns = [
     path("api/a-enregistrer/audio/envoi", recordings.api_audio_upload, name="recordings_audio_upload"),
     path("api/a-enregistrer/audio/enregistre", recordings.api_audio_saved, name="recordings_audio_saved"),
     path("api/a-enregistrer/audio/ecouter", recordings.api_audio_urls, name="recordings_audio_urls"),
+    path("api/a-enregistrer/audio/version/<int:version_id>", recordings.api_audio_version, name="recordings_audio_version"),
     path("plateforme/", platform_upload.page, name="platform"),
     path("api/plateforme/paquet", platform_package.package, name="platform_package"),
     path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),

@@ -2330,27 +2330,25 @@ document.addEventListener('DOMContentLoaded', () => {
     const ereoCount = (n) => { const c = ereoStep?.querySelector('[data-ereo-count]'); if (c) c.textContent = n; };
     const charsCount = (n) => { const c = charsStep?.querySelector('[data-chars-count]'); if (c) c.textContent = n; };
     const saisieStep = document.querySelector('[data-saisie-step]');
-    // 🎙 À enregistrer → Prise → Prêt, et 🎧 Prises : l'écran des prises
-    // (Parcours.js) tout entier, piloté par les étapes de cette page.
-    const REC = { 'a-enregistrer': 'a_enregistrer', prise: 'prise', pret: 'pret', prises: 'prises' };
+    // 🎙 À enregistrer et 🎧 Prises : l'enregistrement (RecordBoard.js),
+    // piloté par les étapes de cette page. Anciennes adresses : prise, pret.
+    const REC = { 'a-enregistrer': 'a_enregistrer', a_enregistrer: 'a_enregistrer', prise: 'a_enregistrer', pret: 'a_enregistrer', prises: 'prises' };
     const recPanel = $('rec-panel');
-    const recSteps = $('pc') && typeof Parcours !== 'undefined' ? new Parcours($('pc'), {
-        rights: JSON.parse($('pc-rights').textContent),
-        steps: JSON.parse($('pc-steps-data').textContent),
+    const recSteps = $('rb') && typeof RecordBoard !== 'undefined' ? new RecordBoard($('rb'), {
         embedded: true,
         search: $('saisie-search'),
         onCounts: (counts) => document.querySelectorAll('[data-rec-count]').forEach((el) => {
             el.textContent = counts[el.dataset.recCount] || 0;
         }),
         // Une prise déclarée mène à « 🎧 Prises » : les étapes et l'adresse suivent.
-        onStep: (s) => {
+        onView: (v, go = false) => {
+            if (go) { recSteps.view = v; recSteps.render(); return; }
             if (recPanel.hidden) return;
-            document.querySelectorAll('[data-rec-step]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.recStep === s)));
+            document.querySelectorAll('[data-rec-step]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.recStep === v)));
             const url = new URL(location.href);
-            url.searchParams.set('etape', Object.keys(REC).find((k) => REC[k] === s) || s);
+            url.searchParams.set('etape', v === 'prises' ? 'prises' : 'a-enregistrer');
             try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
         },
-        onCorrect: (id) => openSaisie(id),
     }) : null;
     window.parcoursRec = recSteps;
     const showPanel = (which) => {      // 'saisie', 'ereo', 'caracteres' or null (the additions)
@@ -2359,7 +2357,7 @@ document.addEventListener('DOMContentLoaded', () => {
         saisieStep?.setAttribute('aria-pressed', String(which === 'saisie'));
         if ($('rec-panel')) $('rec-panel').hidden = which !== 'rec';
         document.querySelectorAll('[data-rec-step]').forEach((b) =>
-            b.setAttribute('aria-pressed', String(which === 'rec' && b.dataset.recStep === recSteps?.step)));
+            b.setAttribute('aria-pressed', String(which === 'rec' && b.dataset.recStep === recSteps?.view)));
         if ($('ereo-panel')) $('ereo-panel').hidden = which !== 'ereo';
         if ($('chars-panel')) $('chars-panel').hidden = which !== 'caracteres';
         ereoStep?.setAttribute('aria-pressed', String(which === 'ereo'));
@@ -2397,10 +2395,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret|prises.
     if (recSteps) {
         const openRec = (recStep) => {
-            recSteps.step = recStep;
+            recSteps.view = recStep;
             showPanel('rec');
             recSteps.show(recStep);
-            recSteps.onStep(recStep);
         };
         document.querySelectorAll('[data-rec-step]').forEach((b) => b.addEventListener('click', () => openRec(b.dataset.recStep)));
         table.el.filters.addEventListener('click', (e) => {

@@ -5,7 +5,7 @@ Run: python manage.py test hakkadbapp.test_parcours --settings=hakkadbapp.settin
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
 
-from .models import LexiconAddition, RecordedItem, RecordingSession, ReviewComment, Traces, Word
+from .models import LexiconAddition, RecordedAudio, RecordedItem, RecordingSession, ReviewComment, Traces, Word
 from .parcours import addition_key
 from .permissions import READERS_GROUP
 
@@ -33,7 +33,8 @@ class ParcoursTest(TestCase):
         k, f = addition_key(self.taken).split("|")
         RecordedItem.objects.create(kind=k, filename=f, session=session)
         k, f = addition_key(self.ready).split("|")
-        RecordedItem.objects.create(kind=k, filename=f, audio_path="enregistrements/word/x.wav", audio_seconds=1.2)
+        ready = RecordedItem.objects.create(kind=k, filename=f)
+        RecordedAudio.objects.create(item=ready, path="a-enregistrer/word/x.wav", seconds=1.2)
         ReviewComment.objects.create(target_type="addition", target_id=self.review.id, text="ton ?")
 
     def test_steps(self):
@@ -60,3 +61,65 @@ class ParcoursTest(TestCase):
         step = {it["hanzi"]: it["step"] for it in self.client.get("/api/parcours").json()["items"]}
         self.assertEqual(step, {"斧": "a_enregistrer", "刀": "prise", "碗": "pret", "水": "a_enregistrer"})
         self.assertEqual(self.client.get("/parcours/").status_code, 200)
+
+
+class AudioVersionsTest(TestCase):
+    """Chacun sa version audio d'un élément (une au plus), lisible par tous les membres."""
+
+    def setUp(self):
+        from unittest import mock
+
+        self.a = User.objects.create_user("a")
+        self.b = User.objects.create_user("b")
+        self.reader = User.objects.create_user("lect")
+        self.reader.groups.add(Group.objects.get_or_create(name=READERS_GROUP)[0])
+        patches = [mock.patch("hakkadbapp.transcripts.signed_audio_url", lambda path: f"https://s/{path}"),
+                   mock.patch("hakkadbapp.transcripts.delete_objects", lambda paths: self.deleted.extend(paths))]
+        self.deleted = []
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def save(self, user, hexa):
+        self.client.force_login(user)
+        path = f"a-enregistrer/word/{hexa * 32}.wav"
+        return self.client.post("/api/a-enregistrer/audio/enregistre", {
+            "kind": "word", "filename": "bu3.wav", "hanzi": "斧", "pinyin": "bu3", "path": path, "seconds": 1.5},
+            content_type="application/json").json()["recorded"]
+
+    def test_one_version_per_person_side_by_side(self):
+        self.save(self.a, "a")
+        self.save(self.b, "b")
+        rec = self.save(self.a, "c")             # a refait la sienne : remplacée, pas ajoutée
+        self.assertEqual(RecordedAudio.objects.count(), 2)
+        self.assertEqual(self.deleted, [f"a-enregistrer/word/{'a' * 32}.wav"])
+        self.assertEqual(sorted((v["by"], v["mine"]) for v in rec["versions"]), [("a", True), ("b", False)])
+        # La plus récente est retenue (celle que a vient de refaire).
+        self.assertEqual([v["by"] for v in rec["versions"] if v["retained"]], ["a"])
+
+    def test_others_can_listen(self):
+        self.save(self.a, "a")
+        self.client.force_login(self.reader)
+        vid = RecordedAudio.objects.get().id
+        urls = self.client.post("/api/a-enregistrer/audio/ecouter", {"items": ["word|bu3.wav", f"v|{vid}"]},
+                                content_type="application/json").json()["urls"]
+        self.assertEqual(urls, {"word|bu3.wav": f"https://s/a-enregistrer/word/{'a' * 32}.wav",
+                                f"v|{vid}": f"https://s/a-enregistrer/word/{'a' * 32}.wav"})
+        self.client.logout()
+        self.assertEqual(self.client.post("/api/a-enregistrer/audio/ecouter", {"items": ["word|bu3.wav"]},
+                                          content_type="application/json").status_code, 403)
+
+    def test_delete_and_choose(self):
+        self.save(self.a, "a")
+        self.save(self.b, "b")
+        va, vb = RecordedAudio.objects.get(user=self.a), RecordedAudio.objects.get(user=self.b)
+        self.client.force_login(self.reader)       # ni la sienne, ni éditeur
+        url = f"/api/a-enregistrer/audio/version/{va.id}"
+        self.assertEqual(self.client.post(url, {"action": "delete"}, content_type="application/json").status_code, 403)
+        self.assertEqual(self.client.post(url, {"action": "choose"}, content_type="application/json").status_code, 403)
+        self.client.force_login(self.a)            # un membre (éditeur) retient celle de a, la plus ancienne
+        rec = self.client.post(url, {"action": "choose"}, content_type="application/json").json()["recorded"]
+        self.assertEqual([v["by"] for v in rec["versions"] if v["retained"]], ["a"])
+        self.client.force_login(self.b)
+        self.client.post(f"/api/a-enregistrer/audio/version/{vb.id}", {"action": "delete"}, content_type="application/json")
+        self.assertEqual(list(RecordedAudio.objects.values_list("user__username", flat=True)), ["a"])

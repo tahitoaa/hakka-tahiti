@@ -348,7 +348,7 @@
   details.help-tip[open] { display: block; margin-top: 0.15rem; }
   details.help-tip > div { margin-top: 0.15rem; padding: 0.4rem 0.6rem; background: #FDFAF5; border: 1px solid #E8DFD2;
     border-radius: 0.5rem; line-height: 1.45; }
-  /* Une page intégrée dans une autre (la Saisie dans le Parcours, ?cadre=1) :
+  /* Une page intégrée dans une autre (la Saisie dans l'Atelier, ?cadre=1) :
      sans en-tête ni pied de page (gardés dans la page : le menu en dépend). */
   body[data-embed] > header, body[data-embed] > footer { display: none !important; }
   body[data-embed] { min-height: 0; }
@@ -497,9 +497,9 @@
             {% if can_edit %}
             {# One entry for the whole word workflow; its tabs (members_tabs.html) lead to the rest. #}
             <li><a href="{% url 'validation' %}" title="De la saisie à e-reo : saisir, valider, enregistrer, prises ; suggestions IA, import, guide"
-                   class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Parcours{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
+                   class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Atelier{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
             {% else %}
-            <li><a href="{% url 'parcours' %}" title="Ce qui est à enregistrer, écouter" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
+            <li><a href="{% url 'parcours' %}" title="Ce qui est à enregistrer, écouter" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Enregistrer</a></li>
             {% endif %}
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>

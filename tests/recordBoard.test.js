@@ -1,0 +1,57 @@
+// Tests for RecordBoard (RecordBoard.js): what is to record, the states, the
+// filters and the furigana of an expression.
+//
+// Run with: node --test 'tests/**/*.test.js'
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createContext, loadScripts } = require("./helpers/load");
+
+function load() {
+  const context = createContext({});
+  loadScripts(context, [{ file: "RecordBoard.js", exports: ["RecordBoard"] }]);
+  return context.RecordBoard;
+}
+
+const items = [
+  { id: "1", step: "a_enregistrer", kind: "word", hanzi: "斧", pinyin: "bu3", french: "hache", theme: "Outils", origin: "Lexique", filename: "bu3.wav" },
+  { id: "2", step: "prise", kind: "word", hanzi: "刀", pinyin: "do1", french: "couteau", theme: "Outils, Cuisine", origin: "Ajout", rec: { audio: false }, filename: "do1.wav" },
+  { id: "3", step: "pret", kind: "expression", hanzi: "我 爱", pinyin: "ngai2 oi4", french: "j'aime", theme: "", origin: "Ajout", rec: { audio: true }, filename: "我爱.wav" },
+  { id: "4", step: "pret", kind: "word", hanzi: "涯", pinyin: "ngai2", french: "moi", theme: "", origin: "Lexique", rec: null, homophone: "𠊎", filename: "ngai2.wav" },
+  { id: "5", step: "a_valider", kind: "word", hanzi: "猫", pinyin: "miau1", french: "chat", theme: "", origin: "Ajout", filename: "miau1.wav" },
+];
+
+test("states: à faire (rien, ou coché), prêts, couverts ; le reste n'est pas à enregistrer", () => {
+  const R = load();
+  assert.deepEqual(items.filter((it) => R.recordable(it)).map((it) => R.state(it)), ["todo", "todo", "ready", "covered"]);
+  assert.deepEqual([...R.filter(items, { state: "todo" })].map((it) => it.id), ["1", "2"]);
+  assert.deepEqual([...R.filter(items, {})].map((it) => it.id), ["1", "2", "3", "4"]);
+});
+
+test("filter: type, thème (plusieurs par élément), origine, recherche", () => {
+  const R = load();
+  const ids = (f) => [...R.filter(items, f)].map((it) => it.id);
+  assert.deepEqual(ids({ kind: "expression" }), ["3"]);
+  assert.deepEqual(ids({ theme: "Cuisine" }), ["2"]);
+  assert.deepEqual(ids({ origin: "Lexique" }), ["1", "4"]);
+  assert.deepEqual(ids({ query: "couteau" }), ["2"]);
+  assert.deepEqual(ids({ query: "我爱.wav" }), ["3"]);
+});
+
+test("furigana: un caractère, une syllabe ; sinon le tout", () => {
+  const R = load();
+  assert.deepEqual([...R.furigana("我 爱 屋家", "ngai2 oi4 wuk5ka1")].map((p) => [...p]), [["我", "ngai2"], ["爱", "oi4"], ["屋", "wuk5"], ["家", "ka1"]]);
+  assert.deepEqual([...R.furigana("我爱", "ngai2")].map((p) => [...p]), [["我爱", "ngai2"]]);
+});
+
+test("applyRecorded: coché, une version, décoché", () => {
+  const R = load();
+  const it = { step: "a_enregistrer", rec: null };
+  R.applyRecorded(it, { audio: false, versions: [], session: null });
+  assert.equal(it.step, "prise");
+  R.applyRecorded(it, { audio: true, seconds: 1.2, versions: [{ id: 3, mine: true }], session: null });
+  assert.equal(it.step, "pret");
+  assert.equal(it.rec.versions.length, 1);
+  R.applyRecorded(it, null);
+  assert.equal(it.step, "a_enregistrer");
+  assert.equal(it.rec, null);
+});

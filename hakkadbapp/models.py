@@ -821,11 +821,7 @@ class RecordedItem(models.Model):
     session = models.ForeignKey(RecordingSession, related_name="items", on_delete=models.SET_NULL, null=True, blank=True)
     # Sa place dans la prise (0, 1, …) : l'ordre de l'audio, réordonnable.
     position = models.PositiveIntegerField(default=0)
-    # Enregistré depuis la page (bêta) : le .wav dans le stockage Supabase
-    # (transcripts.py, préfixe « a-enregistrer/ »), sa durée, sa date.
-    audio_path = models.CharField(max_length=255, blank=True, default="")
-    audio_seconds = models.FloatField(null=True, blank=True)
-    audio_at = models.DateTimeField(null=True, blank=True)
+    # Ses versions audio (RecordedAudio) : une par personne au plus.
 
     class Meta:
         ordering = ["recorded_at", "id"]
@@ -833,3 +829,33 @@ class RecordedItem(models.Model):
 
     def __str__(self):
         return f"{self.filename} ({self.kind})"
+
+    def retained(self):
+        """La version qui part dans le zip et qu'on écoute d'abord : celle
+        retenue par un éditeur, sinon la plus récente (None : aucune)."""
+        audios = list(self.audios.all())
+        chosen = [a for a in audios if a.chosen]
+        return (chosen or sorted(audios, key=lambda a: (a.updated_at, a.id)))[-1] if audios else None
+
+
+class RecordedAudio(models.Model):
+    """Une version audio d'un élément à enregistrer, enregistrée depuis la page :
+    chaque membre peut déposer la sienne (une au plus par élément ; la refaire
+    la remplace), en même temps que les autres. Le .wav est dans le stockage
+    Supabase (transcripts.py, préfixe « a-enregistrer/ »), lisible par tout
+    membre connecté via une adresse signée."""
+    item = models.ForeignKey(RecordedItem, related_name="audios", on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    path = models.CharField(max_length=255)
+    seconds = models.FloatField(null=True, blank=True)
+    # Retenue par un éditeur pour le zip e-reo (une au plus par élément).
+    chosen = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["item", "user"], name="one_audio_per_user")]
+
+    def __str__(self):
+        return f"{self.item} par {self.user or '?'}"

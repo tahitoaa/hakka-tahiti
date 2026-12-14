@@ -31,12 +31,15 @@ class SaisieEmbedTest(TestCase):
         # L'ancien écran « Prises » (/parcours/) mène les éditeurs à leur Parcours, à la même étape.
         r = self.client.get("/parcours/?etape=prises")
         self.assertRedirects(r, reverse("validation") + "?etape=prises", fetch_redirect_response=False)
-        r = self.client.get("/parcours/?etape=a_enregistrer")
+        r = self.client.get("/parcours/?etape=pret")
         self.assertRedirects(r, reverse("validation") + "?etape=a-enregistrer", fetch_redirect_response=False)
         html = self.client.get(reverse("validation")).content.decode()
         self.assertIn('data-rec-step="prises"', html)
-        self.assertIn('id="pc-sessions"', html)
-        self.assertIn('id="pc-rights"', html)
+        self.assertIn('data-rec-step="a_enregistrer"', html)
+        self.assertNotIn('data-rec-step="pret"', html)          # deux étapes seulement
+        self.assertIn('id="rb-sessions"', html)
+        self.assertIn('id="rec-show"', html)                    # le studio (micro)
+        self.assertIn(">Atelier</h2>", html)
         self.assertNotIn(">Prises</a>", html)   # plus d'entrée « Prises » dans le menu
 
     def test_suivi_has_the_saisie_step(self):

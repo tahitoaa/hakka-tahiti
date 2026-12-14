@@ -27,7 +27,8 @@ from django.views.decorators.http import require_POST
 
 from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
 from . import transcripts
-from .models import Expression, LexiconAddition, RecordedItem, RecordingSession, Word
+from .models import Expression, LexiconAddition, RecordedAudio, RecordedItem, RecordingSession, Word
+from .permissions import is_editor
 
 
 SYLLABLE_RE = re.compile(r"[a-zA-Züāáǎàēéěèīíǐìōóǒòūúǔù'’]+[0-8¹²³⁴⁵⁶⁷⁸]?")
@@ -158,21 +159,34 @@ def _name(user):
     return (user.get_full_name() or user.username) if user else ""
 
 
-def _recorded_json(r):
+def _version_json(a, user=None):
+    return {"id": a.id, "by": _name(a.user), "mine": bool(user and a.user_id == user.id), "seconds": a.seconds,
+            "at": a.updated_at.isoformat(), "chosen": a.chosen}
+
+
+def _audio_fields(r, user=None):
+    """L'audio d'un élément : « audio » (au moins une version), la durée de la
+    version retenue, et toutes les versions (une par personne)."""
+    kept = r.retained()
+    versions = sorted(r.audios.all(), key=lambda a: (a.created_at, a.id))
+    return {"audio": kept is not None, "seconds": kept.seconds if kept else None,
+            "audio_at": kept.updated_at.isoformat() if kept else None,
+            "versions": [dict(_version_json(a, user), retained=bool(kept and a.id == kept.id)) for a in versions]}
+
+
+def _recorded_json(r, user=None):
     return {"kind": r.kind, "filename": r.filename, "at": r.recorded_at.isoformat(), "by": _name(r.recorded_by),
-            "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id,
-            "audio": bool(r.audio_path), "seconds": r.audio_seconds}
+            "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id, **_audio_fields(r, user)}
 
 
-def _session_json(x):
+def _session_json(x, user=None):
     items = sorted(x.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
-                       "french": r.french, "at": r.recorded_at.isoformat(),
-                       "audio": bool(r.audio_path), "seconds": r.audio_seconds} for r in items]}
+                       "french": r.french, "at": r.recorded_at.isoformat(), **_audio_fields(r, user)} for r in items]}
 
 
 def _place(session, keys):
@@ -216,13 +230,17 @@ def api_recorded(request):
                                           "retirez-le de la prise (onglet « Prises ») ou supprimez sa déclaration."}, status=409)
         gone = RecordedItem.objects.filter(kind=kind, filename=filename).first()
         if gone:
-            _drop_audio(gone.audio_path)
+            others = [a for a in gone.audios.all() if a.user_id != request.user.id]
+            if others and not is_editor(request.user):
+                return JsonResponse({"error": f"{len(others)} autre(s) version(s) audio : seul un éditeur peut le décocher."}, status=409)
+            for a in gone.audios.all():
+                _drop_audio(a.path)
             gone.delete()
         return JsonResponse({"ok": True, "recorded": None})
     item, _ = RecordedItem.objects.get_or_create(kind=kind, filename=filename, defaults={
         "hanzi": str(data.get("hanzi") or "")[:500], "pinyin": str(data.get("pinyin") or "")[:500],
         "french": str(data.get("french") or "")[:500], "recorded_by": request.user})
-    return JsonResponse({"ok": True, "recorded": _recorded_json(item)})
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item, request.user)})
 
 
 @require_POST
@@ -253,7 +271,7 @@ def api_sessions(request):
         notes=str(data.get("notes") or "").strip()[:2000], created_by=request.user)
     RecordedItem.objects.filter(id__in=[r.id for r in pending]).update(session=session)
     _place(session, keys)       # dans l'ordre donné (sinon celui où ils ont été cochés)
-    return JsonResponse({"ok": True, "session": _session_json(session)})
+    return JsonResponse({"ok": True, "session": _session_json(session, request.user)})
 
 
 @require_POST
@@ -330,7 +348,7 @@ def api_session(request, session_id):
         if field in data:
             setattr(session, field, str(data[field] or "").strip()[:limit])
     session.save()
-    return JsonResponse({"ok": True, "session": _session_json(session)})
+    return JsonResponse({"ok": True, "session": _session_json(session, request.user)})
 
 
 # ---------------------------------------------------------------------------
@@ -388,7 +406,9 @@ def api_audio_upload(request):
 @require_POST
 def api_audio_saved(request):
     """POST {kind, filename, hanzi, pinyin, french, path, seconds} : le .wav
-    est envoyé ; l'élément le garde (l'ancien est supprimé) et est coché."""
+    est envoyé ; il devient la version de cette personne (une par élément :
+    la précédente est remplacée), l'élément est coché. Les versions des
+    autres restent : chacun peut déposer la sienne en même temps."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     data = _json_body(request) or {}
@@ -399,12 +419,44 @@ def api_audio_saved(request):
     if item is None:
         return JsonResponse({"error": "Élément invalide."}, status=400)
     seconds = _number(data.get("seconds"), float)
-    previous = item.audio_path
-    item.audio_path, item.audio_seconds, item.audio_at = path, seconds, timezone.now()
-    item.save(update_fields=["audio_path", "audio_seconds", "audio_at"])
-    if previous and previous != path:
-        _drop_audio(previous)
-    return JsonResponse({"ok": True, "recorded": _recorded_json(item)})
+    mine = RecordedAudio.objects.filter(item=item, user=request.user).first()
+    if mine:
+        previous = mine.path
+        mine.path, mine.seconds = path, seconds
+        mine.save(update_fields=["path", "seconds", "updated_at"])
+        if previous != path:
+            _drop_audio(previous)
+    else:
+        RecordedAudio.objects.create(item=item, user=request.user, path=path, seconds=seconds)
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item, request.user)})
+
+
+@require_POST
+def api_audio_version(request, version_id):
+    """POST {action: "delete"} (sa propre version ; un éditeur : n'importe
+    laquelle) ou {action: "choose"} (éditeurs : la version retenue pour le
+    zip, à la place de la plus récente)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    version = RecordedAudio.objects.select_related("item").filter(id=version_id).first()
+    if version is None:
+        return JsonResponse({"error": "Version introuvable."}, status=404)
+    action = (_json_body(request) or {}).get("action")
+    editor = is_editor(request.user)
+    item = version.item
+    if action == "delete":
+        if version.user_id != request.user.id and not editor:
+            return JsonResponse({"error": "Seule la personne qui l’a enregistrée (ou un éditeur) peut la supprimer."}, status=403)
+        _drop_audio(version.path)
+        version.delete()
+    elif action == "choose":
+        if not editor:
+            return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
+        RecordedAudio.objects.filter(item=item).update(chosen=False)
+        RecordedAudio.objects.filter(id=version.id).update(chosen=True)
+    else:
+        return JsonResponse({"error": "Action inconnue."}, status=400)
+    return JsonResponse({"ok": True, "recorded": _recorded_json(item, request.user)})
 
 
 @require_POST
@@ -424,19 +476,27 @@ def api_session_upload(request, session_id):
 
 @require_POST
 def api_audio_urls(request):
-    """POST {items: ["word|wuk5ka1.wav", "prise|12", …]} : {urls: {clé:
-    adresse signée}} pour écouter ou télécharger (quelques heures) -- un
-    élément, ou l'enregistrement de la séance d'une prise."""
+    """POST {items: ["word|wuk5ka1.wav", "v|12", "prise|3", …]} : {urls: {clé:
+    adresse signée}} pour écouter ou télécharger (quelques heures) : la
+    version retenue d'un élément, une version précise (v|id), ou
+    l'enregistrement de la séance d'une prise. Tout membre connecté : les
+    versions des uns s'écoutent chez les autres."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     data = _json_body(request) or {}
     wanted = {tuple(str(k).split("|", 1)) for k in (data.get("items") or [])[:500] if "|" in str(k)}
     urls = {}
     sessions = [int(f) for k, f in wanted if k == "prise" and f.isdigit()]
+    versions = [int(f) for k, f in wanted if k == "v" and f.isdigit()]
+    items = {(k, f) for k, f in wanted if k in ("word", "expression")}
     try:
-        for r in RecordedItem.objects.exclude(audio_path=""):
-            if (r.kind, r.filename) in wanted:
-                urls[f"{r.kind}|{r.filename}"] = transcripts.signed_audio_url(r.audio_path)
+        if items:
+            for r in RecordedItem.objects.filter(audios__isnull=False, filename__in={f for _k, f in items}).distinct().prefetch_related("audios"):
+                kept = r.retained()
+                if (r.kind, r.filename) in items and kept:
+                    urls[f"{r.kind}|{r.filename}"] = transcripts.signed_audio_url(kept.path)
+        for a in RecordedAudio.objects.filter(id__in=versions):
+            urls[f"v|{a.id}"] = transcripts.signed_audio_url(a.path)
         for x in RecordingSession.objects.filter(id__in=sessions).exclude(audio_path=""):
             urls[f"prise|{x.id}"] = transcripts.signed_audio_url(x.audio_path)
     except transcripts.StorageError as exc:

@@ -7,7 +7,7 @@
 <div id="validation-page" data-saisie-url="{% url 'saisie' %}" data-lexicon-url="{% url 'lexicon_data' %}" data-js="{% static 'hakkadbapp/js/' %}" class="mt-1 sm:mt-2 w-full max-w-screen-xl mx-auto space-y-2">
   {% include "hakkadbapp/components/members_tabs.html" %}
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2 sm:gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Parcours</h2>
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Atelier</h2>
       <div class="vs-modes" role="group" aria-label="Diaporama">
         <span class="vs-modes-lbl">▶ Diaporama</span>
         <button type="button" id="cs-open" class="vs-mode" title="Une diapo par caractère : ses lectures et tous les ajouts qui l'utilisent -- lectures, validation, corrections, suppression">🔤 Par caractère</button>
@@ -31,16 +31,12 @@
     <button type="button" class="st-step st-validated" data-filter="validated" aria-pressed="false" data-label="Validés">
       <span class="st-dot">✓</span><span class="st-name">Validés</span><span class="st-n" data-count></span></button>
     <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
-    <!-- L'enregistrement et les prises (Parcours.js, l'ancien écran « Prises ») : ajouts validés et entrées du lexique sans audio. -->
+    <!-- L'enregistrement (RecordBoard.js) : ajouts validés et entrées du lexique sans audio, puis les prises. -->
     <span class="st-rec-group">
-      <button type="button" class="st-step st-rec" data-rec-step="a_enregistrer" aria-pressed="false" title="Sans audio : à enregistrer au micro, ici">
+      <button type="button" class="st-step st-rec" data-rec-step="a_enregistrer" aria-pressed="false"
+              title="Sans audio : à enregistrer au micro (chacun sa version) ou sur un enregistreur">
         <span class="st-dot">🎙</span><span class="st-name">À enregistrer</span><span class="st-n" data-rec-count="a_enregistrer">…</span></button>
       <span class="st-arrow" aria-hidden="true">→</span>
-      <button type="button" class="st-step st-rec" data-rec-step="prise" aria-pressed="false" title="Coché « enregistré » : dans l'audio d'une prise, à découper">
-        <span class="st-dot">●</span><span class="st-name">Prise</span><span class="st-n" data-rec-count="prise">…</span></button>
-      <span class="st-arrow" aria-hidden="true">→</span>
-      <button type="button" class="st-step st-rec" data-rec-step="pret" aria-pressed="false" title="Le .wav est là : prêt pour le zip e-reo">
-        <span class="st-dot">✓</span><span class="st-name">Prêt</span><span class="st-n" data-rec-count="pret">…</span></button>
       <button type="button" class="st-step st-rec" data-rec-step="prises" aria-pressed="false"
               title="Les prises déclarées : ordre, .wav de la séance, noms pour Audacity, zip, traitées">
         <span class="st-dot">🎧</span><span class="st-name">Prises</span><span class="st-n" data-rec-count="prises">…</span></button>
@@ -124,7 +120,7 @@
     <iframe id="saisie-frame" class="pf-frame" title="Formulaire de saisie"></iframe>
   </section>
   <section id="rec-panel" aria-label="Enregistrement et prises" hidden>
-    {% include "hakkadbapp/components/parcours_panel.html" %}
+    {% include "hakkadbapp/components/record_board.html" %}
   </section>
   <section id="ereo-panel" aria-label="Corrections e-reo" hidden></section>
   <section id="chars-panel" class="space-y-2" aria-label="Caractères des ajouts" hidden></section>
@@ -149,14 +145,12 @@
     <kbd>V</kbd> valider · <kbd>R</kbd> rejeter · <kbd>E</kbd> corriger · <kbd>C</kbd> commenter · <kbd>B</kbd> brouillon · <kbd>Échap</kbd> fermer</p>
 </dialog>
 {{ status_labels|json_script:"saisie-status-labels" }}
-{{ pc_rights|json_script:"pc-rights" }}
-{{ pc_steps|json_script:"pc-steps-data" }}
 <script src="{% static 'hakkadbapp/js/visas.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/addition_duplicates.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/char_review.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/WavRecorder.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/RecordingSessions.js' %}"></script>
-<script src="{% static 'hakkadbapp/js/Parcours.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/RecordBoard.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/AdditionList.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/ereo_corrections.js' %}"></script>
 {% endblock %}

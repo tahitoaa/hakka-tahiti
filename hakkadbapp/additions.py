@@ -275,17 +275,12 @@ def validation(request):
     editing goes back to the Saisie form)."""
     if not is_editor(request.user):
         return _deny(request)
-    from .parcours import STEPS
-    from .permissions import is_validator
     from .platform_corrections import open_count
 
     return render(request, "hakkadbapp/validation.html", {
-        "title": "Parcours",
+        "title": "Atelier",
         "page": "validation",
         "ereo_count": open_count(),
-        # L'enregistrement et les prises (Parcours.js dans #rec-panel).
-        "pc_steps": [{"id": s, "label": label} for s, label in STEPS],
-        "pc_rights": {"edit": True, "validate": is_validator(request.user)},
         # Drafts live on the Saisie page.
         "status_choices": [c for c in LexiconAddition.STATUS_CHOICES if c[0] != LexiconAddition.STATUS_DRAFT],
         "status_labels": dict(LexiconAddition.STATUS_CHOICES),

@@ -6,7 +6,7 @@
  *
  *   RecordingSessions.mount(root, store)
  * `root` reçoit les boutons À traiter / Traitées / Toutes et la liste ;
- * `store` (Parcours) : sessions(), entries(), candidates(), updateSession(id,
+ * `store` (RecordBoard) : sessions(), entries(), candidates(), updateSession(id,
  * payload), saveItemAudio(item, blob, seconds, onProgress),
  * attachSessionAudio(id, file, seconds, onProgress), audioUrls(keys),
  * play(key), mark(c), onChange(f). Les API : /api/a-enregistrer/… */

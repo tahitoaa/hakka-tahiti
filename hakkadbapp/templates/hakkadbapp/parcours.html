@@ -1,18 +1,16 @@
 {% extends "hakkadbapp/base.html" %}
 {% load static %}
 {% block content %}
-{% include "hakkadbapp/components/parcours_panel.html" %}
-
-{{ rights|json_script:"pc-rights" }}
-{{ steps|json_script:"pc-steps-data" }}
+{# Les lecteurs : l'enregistrement seul (les éditeurs ont le même dans leur Atelier). #}
+{% include "hakkadbapp/components/validation_styles.html" %}
+<div class="mt-1 sm:mt-2 w-full max-w-screen-xl mx-auto space-y-2">
+  <h2 class="font-display text-xl font-bold text-gray-800">Enregistrer</h2>
+  {% include "hakkadbapp/components/record_board.html" %}
+</div>
 <script src="{% static 'hakkadbapp/js/WavRecorder.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/RecordingSessions.js' %}"></script>
-<script src="{% static 'hakkadbapp/js/Parcours.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/RecordBoard.js' %}"></script>
 <script>
-  (() => {
-    const steps = JSON.parse(document.getElementById('pc-steps-data').textContent);
-    const p = new Parcours(document.getElementById('pc'), { rights: JSON.parse(document.getElementById('pc-rights').textContent), steps });
-    p.load();
-  })();
+  (() => { new RecordBoard(document.getElementById('rb')).load(); })();
 </script>
 {% endblock %}

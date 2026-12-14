@@ -1,0 +1,287 @@
+{% comment %}L'enregistrement (RecordBoard.js) : « 🎙 À enregistrer » (le tableau, le
+studio plein écran avec le micro, les noms pour Audacity, déclarer la prise) et
+« 🎧 Prises » (RecordingSessions.js). Dans l'Atelier des éditeurs (validation.html)
+et seul pour les lecteurs (parcours.html).{% endcomment %}
+{% include "hakkadbapp/components/recording_sessions_styles.html" %}
+<style>
+  /* « 🎙 Commencer l'enregistrement » : un élément à la fois, en grand, dans une ambiance
+     « studio » (fond sombre, voyant REC) pour ne pas le confondre avec le diaporama
+     de validation (fond clair, bandeau rouge). Plein écran : en-tête, l'élément au
+     centre, les boutons dans une barre fixe en bas (ils ne bougent jamais). */
+  .rec-show { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; inset: 0; padding: 0; border: 0;
+              border-radius: 0; background: #1F1B18; color: #F5EFE6; }
+  .rec-show[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .rec-show::backdrop { background: rgb(20 16 14 / .8); }
+  .rec-show-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.9rem;
+                   background: #2A2420; color: #D9CFC2; border-bottom: 1px solid #3A322C; }
+  .rec-show-head b { font-variant-numeric: tabular-nums; color: #fff; }
+  .rec-live { display: inline-flex; align-items: center; gap: 0.35rem; margin-right: 0.6rem; padding: 0.1rem 0.55rem; border-radius: 9999px;
+              background: #3A1414; color: #FCA5A5; font-size: 0.72rem; font-weight: 800; letter-spacing: .08em; }
+  .rec-live::before { content: ""; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: #ef4444; animation: rec-blink 1.4s ease-in-out infinite; }
+  @keyframes rec-blink { 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .rec-live::before { animation: none; } }
+  .rec-show-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #D9CFC2; font-size: 1.1rem; }
+  .rec-show-card { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 0.8rem; text-align: center;
+                   min-height: 0; overflow-y: auto; padding: 1.25rem 1rem; transition: opacity .12s ease; }
+  .rec-show-card.is-changing { opacity: 0.25; }
+  .rec-show-hanzi { font-size: clamp(4rem, 18vmin, 10rem) !important; line-height: 1.1; color: #FFBE3B; }
+  .rec-show-card .rec-furigana { font-size: clamp(2rem, 8vmin, 4.5rem); color: #FFBE3B; }
+  .rec-show-card .rec-furigana rt { color: #F5EFE6; }
+  .rec-show-pinyin { font-size: clamp(1.6rem, 6vmin, 3rem); font-weight: 700; color: #fff; }
+  .rec-show-french { font-size: clamp(1.3rem, 3.8vmin, 2.1rem); color: #E8DFD2; max-width: 48rem; }
+  .rec-show-example { font-size: 0.95rem; color: #C9BEB0; }
+  .rec-show-example small { display: block; color: #9C9284; }
+  .rec-show-meta { font-size: 0.8rem; color: #9C9284; }
+  .rec-show-meta .rec-file { font-size: 0.9rem; color: #D9CFC2; }
+  .rec-show-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 100%; max-width: 48rem; margin: 0 auto;
+                  padding: 0.75rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid #3A322C; }
+  .rec-show-nav button { min-height: 3.25rem; border-radius: 0.6rem; font-size: 1.05rem; font-weight: 700; border: 1px solid #4A413A;
+                         background: #2A2420; color: #E8DFD2; touch-action: manipulation; user-select: none; }
+  .rec-show-nav button.is-next { background: #F5EFE6; border-color: #F5EFE6; color: #1F1B18; }
+  .rec-show-nav button:disabled { opacity: 0.35; }
+  .rec-show-btn { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px;
+                  background: #1F1B18; color: #fff; font-weight: 700; font-size: 0.9rem; }
+  .rec-export-btn { min-height: 2.25rem; padding: 0 0.9rem; border-radius: 0.5rem; border: 1px solid #DDD0BD; background: #fff;
+                    color: #544D45; font-weight: 700; font-size: 0.9rem; }
+  /* Hakka columns: larger and centred. */
+  .rec-table td.hanzi, .rec-table td.rec-hk, .rec-table th.rec-hk { text-align: center; }
+  .rec-table td.hanzi { font-size: 1.55rem !important; line-height: 1.2; }
+  .rec-table td.rec-hk { font-size: 1.05rem; font-weight: 600; color: #3A3430; }
+  .rec-file { font-family: ui-monospace, monospace; font-size: 0.8rem; color: #544D45; }
+  .rec-origin { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 600; }
+  /* ① lexicon entries without audio come first (absolute priority), ② then validated additions. */
+  .rec-origin-lexique { background: #fee2e2; color: #991b1b; }
+  .rec-origin-ajout { background: #d1fae5; color: #065f46; }
+  .rec-wrap { overflow-x: auto; border: 1px solid #E8DFD2; border-radius: 0.75rem; }
+  .rec-example { font-size: 0.8rem; color: #544D45; }
+  .rec-example small { display: block; color: #8C8478; }
+  .rec-tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid #E8DFD2; }
+  .rec-tabs a { padding: 0.4rem 0.9rem; font-weight: 700; color: #6E655C; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+  .rec-tabs a[aria-selected="true"] { color: var(--color-brand, #9B1C1C); border-bottom-color: var(--color-brand, #9B1C1C); }
+  .rec-tabs small { font-weight: 400; color: #8C8478; }
+  /* « ✓ enregistré » : la case de chaque ligne, l'onglet des enregistrés. */
+  .rec-done { width: 2.75rem; text-align: center; }
+  .rec-done input { width: 1.35rem; height: 1.35rem; cursor: pointer; accent-color: #059669; }
+  .rec-done-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.6rem; border-bottom: 1px solid #F0E8DC; }
+  .rec-n { font-variant-numeric: tabular-nums; color: #8C8478; text-align: right; }
+  .rec-undo { min-height: 2rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; font-size: 0.8rem; }
+  /* ● Marquer comme enregistré : l'action attendue tant que l'élément n'est pas coché ;
+     coché, il devient « ✓ Enregistré · annuler » et « Suivant → » prend le relais. */
+  .rec-show-nav .rec-show-done { grid-column: 1 / -1; min-height: 3.5rem; border: 2px solid #059669; background: #059669; color: #fff; font-size: 1.15rem; }
+  .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
+  .rec-show-done small { font-weight: 500; opacity: 0.8; }
+  .rec-show-head-tools { display: flex; align-items: center; gap: 0.35rem; }
+  #rec-show-count { white-space: nowrap; }
+  .rec-show[data-mic="on"] .rec-show-done { display: none; }   /* « ✓ Garder » coche déjà l'élément */
+  @media (max-width: 480px) { .rec-hide-sm { display: none; } .rec-live { margin-right: 0.35rem; } }
+  .rec-show-theme[aria-pressed="true"] { background: #7F1D1D; border-color: #ef4444; color: #fff; }
+  .rec-show-theme small { font-size: 0.65rem; text-transform: uppercase; letter-spacing: .05em; opacity: 0.8; }
+  /* 🎙 Micro (bêta) : enregistrer chaque élément depuis la page. */
+  .rec-mic { display: grid; gap: 0.6rem; justify-items: center; width: 100%; max-width: 48rem; margin: 0 auto; padding: 0.75rem; border-top: 1px solid #3A322C; }
+  .rec-mic-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.75rem; width: 100%; font-size: 0.85rem; color: #C9BEB0; }
+  .rec-mic select { max-width: 16rem; min-height: 2.2rem; padding: 0 0.5rem; border-radius: 0.4rem; border: 1px solid #4A413A; background: #2A2420; color: #E8DFD2; }
+  .rec-meter { flex: 1 1 8rem; max-width: 18rem; height: 0.6rem; border-radius: 9999px; background: #3A322C; overflow: hidden; }
+  .rec-meter i { display: block; height: 100%; width: 0; background: #10b981; transition: width 60ms linear; }
+  .rec-meter i.is-hot { background: #ef4444; }
+  .rec-mic-go { display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem; min-width: 13rem; min-height: 4rem; padding: 0 1.5rem;
+                border-radius: 9999px; border: 3px solid #ef4444; background: #B91C1C; color: #fff; font-size: 1.2rem; font-weight: 800; cursor: pointer; }
+  .rec-mic-go.is-on { background: #1F1B18; color: #FCA5A5; animation: rec-pulse 1.2s ease-in-out infinite; }
+  @keyframes rec-pulse { 50% { box-shadow: 0 0 0 0.6rem rgb(239 68 68 / .25); } }
+  @media (prefers-reduced-motion: reduce) { .rec-mic-go.is-on { animation: none; } }
+  .rec-mic-go:disabled { opacity: 0.4; cursor: default; }
+  .rec-mic audio { width: min(100%, 26rem); height: 2.5rem; }
+  .rec-mic-keep { min-height: 3rem; padding: 0 1.2rem; border-radius: 0.6rem; border: 2px solid #059669; background: #059669; color: #fff; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
+  .rec-mic-redo { min-height: 3rem; padding: 0 1rem; border-radius: 0.6rem; border: 1px solid #4A413A; background: transparent; color: #E8DFD2; font-weight: 700; cursor: pointer; }
+  .rec-mic-warn { color: #FCD34D; font-weight: 600; }
+  .rec-mic-err { color: #FCA5A5; font-weight: 600; }
+  .rec-mic-ok { color: #6EE7B7; font-weight: 600; }
+  .rec-mic .rec-play, .rec-mic-retry { color: inherit; }
+  .rec-play { margin-left: 0.4rem; padding: 0.05rem 0.45rem; border-radius: 9999px; border: 1px solid #A7F3D0; background: #ECFDF5; color: #065F46; font-size: 0.75rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .rec-show .rec-play { background: transparent; border-color: #10b981; color: #6EE7B7; font-size: 0.85rem; }
+  .rec-show[data-theme="light"] .rec-mic { border-top-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-mic-line { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-mic select { background: #fff; border-color: #DDD0BD; color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-meter { background: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-mic-go.is-on { background: #fff; color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-mic-redo { border-color: #DDD0BD; color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-mic-warn { color: #92400E; }
+  .rec-show[data-theme="light"] .rec-mic-err { color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-mic-ok, .rec-show[data-theme="light"] .rec-play { color: #065F46; }
+  .rec-show, .rec-show *, .rec-show *::before { box-sizing: border-box; }
+  .rec-show-theme, .rec-show-close { background: transparent; cursor: pointer; }
+  .rec-show-close { border: 0; }
+  .rec-show-theme { min-height: 2.25rem; padding: 0 0.8rem; border-radius: 9999px; border: 1px solid #4A413A; color: #D9CFC2; font-size: 0.85rem; font-weight: 600; }
+  /* Mode clair (☀) : le même studio sur fond crème, pour une pièce éclairée ou
+     un écran au soleil ; le choix est retenu sur l'appareil. */
+  .rec-show[data-theme="light"] { background: #FBF7F0; color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-show-head { background: #fff; color: #544D45; border-bottom-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-show-head b { color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-live { background: #FEE2E2; color: #B91C1C; }
+  .rec-show[data-theme="light"] .rec-show-close { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-theme { border-color: #DDD0BD; color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-hanzi,
+  .rec-show[data-theme="light"] .rec-show-card .rec-furigana { color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-show-card .rec-furigana rt { color: #9A5B00; }
+  .rec-show[data-theme="light"] .rec-show-pinyin { color: #9A5B00; }
+  .rec-show[data-theme="light"] .rec-show-french { color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-show-example { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-example small,
+  .rec-show[data-theme="light"] .rec-show-meta { color: #8C8478; }
+  .rec-show[data-theme="light"] .rec-show-meta .rec-file { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-show-nav { border-top-color: #E8DFD2; }
+  .rec-show[data-theme="light"] .rec-show-nav button { background: #fff; border-color: #DDD0BD; color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-show-nav button.is-next { background: #261F1C; border-color: #261F1C; color: #fff; }
+  .rec-show[data-theme="light"] .rec-show-nav .rec-show-done { background: #059669; border-color: #059669; color: #fff; }
+  .rec-show[data-theme="light"] .rec-show-nav .rec-show-done[aria-pressed="true"] { background: #D1FAE5; border-color: #10b981; color: #065F46; }
+  /* Déclarer l'enregistrement, et les prises déclarées. */
+  .rec-declare-btn { min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px; background: #1F1B18; color: #fff; font-weight: 700; font-size: 0.9rem; }
+  .rec-declare-btn:disabled { opacity: 0.4; }
+  .rec-declare { display: grid; grid-template-columns: auto 1fr; gap: 0.5rem 1rem; align-items: end; padding: 0.75rem; background: #FBF6EE; border-bottom: 1px solid #F0E8DC; }
+  .rec-declare label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; color: #544D45; }
+  .rec-declare input { min-height: 2.25rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; font-size: 0.95rem; font-weight: 400; background: #fff; }
+  .rec-declare-what, .rec-declare-notes, .rec-declare-actions { grid-column: 1 / -1; }
+  .rec-declare-what { font-size: 0.9rem; color: #261F1C; }
+  .rec-declare-actions { display: flex; gap: 0.5rem; }
+  @media (max-width: 520px) { .rec-declare { grid-template-columns: 1fr; } }
+  .rec-pick { min-height: 2rem; padding: 0 0.8rem; border-radius: 9999px; border: 1px solid #DDD0BD; background: #fff; font-size: 0.85rem; font-weight: 600; color: #544D45; }
+  .rec-pick[aria-pressed="true"] { background: #1F1B18; border-color: #1F1B18; color: #fff; }
+  .rec-session { border-bottom: 1px solid #F0E8DC; }
+  .rec-session > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.8rem; padding: 0.7rem 0.75rem; cursor: pointer; list-style: none; }
+  .rec-session > summary::-webkit-details-marker { display: none; }
+  .rec-session > summary::before { content: "▸"; color: #8C8478; }
+  .rec-session[open] > summary::before { content: "▾"; }
+  .rec-session-title { font-weight: 700; color: #261F1C; }
+  .rec-session-meta { font-size: 0.8rem; color: #6E655C; }
+  .rec-session-state { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 9999px; background: #FEF3C7; color: #92400E; }
+  .rec-session-state.is-processed { background: #D1FAE5; color: #065F46; }
+  .rec-session-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.75rem 0.6rem; }
+  .rec-session-audio { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin: 0 0.75rem 0.6rem; padding: 0.5rem 0.7rem;
+                       border-radius: 0.5rem; background: #ECFDF5; color: #065F46; font-size: 0.85rem; }
+  .rec-session-notes { padding: 0 0.75rem 0.5rem; font-size: 0.85rem; color: #544D45; }
+  .rec-session .rec-table { margin-bottom: 0.75rem; }
+  .rec-insert { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0 0.75rem 0.6rem; font-size: 0.85rem; color: #544D45; }
+  .rec-insert input { min-height: 2.2rem; padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; }
+  .rec-insert [name="what"] { width: min(22rem, 70vw); }
+  .rec-insert [name="at"] { width: 4.5rem; }
+  .rec-insert small { color: #8C8478; }
+  .rec-moves { white-space: nowrap; }
+  .rec-moves .rec-undo { min-width: 2rem; padding: 0 0.45rem; }
+  .rec-moves .rec-undo:disabled { opacity: 0.35; }
+  .rec-empty { padding: 1.5rem; text-align: center; color: #6E655C; }
+  .rec-covered > summary { cursor: pointer; padding: 0.5rem 0.25rem; font-weight: 700; color: #544D45; }
+  .rec-covered > summary small { font-weight: 400; color: #8C8478; }
+  .rec-covered[hidden] { display: none; }
+  .rec-furigana { font-size: 1.6rem; line-height: 2.5; text-align: center; }
+  .rec-furigana ruby { margin-right: 0.08em; }
+  /* The pinyin in the site's plain font, not the hanzi's calligraphic one. */
+  .rec-furigana rt { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 0.5em;
+                    color: #9B1C1C; font-weight: 600; letter-spacing: 0.01em; font-style: normal; }
+  /* Le tableau (comme Brouillons / À valider) : filtres, onglets Mots / Expressions. */
+  .rb { display: grid; gap: 0.6rem; }
+  .rb[hidden], .rb [hidden] { display: none !important; }
+  .rb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .rb-bar select { min-height: 2.25rem; max-width: 14rem; padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; }
+  .rb-bar select.is-on { border-color: #9B1C1C; color: #9B1C1C; font-weight: 600; }
+  .rb-states { display: inline-flex; flex-wrap: wrap; gap: 0.25rem; padding: 0.2rem; background: #F6EFE4; border-radius: 9999px; }
+  .rb-states button { min-height: 2rem; padding: 0 0.75rem; border-radius: 9999px; font-size: 0.82rem; font-weight: 600; color: #6E655C; }
+  .rb-states button[aria-pressed="true"] { background: #fff; color: #9B1C1C; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+  .rb-states small { font-weight: 400; color: #8C8478; }
+  .rb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .rb-tools .rb-mic { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; color: #544D45; }
+  .rb-tools .rb-mic select { min-height: 2.25rem; max-width: 14rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; }
+  .rb .rec-declare { border: 1px solid #F0E8DC; border-radius: 0.6rem; }
+  .rb-table td.rec-done { width: 2.75rem; }
+  .rb-table td.rb-hz { font-size: 1.5rem; text-align: center; white-space: nowrap; }
+  .rb-table td.rb-py { text-align: center; font-weight: 600; color: #3A3430; white-space: nowrap; }
+  .rb-table td .rec-furigana { font-size: 1.4rem; line-height: 2.3; }
+  .rb-audio { min-width: 9rem; }
+  .rb-vers { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+  .rb-ver { display: inline-flex; align-items: center; gap: 0.15rem; }
+  .rb-ver .rec-play { margin-left: 0; }
+  .rb-ver.is-kept .rec-play { border-color: #059669; background: #D1FAE5; }
+  .rb-ver.is-mine .rec-play { font-weight: 800; }
+  .rb-x { min-width: 1.6rem; min-height: 1.6rem; border-radius: 9999px; font-size: 0.75rem; color: #8C8478; }
+  .rb-x:hover { background: #F0EBE3; color: #9B1C1C; }
+  .rb-rec { min-height: 1.9rem; padding: 0 0.6rem; border-radius: 9999px; border: 1px solid #fca5a5; background: #fff; color: #B91C1C; font-size: 0.78rem; font-weight: 700; white-space: nowrap; }
+  .rb-state { display: inline-block; margin-top: 0.15rem; font-size: 0.72rem; color: #8C8478; }
+  .rb-cov { font-size: 0.8rem; color: #065f46; }
+  @media (max-width: 899px) { .rb-table .rb-opt { display: none; } }
+  .rb-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.25rem; background: #F6EFE4; border-radius: 0.75rem; width: fit-content; max-width: 100%; }
+  .rb-tabs a { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2.4rem; padding: 0 0.85rem; border-radius: 0.55rem; font-weight: 600; font-size: 0.9rem; color: #6E655C; }
+  .rb-tabs a[aria-current="page"] { background: #fff; color: #9B1C1C; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+  .rb-n { min-width: 1.3rem; padding: 0 0.35rem; border-radius: 9999px; background: #E9E0D3; color: #544D45; font-size: 0.72rem; line-height: 1.3rem; text-align: center; }
+  .rec-show [hidden] { display: none !important; }
+  /* Les versions dans le studio. */
+  .rec-show-vers { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; font-size: 0.85rem; }
+</style>
+
+<div class="rb" id="rb">
+  <div class="rb-tabs" id="rb-tabs" role="group" aria-label="Enregistrement" hidden>
+    <a href="?etape=a_enregistrer" data-rb-view="a_enregistrer">🎙 À enregistrer <span class="rb-n" data-rb-count="a_enregistrer"></span></a>
+    <a href="?etape=prises" data-rb-view="prises">🎧 Prises <span class="rb-n" data-rb-count="prises"></span></a>
+  </div>
+  <section id="rb-record" class="rb" aria-label="À enregistrer">
+    <div class="rb-bar">
+      <input id="rb-q" type="search" placeholder="Rechercher…" aria-label="Rechercher" hidden
+             class="min-h-9 w-full sm:w-72 px-3 py-1.5 border border-gray-300 rounded-md text-base bg-white">
+      <div class="rb-states" id="rb-states" role="group" aria-label="État"></div>
+      <span id="rb-filters" class="rb-bar"></span>
+    </div>
+    <div class="rb-tools" id="rb-tools"></div>
+    <form class="rec-declare" id="rb-declare" hidden>
+      <p class="rec-declare-what" data-declare-what></p>
+      <label>Date de la prise <input type="date" name="recorded_on" required></label>
+      <label>Nom <input type="text" name="label" maxlength="200" placeholder="ex. Prise 1, ou le nom du fichier audio"></label>
+      <label class="rec-declare-notes">Remarque <input type="text" name="notes" maxlength="2000" placeholder="facultatif : micro, lieu, qui parle…"></label>
+      <div class="rec-declare-actions"><button type="submit" class="rec-declare-btn">Déclarer</button>
+        <button type="button" class="rec-export-btn" data-declare-cancel>Annuler</button></div>
+    </form>
+    <div class="vt-kinds" id="rb-kinds" role="tablist" aria-label="Mots ou expressions"></div>
+    <div class="vt-wrap">
+      <table class="vt-table rb-table no-auto-csv">
+        <thead><tr>
+          <th class="rec-done" title="Enregistré (coché : à déclarer dans une prise)">✓</th>
+          <th class="vt-hk">Caractères</th><th class="vt-hk">Pinyin</th><th>Français</th>
+          <th class="rb-opt">Exemple</th><th class="rb-opt">Thème</th><th class="rb-opt">Fichier</th>
+          <th>Audio</th><th class="rb-opt">Origine</th>
+        </tr></thead>
+        <tbody id="rb-rows"><tr><td colspan="9" class="vt-empty">Chargement…</td></tr></tbody>
+      </table>
+    </div>
+    <button type="button" id="rb-more" class="saisie-btn saisie-btn-neutral vt-more" hidden>Afficher plus</button>
+    <details class="help-tip"><summary aria-label="Aide : enregistrer">ⓘ Aide</summary><div>
+      Les entrées du lexique sans audio d'abord, puis les ajouts validés. Nom de fichier attendu : le pinyin avec les tons en chiffres
+      pour un mot, les caractères pour une expression.
+      <b>Au micro</b> : « 🎙 Commencer l'enregistrement » (ou une ligne) ouvre le studio, un élément à la fois ; Espace enregistre et
+      arrête, Entrée garde et passe au suivant. Chacun dépose <b>sa</b> version (une par élément ; la refaire la remplace), en même
+      temps que les autres ; tout membre connecté peut les écouter. ★ : la version retenue pour le zip e-reo (un éditeur la choisit,
+      sinon la plus récente).
+      <b>Sur un enregistreur</b> : cochez ✓ ce qui est enregistré, puis « 🎧 Déclarer la prise » : elle passe dans « Prises », avec
+      ses noms pour Audacity, dans l'ordre.</div></details>
+  </section>
+  <section id="rb-sessions" class="rec-wrap" aria-label="Prises" hidden></section>
+  <div class="pc-toast" id="rb-toast" role="status" hidden></div>
+</div>
+
+<dialog class="rec-show" id="rec-show" aria-labelledby="rec-show-count">
+  <div class="rec-show-head">
+    <span id="rec-show-count" aria-live="polite"></span>
+    <span class="rec-show-head-tools">
+      <button type="button" class="rec-show-theme" data-show="mic" aria-pressed="false" title="Enregistrer chaque élément directement depuis la page">🎙 Micro</button>
+      <button type="button" class="rec-show-theme" data-show="theme"></button>
+      <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
+    </span>
+  </div>
+  <div class="rec-show-card" id="rec-show-card"></div>
+  <div class="rec-mic" id="rec-mic" hidden></div>
+  <div class="rec-show-nav">
+    <button type="button" class="rec-show-done" data-show="done" aria-pressed="false">● Marquer comme enregistré</button>
+    <button type="button" data-show="-1" title="Revenir à l'élément précédent (←)">← Revenir</button>
+    <button type="button" data-show="1" title="L'élément suivant (→)">Passer →</button>
+  </div>
+</dialog>
+<style>
+  .pc-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 70; padding: 0.5rem 0.9rem; border-radius: 0.6rem;
+              background: #2E2924; color: #fff; font-size: 0.85rem; max-width: calc(100vw - 2rem); }
+  .pc-toast.is-bad { background: #9B1C1C; }
+</style>

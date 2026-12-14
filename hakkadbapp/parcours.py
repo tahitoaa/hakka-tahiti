@@ -46,21 +46,22 @@ def _user(u):
     return (u.get_full_name() or u.username) if u else ""
 
 
-def _rec_json(r):
+def _rec_json(r, user=None):
     if r is None:
         return None
-    return {"audio": bool(r.audio_path), "seconds": r.audio_seconds, "by": _user(r.recorded_by),
-            "at": r.recorded_at.isoformat(), "audio_at": r.audio_at.isoformat() if r.audio_at else None,
+    from .recordings import _audio_fields
+
+    return {**_audio_fields(r, user), "by": _user(r.recorded_by), "at": r.recorded_at.isoformat(),
             "session": ({"id": r.session_id, "on": r.session.recorded_on.isoformat(), "status": r.session.status}
                         if r.session_id else None)}
 
 
 def _rec_step(r):
-    """Coché sans son .wav : dans une prise (à découper) ; découpé (.wav là, ou
-    prise marquée traitée) : prêt."""
+    """Coché sans audio : dans une prise (à découper) ; une version audio là,
+    ou prise marquée traitée : prêt."""
     if r is None:
         return "a_enregistrer"
-    return "pret" if r.audio_path or (r.session_id and r.session.status == r.session.STATUS_PROCESSED) else "prise"
+    return "pret" if r.audios.all() or (r.session_id and r.session.status == r.session.STATUS_PROCESSED) else "prise"
 
 
 def items_for(user):
@@ -70,7 +71,7 @@ def items_for(user):
     from .recordings import to_record
 
     recorded = {f"{r.kind}|{r.filename}": r
-                for r in RecordedItem.objects.select_related("recorded_by", "session")}
+                for r in RecordedItem.objects.select_related("recorded_by", "session").prefetch_related("audios__user")}
     words, expressions, covered, _date = to_record()
     homophones = {f"word|{r['filename']}": r.get("homophone") for r in covered}
     rows = {}
@@ -116,7 +117,7 @@ def items_for(user):
             "origin": "IA" if a.created_by and a.created_by.username == AI_USERNAME else "Ajout",
             "by": _user(a.created_by), "at": a.created_at.isoformat(), "updated": a.updated_at.isoformat(),
             "validated_at": a.validated_at.isoformat() if a.validated_at else None,
-            "example": example, "rec": _rec_json(rec), "remarks": remarks.get(a.id, []),
+            "example": example, "rec": _rec_json(rec, user), "remarks": remarks.get(a.id, []),
             "missing": missing_fields(a), "dup": dups.get(a.id), "homophone": homophones.get(key),
         })
     for key, (kind, row) in rows.items():
@@ -128,7 +129,7 @@ def items_for(user):
             "hanzi": row["hanzi"], "pinyin": row["pinyin"], "french": row["french"], "english": "",
             "theme": row.get("theme") or "", "source": "", "observations": "", "word_type": "",
             "origin": row.get("origin") or "Lexique", "by": "", "at": None, "updated": None, "validated_at": None,
-            "example": row.get("example"), "rec": _rec_json(rec), "remarks": [], "missing": [], "homophone": None,
+            "example": row.get("example"), "rec": _rec_json(rec, user), "remarks": [], "missing": [], "homophone": None,
         })
     # Lus comme un mot de la plateforme qui a un audio : rien à enregistrer, l'audio
     # de l'homophone part dans le zip (platform_package).
@@ -149,7 +150,7 @@ def items_for(user):
 
 
 # ?etape= de cette page -> celle du Parcours des éditeurs (validation.html).
-EDITOR_STEPS = {"a_enregistrer": "a-enregistrer", "prise": "prise", "pret": "pret", "prises": "prises"}
+EDITOR_STEPS = {"a_enregistrer": "a-enregistrer", "prise": "a-enregistrer", "pret": "a-enregistrer", "prises": "prises"}
 
 
 def page(request):
@@ -161,10 +162,7 @@ def page(request):
     if is_editor(request.user):
         step = EDITOR_STEPS.get(request.GET.get("etape"), "a-enregistrer")
         return redirect(f"{reverse('validation')}?etape={step}")
-    return render(request, "hakkadbapp/parcours.html", {
-        "title": "Parcours", "page": "parcours", "steps": [{"id": s, "label": label} for s, label in STEPS],
-        "rights": {"edit": is_editor(request.user), "validate": is_validator(request.user)},
-    })
+    return render(request, "hakkadbapp/parcours.html", {"title": "Enregistrer", "page": "parcours"})
 
 
 def api_items(request):
@@ -176,7 +174,9 @@ def api_items(request):
     return JsonResponse({
         "steps": [{"id": s, "label": label} for s, label in STEPS], "items": items_for(request.user),
         # La gestion des prises (RecordingSessions.js) : les cochés et les prises déclarées.
-        "recorded": [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")],
-        "sessions": [_session_json(x) for x in RecordingSession.objects.select_related("created_by", "processed_by")
-                     .prefetch_related("items").order_by("-recorded_on", "-id")],
+        "recorded": [_recorded_json(r, request.user) for r in RecordedItem.objects.select_related("recorded_by")
+                     .prefetch_related("audios__user")],
+        "sessions": [_session_json(x, request.user) for x in RecordingSession.objects.select_related("created_by", "processed_by")
+                     .prefetch_related("items__audios__user").order_by("-recorded_on", "-id")],
+        "me": _user(request.user), "editor": is_editor(request.user),
     })
