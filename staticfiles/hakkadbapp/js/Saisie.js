@@ -63,6 +63,16 @@
             this.kindButtons = [...this.el.form.querySelectorAll('[data-kind]')];
             // Opened from Suivi (✎): the rows of that table, to go through.
             try { this.reviewNav = JSON.parse(sessionStorage.getItem(AdditionList.REVIEW_KEY) || 'null'); } catch (e) { this.reviewNav = null; }
+            // Dans le Parcours (?cadre=1) : le tableau est la page autour ; on
+            // lui dit ce qui est enregistré, supprimé ou abandonné (notify).
+            this.embedded = document.body.dataset.embed === '1' && window.parent !== window;
+            if (this.embedded) {
+                this.reviewNav = null;
+                // La hauteur du formulaire, pour le cadre qui le contient.
+                const report = () => this.notify('height', { height: document.documentElement.scrollHeight });
+                if (typeof ResizeObserver !== 'undefined') new ResizeObserver(report).observe(document.body);
+                window.addEventListener('load', report);
+            }
             document.getElementById('saisie-review-nav')?.addEventListener('click', (event) => {
                 const b = event.target.closest('[data-nav]');
                 if (b) this.go(Number(b.dataset.nav));
@@ -340,7 +350,10 @@
                 const button = event.submitter || this.el.form.querySelector('button[type="submit"]');
                 this.save(button?.dataset.status || 'draft', button);
             });
-            this.el.cancel.addEventListener('click', () => this.resetForm());
+            this.el.cancel.addEventListener('click', () => {
+                this.resetForm();
+                this.notify('closed');
+            });
             document.getElementById('saisie-delete')?.addEventListener('click', (event) => this.deleteEditing(event.currentTarget));
             // « Autre… »: the type typed.
             document.getElementById('saisie-word-type')?.addEventListener('change', (event) => {
@@ -417,6 +430,8 @@
          *  addition opened from the Validation page (?modifier=id) loaded. */
         afterLoad() {
             this.renderAll();
+            this.listLoaded = true;
+            if (this.pendingOpen) { this.pendingOpen(); this.pendingOpen = null; }
             const params = new URLSearchParams(window.location.search);
             const id = Number(params.get('modifier'));
             if (!id) return;
@@ -1027,6 +1042,12 @@
                     this.list.flash([data.addition, ...(data.words || [])].map((a) => a.id));
                     // Les doublons, recalculés après la modification.
                     if (typeof Duplicates !== 'undefined') Duplicates.refresh(() => this.renderInfo());
+                    // Dans le Parcours : retour au tableau, à l'étape de l'ajout.
+                    if (this.embedded) {
+                        this.resetForm();
+                        this.notify('saved', { addition: data.addition, words: data.words || [] });
+                        return;
+                    }
                     // Going through a Suivi table: on to its next row, or back to it after the last.
                     const r = this.review(data.addition.id);
                     if (r) {
@@ -1101,6 +1122,11 @@
             const r = this.review(id);
             await this.list.handleAction('delete', id, null, button);
             if (this.additions.some((a) => a.id === id)) return;     // not confirmed, or refused
+            if (this.embedded) {
+                this.resetForm();
+                this.notify('deleted', { id });
+                return;
+            }
             if (r) {
                 // The deleted row is skipped: the next one, else back to the table.
                 this.reviewNav = { ...this.reviewNav, ids: this.reviewNav.ids.filter((x) => x !== id) };
@@ -1205,6 +1231,23 @@
             save.innerHTML = status === 'draft' ? save.dataset.label
                 : `✓ Enregistrer les modifications <small class="font-normal opacity-80">(statut inchangé : ${escapeHtml(this.statusLabels[status] || status)})</small>`;
             if (propose) propose.hidden = status !== 'draft';
+        }
+
+        /** Au Parcours qui contient cette page (?cadre=1) : un message
+         *  {from: 'saisie', type, …} ; rien hors du Parcours. */
+        notify(type, data = {}) {
+            if (!this.embedded) return;
+            try { window.parent.postMessage({ from: 'saisie', type, ...data }, window.location.origin); } catch (e) { /* ignore */ }
+        }
+
+        /** Le Parcours ouvre un ajout (✎) : celui de la liste, une fois chargée. */
+        openId(id) {
+            const open = () => {
+                const a = this.additions.find((x) => x.id === Number(id));
+                if (a) this.edit(a);
+                else this.setStatus('Cet ajout n’existe plus.', true);
+            };
+            if (this.listLoaded) open(); else this.pendingOpen = open;
         }
 
         resetForm() {

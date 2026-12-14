@@ -2241,6 +2241,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const root = document.getElementById('validation-page');
     if (!root) return;
     const $ = (id) => document.getElementById(id);
+    let openSaisie = null;              // « ✎ Saisir » (plus bas)
     const table = new ValidationTable({
         list: $('validation-rows'), search: $('saisie-search'), filters: $('saisie-filters'),
         all: $('validation-all'), bar: $('validation-bar'), count: $('validation-count'), status: $('validation-status'),
@@ -2251,17 +2252,57 @@ document.addEventListener('DOMContentLoaded', () => {
         filter: ({ brouillons: 'draft', valides: 'validated', 'sur-ereo': 'on_platform', rejetes: 'rejected' })[new URLSearchParams(location.search).get('etape')] || 'review',
         empty: 'Rien à afficher à cette étape.',
         onEdit: (a) => {
+            // Dans la page : le formulaire de la Saisie (pastille « ✎ Saisir »).
+            if ($('saisie-frame')) { openSaisie(a.id); return; }
             // The Saisie then goes through this table: its rows, and back to this step.
             const steps = { draft: 'brouillons', validated: 'valides', on_platform: 'sur-ereo', rejected: 'rejetes', review: 'a-valider' };
             const labels = { draft: 'Brouillons', review: 'À valider', validated: 'Validés', on_platform: 'Sur e-reo', rejected: 'Rejetés' };
             const ids = table.visible().map((x) => x.id);
             AdditionList.rememberReview(ids.includes(a.id) ? ids : [a.id],
-                `${location.pathname}${steps[table.filter] ? `?etape=${steps[table.filter]}` : ''}`, labels[table.filter] || 'Suivi');
+                `${location.pathname}?${new URLSearchParams({ ...(steps[table.filter] ? { etape: steps[table.filter] } : {}),
+                    ...(table.flux === 'imports' ? { flux: 'imports' } : {}) })}`, labels[table.filter] || 'Suivi');
             window.location.href = `${root.dataset.saisieUrl}?modifier=${a.id}`;
         },
     });
     table.saisieUrl = root.dataset.saisieUrl;
     window.validationTable = table;
+    // Deux parcours : « Saisie » (tapé par les membres) et « Imports & IA »
+    // (un document importé, ou créé par l'IA). ?flux=imports ; ?origine=…
+    // (venu de la page Importer) ouvre les imports.
+    const fluxOf = (a) => (a.by_ai || a.source ? 'imports' : 'saisie');
+    const params = new URLSearchParams(location.search);
+    table.flux = params.get('flux') === 'imports' || params.get('origine') ? 'imports' : 'saisie';
+    const inScope = table.scope;
+    table.scope = (a) => inScope(a) && fluxOf(a) === table.flux;
+    const fluxBox = $('pf-flux');
+    const renderFlux = () => {
+        fluxBox?.querySelectorAll('[data-flux]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flux === table.flux)));
+        // En cours : brouillons, à valider, validés pas encore sur e-reo.
+        const open = (a) => inScope(a) && (['draft', 'review'].includes(a.status) || (a.status === 'validated' && !a.on_platform));
+        ['saisie', 'imports'].forEach((f) => {
+            const n = table.additions.filter((a) => open(a) && fluxOf(a) === f).length;
+            const el = fluxBox?.querySelector(`[data-flux-count="${f}"]`);
+            if (el) el.textContent = table.additions.length ? n : '';
+        });
+    };
+    const renderTable = table.render.bind(table);
+    table.render = () => { renderTable(); renderFlux(); };
+    fluxBox?.addEventListener('click', (event) => {
+        const b = event.target.closest('[data-flux]');
+        if (!b || b.dataset.flux === table.flux) return;
+        table.flux = b.dataset.flux;
+        table.selected.clear();
+        delete table.facets.origin;
+        table.limit = ValidationTable.PAGE;
+        const url = new URL(location.href);
+        if (table.flux === 'imports') url.searchParams.set('flux', 'imports'); else url.searchParams.delete('flux');
+        url.searchParams.delete('origine');
+        try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        table.render();
+        // Les étapes d'enregistrement suivent le parcours choisi.
+        const rec = window.recordSteps;
+        if (rec?.items.length) { if (!$('rec-panel').hidden) rec.render(); else rec.updateCounts(); }
+    });
     table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
     table.loaded = table.load();
     if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);
@@ -2332,8 +2373,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const charsStep = document.querySelector('[data-chars-step]');
     const ereoCount = (n) => { const c = ereoStep?.querySelector('[data-ereo-count]'); if (c) c.textContent = n; };
     const charsCount = (n) => { const c = charsStep?.querySelector('[data-chars-count]'); if (c) c.textContent = n; };
-    const showPanel = (which) => {      // 'ereo', 'caracteres' or null (the additions)
+    const saisieStep = document.querySelector('[data-saisie-step]');
+    // 🎙 À enregistrer → Prise → Prêt (RecordSteps.js), dans le parcours choisi.
+    const recSteps = $('rec-panel') && typeof RecordSteps !== 'undefined' ? new RecordSteps({
+        panel: $('rec-panel'), search: $('saisie-search'), getFlux: () => table.flux,
+        onCounts: (counts) => Object.entries(counts).forEach(([s, n]) => {
+            const el = document.querySelector(`[data-rec-count="${s}"]`);
+            if (el) el.textContent = n;
+        }),
+    }) : null;
+    window.recordSteps = recSteps;
+    const showPanel = (which) => {      // 'saisie', 'ereo', 'caracteres' or null (the additions)
         $('additions-panel').hidden = !!which;
+        if ($('saisie-panel')) $('saisie-panel').hidden = which !== 'saisie';
+        saisieStep?.setAttribute('aria-pressed', String(which === 'saisie'));
+        if ($('rec-panel')) $('rec-panel').hidden = which !== 'rec';
+        document.querySelectorAll('[data-rec-step]').forEach((b) =>
+            b.setAttribute('aria-pressed', String(which === 'rec' && b.dataset.recStep === recSteps?.step)));
         if ($('ereo-panel')) $('ereo-panel').hidden = which !== 'ereo';
         if ($('chars-panel')) $('chars-panel').hidden = which !== 'caracteres';
         ereoStep?.setAttribute('aria-pressed', String(which === 'ereo'));
@@ -2367,6 +2423,99 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const step = new URLSearchParams(location.search).get('etape');
     if (step === 'ereo' || step === 'caracteres') showPanel(step);
+
+    // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret.
+    if (recSteps) {
+        const REC = { 'a-enregistrer': 'a_enregistrer', prise: 'prise', pret: 'pret' };
+        const openRec = (recStep) => {
+            recSteps.step = recStep;
+            showPanel('rec');
+            recSteps.show(recStep);
+            const url = new URL(location.href);
+            url.searchParams.set('etape', Object.keys(REC).find((k) => REC[k] === recStep));
+            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        };
+        document.querySelectorAll('[data-rec-step]').forEach((b) => b.addEventListener('click', () => openRec(b.dataset.recStep)));
+        table.el.filters.addEventListener('click', (e) => {
+            if (!e.target.closest('[data-filter]')) return;
+            const url = new URL(location.href);
+            if (REC[url.searchParams.get('etape')]) { url.searchParams.delete('etape'); try { history.replaceState(null, '', url); } catch (err) { /* ignore */ } }
+        });
+        // Un statut changé (tableau, Saisie) : les étapes seront relues.
+        const upsertRec = table.upsert.bind(table);
+        table.upsert = (addition) => { upsertRec(addition); recSteps.loaded = null; };
+        const bulkRec = table.bulk.bind(table);
+        table.bulk = async (...args) => { await bulkRec(...args); recSteps.invalidate(); };
+        if (REC[step]) openRec(REC[step]);
+        else table.loaded?.then(() => recSteps.load()).catch(() => {});
+    }
+
+    // « ✎ Saisir » : la page Saisie dans un cadre (?cadre=1), chargée à la
+    // première ouverture puis gardée ; ✎ d'une ligne y ouvre l'ajout. Elle
+    // dit ce qu'elle a fait (Saisie.notify) : on revient au tableau, à
+    // l'étape où l'ajout est arrivé.
+    const frame = $('saisie-frame');
+    let pendingId = null;
+    openSaisie = (id = null) => {
+        document.querySelectorAll('dialog[open]').forEach((d) => d.close());
+        if (!frame) { window.location.href = `${root.dataset.saisieUrl}${id ? `?modifier=${id}` : ''}`; return; }
+        showPanel('saisie');
+        const page = frame.getAttribute('src') ? frame.contentWindow?.saisiePage : null;
+        if (!frame.getAttribute('src')) {
+            frame.src = `${root.dataset.saisieUrl}?cadre=1${id ? `&modifier=${id}` : ''}`;
+        } else if (!page) {
+            pendingId = id;                     // encore en chargement
+        } else if (id) {
+            if (page.editingId !== id && page.confirmLeave()) page.openId(id);
+        } else if (page.editingId && page.confirmLeave()) {
+            page.resetForm();
+        }
+        frame.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    frame?.addEventListener('load', () => {
+        if (pendingId) frame.contentWindow?.saisiePage?.openId(pendingId);
+        pendingId = null;
+    });
+    saisieStep?.addEventListener('click', () => openSaisie());
+    const backToTable = (addition = null) => {
+        if (addition) {
+            table.flux = fluxOf(addition);
+            table.filter = addition.status === 'validated' ? (addition.on_platform ? 'on_platform' : 'validated') : addition.status;
+            table.kindTab = addition.kind;
+            const url = new URL(location.href);
+            if (table.flux === 'imports') url.searchParams.set('flux', 'imports'); else url.searchParams.delete('flux');
+            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        }
+        showPanel(null);
+        table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
+        table.render();
+        if (addition) {
+            table.flash([addition.id]);
+            table.el.list.querySelector(`[data-id="${addition.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    };
+    window.addEventListener('message', (event) => {
+        const d = event.data;
+        if (event.origin !== location.origin || !d || d.from !== 'saisie') return;
+        if (d.type === 'height' && frame) frame.style.height = `${Math.max(400, Number(d.height) || 0) + 8}px`;
+        if (d.type === 'closed') backToTable();
+        if (d.type === 'deleted') {
+            table.additions = table.additions.filter((x) => x.id !== d.id);
+            backToTable();
+        }
+        if (d.type === 'saved' && d.addition) {
+            (d.words || []).forEach((w) => table.upsert(w));
+            table.upsert(d.addition);
+            backToTable(d.addition);
+            const what = { draft: 'dans les brouillons', review: 'à valider', validated: 'validé' }[d.addition.status] || '';
+            table.setStatus(`✓ « ${d.addition.hanzi} » enregistré${what ? ` (${what})` : ''}.`);
+        }
+    });
+    if (step === 'saisir') openSaisie(Number(new URLSearchParams(location.search).get('modifier')) || null);
+    // Chargée en arrière-plan une fois le tableau là : « ✎ » s'ouvre aussitôt.
+    else table.loaded?.then(() => setTimeout(() => {
+        if (frame && !frame.getAttribute('src')) frame.src = `${root.dataset.saisieUrl}?cadre=1`;
+    }, 1500));
 
     // Possible duplicates (addition_duplicates.js): a badge per row, its list
     // under the row, the slideshow, the « Doublons » filter; fetched again
