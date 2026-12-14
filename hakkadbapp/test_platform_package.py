@@ -93,11 +93,11 @@ class RecordingsPackageTest(TestCase):
         words, _expressions, covered, _date = to_record()
         self.assertEqual([(r["hanzi"], r["homophone"]) for r in covered], [("涯", "ngai² 我 — moi")])
         self.assertNotIn("涯", [r["hanzi"] for r in words])
-        # La page : la section repliée « Couverts par un homophone ».
+        # Le Parcours (l'ancienne page « À enregistrer » y mène) : prêt, avec l'audio de l'homophone.
         self.client.force_login(User.objects.create_user("lecteur"))
-        html = self.client.get("/a-enregistrer/").content.decode()
-        self.assertIn("Couverts par un homophone", html)
-        self.assertIn("ngai² 我 — moi", html)
+        self.assertRedirects(self.client.get("/a-enregistrer/"), "/parcours/?etape=a_enregistrer", fetch_redirect_response=False)
+        item = next(i for i in self.client.get("/api/parcours").json()["items"] if i["hanzi"] == "涯")
+        self.assertEqual((item["step"], item["homophone"]), ("pret", "ngai² 我 — moi"))
 
     def test_recordings_order_is_stable(self):
         """« À enregistrer » : le lexique d'abord, puis les ajouts dans
@@ -138,9 +138,7 @@ class RecordingsPackageTest(TestCase):
         self.client.post(url, body(), content_type="application/json")       # deux fois : une seule ligne
         self.client.post(url, body(kind="expression", filename="我爱屋家.wav"), content_type="application/json")
         self.assertEqual(list(RecordedItem.objects.values_list("filename", flat=True)), ["wuk5ka1.wav", "我爱屋家.wav"])
-        html = self.client.get("/a-enregistrer/").content.decode()
-        self.assertIn('id="rec-recorded-data"', html)
-        self.assertIn("wuk5ka1.wav", html)
+        self.assertIn("wuk5ka1.wav", [r["filename"] for r in self.client.get("/api/parcours").json()["recorded"]])
         self.client.post(url, body(done=False), content_type="application/json")
         self.assertEqual(list(RecordedItem.objects.values_list("filename", flat=True)), ["我爱屋家.wav"])
         self.assertEqual(self.client.post(url, body(kind="autre"), content_type="application/json").status_code, 400)
@@ -168,8 +166,7 @@ class RecordingsPackageTest(TestCase):
         undo = self.client.post("/api/a-enregistrer/enregistre", {"kind": "word", "filename": "a.wav", "done": False},
                                 content_type="application/json")
         self.assertEqual(undo.status_code, 409)
-        html = self.client.get("/a-enregistrer/").content.decode()
-        self.assertIn('id="rec-sessions-data"', html)
+        self.assertEqual([x["label"] for x in self.client.get("/api/parcours").json()["sessions"]], ["matin"])
         url = f"/api/a-enregistrer/prises/{s['id']}"
         names = lambda r: [i["filename"] for i in r.json()["session"]["items"]]
         self.assertEqual(names(post(url, {"order": ["word|b.wav", "word|a.wav"]})), ["b.wav", "a.wav"])

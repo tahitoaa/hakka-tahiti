@@ -1,7 +1,23 @@
 {% extends "hakkadbapp/base.html" %}
 {% load static %}
 {% block content %}
+{% include "hakkadbapp/components/recording_sessions_styles.html" %}
 <style>
+  .pc-filters, .pc-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .pc-filters select, .pc-tools select { min-height: 2.25rem; max-width: 13rem; padding: 0 0.5rem; border: 1px solid #E2D8CA; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; }
+  .pc-filters select.is-on { border-color: #9B1C1C; color: #9B1C1C; font-weight: 600; }
+  .pc-filters button, .pc-tools button { min-height: 2.25rem; padding: 0 0.8rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; font-weight: 600; color: #544D45; }
+  .pc-tools button.pc-tool-main { background: #1F1B18; border-color: #1F1B18; color: #fff; }
+  .pc-tools button:disabled { opacity: 0.4; }
+  .pc-mic { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+  .pc-declare { display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; align-items: end; width: 100%; padding: 0.6rem; background: #FBF6EE; border-radius: 0.6rem; }
+  .pc-declare[hidden] { display: none; }
+  .pc-declare label { display: grid; gap: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #544D45; }
+  .pc-declare input { min-height: 2.2rem; padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; }
+  .pc-dup { font-size: 0.82rem; color: #8A5300; background: #FFF7EA; padding: 0.4rem 0.6rem; border-radius: 0.5rem; }
+  .pc-done { margin-left: 0.4rem; font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; color: #544D45; }
+  .pc-done[aria-pressed="true"] { background: #FDE2E2; border-color: #F3B4B4; color: #9B1C1C; }
+  .pc-main[hidden], .pc-filters[hidden], .pc-tools[hidden], .pc-sessions[hidden] { display: none; }
   /* Le même écran partout : la liste, et la fiche à droite (≥ 900px) ou en plein écran (téléphone). */
   .pc { display: grid; gap: 0.75rem; }
   .pc-top { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
@@ -84,9 +100,11 @@
     <input id="pc-q" type="search" placeholder="Chercher : 屋家, wuk5, maison, thème…" aria-label="Chercher dans le parcours">
     <button type="button" id="pc-all" title="Toutes les étapes">Tout</button>
     {% if rights.edit %}<a href="{% url 'validation' %}" title="Actions par lot, corrections e-reo">Suivi</a>{% endif %}
-    <a href="{% url 'recordings' %}" title="Déclarer et découper les prises, exports Audacity">Prises</a>
   </div>
   <div class="pc-steps" id="pc-steps" role="group" aria-label="Étapes"></div>
+  <div class="pc-filters" id="pc-filters" role="group" aria-label="Filtres"></div>
+  <div class="pc-tools" id="pc-tools" hidden></div>
+  <div class="pc-sessions rec-wrap" id="pc-sessions" hidden></div>
   <div class="pc-main">
     <div class="pc-list" id="pc-list" aria-label="Éléments"></div>
     <section class="pc-fiche" aria-label="Fiche">
@@ -112,6 +130,7 @@
 {{ rights|json_script:"pc-rights" }}
 {{ steps|json_script:"pc-steps-data" }}
 <script src="{% static 'hakkadbapp/js/WavRecorder.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/RecordingSessions.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/Parcours.js' %}"></script>
 <script>
   (() => {
