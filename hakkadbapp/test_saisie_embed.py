@@ -14,7 +14,10 @@ class SaisieEmbedTest(TestCase):
         self.client.force_login(User.objects.create_user("membre", password="x"))
 
     def test_embedded_saisie(self):
-        html = self.client.get(reverse("saisie") + "?cadre=1").content.decode()
+        r = self.client.get(reverse("saisie") + "?cadre=1")
+        # Sans cela, le navigateur refuse la page dans le cadre (XFrameOptionsMiddleware : DENY).
+        self.assertEqual(r.headers.get("X-Frame-Options"), "SAMEORIGIN")
+        html = r.content.decode()
         self.assertIn('data-embed="1"', html)
         self.assertIn('id="saisie-form"', html)
 

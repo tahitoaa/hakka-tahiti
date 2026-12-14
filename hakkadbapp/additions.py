@@ -11,6 +11,7 @@ from django.db import transaction
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
@@ -241,6 +242,7 @@ def _read_json(request):
         return None, JsonResponse({"error": "JSON invalide."}, status=400)
 
 
+@xframe_options_sameorigin   # dans le cadre « ✎ Saisir » du Parcours (même site seulement)
 def saisie(request):
     if not is_editor(request.user):
         return _deny(request)
