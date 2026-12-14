@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from .ai import ai_enabled
 from . import pinyin_rules
+from . import punctuation
 from .text_to_words import REVERSE_PUNCT_MAP, _PUNCT_ONLY_TOKEN_RE, normalize_punctuation
 from .models import Expression, LexiconAddition, Visa, Word
 from .permissions import AI_USERNAME, editor_required, is_editor, is_validator, status_change_refused
@@ -160,12 +161,14 @@ def _apply_payload(addition, payload):
                 value = value.strip()
             setattr(addition, field, value)
     if addition.kind == LexiconAddition.KIND_WORD:
-        # A word never contains a space (an expression has one per word).
-        addition.hanzi = "".join(addition.hanzi.split())
-        addition.pinyin = "".join(addition.pinyin.split())
+        # A word never contains a space (an expression has one per word), nor any punctuation.
+        addition.hanzi = punctuation.strip_word(addition.hanzi)
+        addition.pinyin = punctuation.strip_word(addition.pinyin, pinyin=True)
         lock_translations(addition)
     else:
         addition.word_type = ""          # an expression is no word: no type
+        # Each punctuation mark its own token of the maillage: no word of the expression holds one.
+        addition.hanzi, addition.pinyin = punctuation.split_expression(addition.hanzi, addition.pinyin)
     if not addition.hanzi:
         return "Les caractères sont obligatoires."
     if "/" in addition.pinyin:
@@ -194,7 +197,11 @@ def _save_with_new_words(request, addition, payload):
         if not isinstance(item, dict) or not all(isinstance(item.get(k, ""), str)
                                                  for k in ("hanzi", "pinyin", "french", "english", "themes", "word_type")):
             return None, "Mot à ajouter mal formé."
-        hanzi, pinyin = "".join(item.get("hanzi", "").split()), "".join(item.get("pinyin", "").split())
+        # A word holds no punctuation: « 屋家， » is the word 屋家; a mark alone is no word.
+        hanzi = punctuation.strip_word(item.get("hanzi", ""))
+        pinyin = punctuation.strip_word(item.get("pinyin", ""), pinyin=True)
+        if not hanzi and punctuation.is_punct("".join(item.get("hanzi", "").split())):
+            continue
         if not hanzi:
             return None, "Un mot à ajouter n'a pas de caractères."
         word = LexiconAddition(kind=LexiconAddition.KIND_WORD, hanzi=hanzi, pinyin=pinyin,

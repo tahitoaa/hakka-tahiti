@@ -130,6 +130,14 @@ test("expression: each word checked against the lexicon by Sentence", () => {
   assert.deepEqual({ ...entry.values() }, { kind: "expression", hanzi: "我 爱 屋家 屋家", pinyin: "ngai1 oi4 wuk5ka1 wuk5ka2" });
 });
 
+test("no punctuation in a word: each mark is its own token of the expression", () => {
+  const { entry } = load();
+  entry.setText("（我 爱 屋家），", "expression");
+  assert.deepEqual([...entry.check().map((c) => `${c.hanzi} ${c.status}`)],
+    ["（ punct", "我 unknown", "爱 unknown", "屋家 known", "）， punct"]);
+  assert.deepEqual({ ...entry.values() }, { kind: "expression", hanzi: "（ 我 爱 屋家 ），", pinyin: "( ngai1 oi4 wuk5ka1 )," });
+});
+
 test("boxes: characters with their reading, pending syllables, grouped by word", () => {
   const { entry } = load();
   entry.setText("ngai_ 屋家", "expression");
@@ -332,7 +340,9 @@ test("platform rendering: no spaces, no :sense hint, Chinese punctuation in the 
   assert.equal(ctx.AdditionList.platformHanzi("我 把:prendre 书"), "我把书");
   assert.equal(ctx.AdditionList.platformHanzi("我 爱 食 «ma'a tinito»"), "我爱食 ma'a tinito");
   assert.equal(ctx.AdditionList.platformPinyin("ngai1 oi4 shit6 «ma'a tinito»"), "ngai¹ oi⁴ shit⁶ ma'a tinito");
-  assert.equal(ctx.AdditionList.platformPinyin("fat6 dao4 lao3 ， tuk6"), "fat⁶ dao⁴ lao³ , tuk⁶");
+  assert.equal(ctx.AdditionList.platformPinyin("fat6 dao4 lao3 ， tuk6"), "fat⁶ dao⁴ lao³, tuk⁶");
+  // French typography: a space before ? ! ; :, none before , .
+  assert.equal(ctx.AdditionList.platformPinyin("ngi2 ho3 ？ （ wuk5ka1 ） 。"), "ngi² ho³ ? (wuk⁵ka¹).");
 });
 
 test("an ambiguous character gets its reading pinned where it stands", () => {

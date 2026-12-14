@@ -175,7 +175,11 @@ test("a «…» block is one word, copied as written in every line", () => {
 
 test("textBlock / splitWords", () => {
   const Sentence = loadSentence();
-  assert.deepEqual([...Sentence.splitWords("a «b c», d")], ["a", "«b c»,", "d"]);
+  // Punctuation is never in a word: a word of its own.
+  assert.deepEqual([...Sentence.splitWords("a «b c», d")], ["a", "«b c»", ",", "d"]);
+  assert.deepEqual([...Sentence.splitWords("“我爱屋家，”你呢？")], ["“", "我爱屋家", "，”", "你呢", "？"]);
+  // Not a pinned reading, a sense, an apostrophe nor the placeholder.
+  assert.deepEqual([...Sentence.splitWords("字(ka1)。 把:prendre ng'ai -(hak6)")], ["字(ka1)", "。", "把:prendre", "ng'ai", "-(hak6)"]);
   assert.equal(Sentence.textBlock("«ma'a tinito»"), "ma'a tinito");
   assert.equal(Sentence.textBlock("«ma'a»,"), "ma'a");
   assert.equal(Sentence.textBlock("ma'a"), null);

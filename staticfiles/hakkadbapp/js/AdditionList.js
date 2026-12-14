@@ -56,11 +56,23 @@ class AdditionList {
      *  superscripts, words separated by spaces... */
     static platformPinyin(pinyin) {
         const latin = (t) => [...t].map((c) => AdditionList.PUNCT_TO_LATIN[c] || c).join('');
-        return AdditionList.words(pinyin).map((t) => {
+        return AdditionList.frenchLine(AdditionList.words(pinyin).map((t) => {
             const block = AdditionList.textBlock(t);
             if (block) return [block[0], block[1] && latin(block[1])].filter(Boolean).join(' ');
             return AdditionList.superscriptTones(AdditionList.PUNCT_TOKEN.test(t) ? latin(t) : t);
-        }).join(' ');
+        }).join(' '));
+    }
+
+    /** A Latin line (the pinyin) in French typography, as punctuation.french_line:
+     *  , . … glued to the word before then a space; a space before ; : ? !;
+     *  ( [ glued to the word after, ) ] to the word before. */
+    static frenchLine(line) {
+        return String(line || '').split(/\s+/).join(' ')
+            .replace(/\s+([,.…)\]}])/g, '$1')
+            .replace(/\s*([;:?!]+)/g, ' $1')
+            .replace(/([(\[{])\s+/g, '$1')
+            .replace(/([,.…;:?!)\]}])(?=[^\s,.…;:?!)\]}])/g, '$1 ')
+            .split(/\s+/).join(' ').trim();
     }
 
     /** ...and the characters run together, no spaces, no 把:sense hint,

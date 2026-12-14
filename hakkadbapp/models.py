@@ -374,6 +374,14 @@ class LexiconAddition(models.Model):
         update_fields = kwargs.get("update_fields")
         if update_fields is not None and self.validated_at != before:
             kwargs["update_fields"] = {*update_fields, "validated_at"}
+        # Jamais de ponctuation dans un mot ; dans une expression, chaque signe
+        # à part (punctuation.py) -- quel que soit le chemin (saisie, IA, import, fusion).
+        from .punctuation import split_expression, strip_word
+
+        if self.kind == self.KIND_WORD:
+            self.hanzi, self.pinyin = strip_word(self.hanzi), strip_word(self.pinyin, pinyin=True)
+        else:
+            self.hanzi, self.pinyin = split_expression(self.hanzi, self.pinyin)
         super().save(*args, **kwargs)
 
 
