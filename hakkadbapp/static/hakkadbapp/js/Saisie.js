@@ -92,6 +92,79 @@
             this.setKind('word');
             this.list.load();
             this.loadInfo();
+            this.loadDupData();
+        }
+
+        // ---- ⚠ Doublon : ce qui existe déjà, le plus tôt possible ----------
+        // (DuplicateAlert.js) Les mots du lexique sont dans la page ; ses
+        // expressions arrivent en arrière-plan ; les ajouts avec la liste.
+
+        loadDupData() {
+            if (typeof DuplicateAlert === 'undefined') return;
+            // Les mots du lexique, lus dans la page (pas dans le Dictionary,
+            // dont les « Lectures » peuvent retirer les mots).
+            this.dupLexicon = DuplicateAlert.prepare([...document.querySelectorAll('#word-list > li')].map((li) => ({
+                source: 'lexicon', kind: 'word', hanzi: li.dataset.simp || '', pinyin: li.dataset.pinyin || '',
+                french: li.dataset.french || '', english: li.dataset.english || '',
+            })));
+            fetch('/api/lexique-expressions', { credentials: 'same-origin' })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((data) => {
+                    if (!data?.expressions) return;
+                    this.dupLexicon = this.dupLexicon.concat(DuplicateAlert.prepare(
+                        data.expressions.map((e) => ({ ...e, source: 'lexicon', kind: 'expression' }))));
+                    if (this.entry) this.renderPreview();
+                })
+                .catch(() => {});
+            document.getElementById('saisie-dup-alert')?.addEventListener('click', (event) => {
+                const b = event.target.closest('[data-dup-open]');
+                if (!b) return;
+                const other = (this.additions || []).find((x) => x.id === Number(b.dataset.dupOpen));
+                if (other && this.confirmLeave()) this.edit(other);
+            });
+        }
+
+        /** Les syllabes tapées et les caractères choisis -> le bandeau. */
+        renderDupAlert() {
+            const box = document.getElementById('saisie-dup-alert');
+            this.dupLevel = '';
+            if (!box || typeof DuplicateAlert === 'undefined' || !this.dupLexicon) return;
+            const text = this.entry.text || '';
+            if (!text.trim()) { box.innerHTML = ''; return; }
+            const complete = !this.entry.syllables.length;
+            const suggestions = this.entry.model.suggestions || [];
+            const key = (p) => (p?.storedKey ? p.storedKey() : `${p?.initial || ''}${p?.final || ''}`);
+            const positions = DuplicateAlert.positions(text, {
+                charReadings: (c) => this.dico.getMatchesForHanzi(c)
+                    .map((p) => (p.storedPinyin ? p.storedPinyin() : key(p))),
+                typedReadings: (syl, i) => suggestions.filter((s) => s.for === i).map((s) => key(s.pron)),
+            });
+            const editing = this.editingId && (this.additions || []).find((a) => a.id === this.editingId);
+            const additions = DuplicateAlert.prepare((this.additions || []).map((a) => ({ ...a, source: 'addition' })));
+            const ownKey = editing?.on_platform ? DuplicateAlert.hanziKey(editing.hanzi) : '';
+            const { level, hits } = DuplicateAlert.find({
+                kind: this.kind, hanzi: text, pinyin: complete ? this.entry.values().pinyin : '', complete, positions,
+                excludeId: this.editingId, excludeLexicon: (it) => !!ownKey && it._h === ownKey,
+            }, this.dupLexicon.concat(additions));
+            this.dupLevel = level;
+            if (!level) { box.innerHTML = ''; return; }
+            const esc = escapeHtml;
+            const shown = hits.slice(0, DuplicateAlert.MAX_SHOWN);
+            const title = level === 'probable'
+                ? '⚠ Doublon probable : déjà là avec les mêmes caractères'
+                : '⚠ Doublon possible : même prononciation (sans les tons)';
+            box.innerHTML = `<div class="saisie-dup saisie-dup-${level}"><b>${title}</b>${hits.length > 1 ? ` (${hits.length})` : ''}
+                — vérifiez avant d'enregistrer.
+                <ul>${shown.map(({ item, why }) => `<li>
+                  <span class="saisie-dup-where">${item.source === 'lexicon' ? 'Lexique'
+                      : `Ajout · ${esc(this.statusLabels[item.status] || item.status || '')}`}</span>
+                  <span class="hanzi">${esc(AdditionList.platformHanzi(item.hanzi))}</span>
+                  <span>${esc(displayPinyin(item.pinyin || ''))}</span>
+                  <span>« ${esc(item.french || '?')} »${item.english ? ` <i lang="en">${esc(item.english)}</i>` : ''}</span>
+                  <span class="saisie-dup-why">${why === 'hanzi' ? 'mêmes caractères' : 'même son'}</span>
+                  ${item.source === 'addition' ? `<button type="button" data-dup-open="${item.id}" title="Ouvrir cet ajout ici">✎ ouvrir</button>` : ''}
+                </li>`).join('')}</ul>
+                ${hits.length > shown.length ? `<div class="text-xs">… et ${hits.length - shown.length} autre(s).</div>` : ''}</div>`;
         }
 
         // ---- infos et remarques de l'ajout ouvert ----------------------------
@@ -714,6 +787,7 @@
 
         /** The mixed line (pinyin + hanzi, as Sentence renders it). */
         renderPreview() {
+            this.renderDupAlert();
             this.renderCheck();
             this.renderMeaning();
             const mixed = this.entry.mixed();
@@ -776,7 +850,9 @@
             };
             if (this.kind === 'word') {
                 const c = this.checks[0];
-                const message = !c || c.status === 'incomplete' ? ''
+                // Déjà là : le bandeau ⚠ Doublon le dit, en plus visible.
+                const told = this.dupLevel === 'probable' && ['known', 'proposed'].includes(c?.status);
+                const message = !c || c.status === 'incomplete' || told ? ''
                     : c.status === 'known' ? `Ce mot est déjà dans le lexique : ${describe(c)}.`
                     : c.status === 'proposed' ? `Ce mot est déjà proposé (${describe(c)}).`
                     : c.status === 'reading' ? `Ces caractères sont dans le lexique avec une autre lecture (${describe(c)}) : vérifiez la lecture.`

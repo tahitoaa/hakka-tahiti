@@ -19,6 +19,17 @@
   .saisie-meaning .hanzi { font-size: 1.05rem; }
   .saisie-meaning-where { font-size: 0.72rem; font-weight: 700; color: #8C8478; min-width: 7rem; }
   .saisie-meaning mark { background: #fef08a; border-radius: 0.2rem; padding: 0 0.15rem; }
+  /* ⚠ Doublon (DuplicateAlert.js) : juste sous le texte, bien visible. */
+  .saisie-dup { margin-top: 0.4rem; padding: 0.5rem 0.7rem; border-radius: 0.5rem; font-size: 0.875rem; }
+  .saisie-dup-probable { background: #FEE2E2; border: 2px solid #DC2626; color: #7F1D1D; }
+  .saisie-dup-possible { background: #FFF7ED; border: 2px solid #F97316; color: #7C2D12; }
+  .saisie-dup > b { font-size: 0.95rem; }
+  .saisie-dup ul { display: grid; gap: 0.2rem; margin-top: 0.3rem; }
+  .saisie-dup li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.6rem; color: #3A3430; }
+  .saisie-dup .hanzi { font-size: 1.1rem; }
+  .saisie-dup-where { font-size: 0.72rem; font-weight: 700; color: #6E655C; min-width: 7rem; }
+  .saisie-dup-why { font-size: 0.72rem; font-weight: 700; padding: 0 0.4rem; border-radius: 9999px; background: #fff; }
+  .saisie-dup li button { padding: 0.1rem 0.5rem; border: 1px solid currentColor; border-radius: 0.4rem; background: #fff; font-size: 0.78rem; font-weight: 700; }
   #saisie-check > p { font-size: 0.875rem; padding: 0.4rem 0.6rem; border-radius: 0.375rem; }
   .saisie-check-known { border-left-color: #059669 !important; } p.saisie-check-known { background: #fef3c7; color: #92400e; }
   .saisie-check-reading { border-left-color: #d97706 !important; } p.saisie-check-reading { background: #fef3c7; color: #92400e; }
@@ -145,6 +156,8 @@
       <button type="button" id="saisie-text-btn" title="Texte sans caractère (tahitien, français…) : met la sélection entre « »"
               aria-label="Texte sans caractère : entre guillemets">« » Texte</button>
       </div>
+      <!-- ⚠ Doublon : ce qui existe déjà et ressemble au texte tapé, dès les syllabes (DuplicateAlert.js). -->
+      <div id="saisie-dup-alert" aria-live="polite"></div>
       <div id="saisie-kind-warning" aria-live="polite"></div>
       <!-- A word out of the ordinary (a borrowing, characters unknown…): shown after the hakka, « (emprunt anglais) ». -->
       <div class="saisie-wtype">
@@ -281,6 +294,7 @@
 <script src="{% static 'hakkadbapp/js/char_review.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/AdditionList.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/SaisieEntry.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/DuplicateAlert.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/WordBoxes.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/Saisie.js' %}"></script>
 {% endblock %}

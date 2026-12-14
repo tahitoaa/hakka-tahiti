@@ -265,3 +265,21 @@ def api_duplicates(request):
     response = JsonResponse({"duplicates": report()}, json_dumps_params={"ensure_ascii": False})
     response["Cache-Control"] = "private, no-cache"
     return response
+
+
+@gzip_page
+@editor_required
+def api_lexicon_expressions(request):
+    """Les expressions du lexique (caractères, pinyin, traductions) : la Saisie
+    les compare à ce qui est tapé, le plus tôt possible (DuplicateAlert.js).
+    Les mots du lexique sont déjà dans la page (components/data.html)."""
+    if not is_editor(request.user):
+        return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
+    expressions = []
+    for e in Expression.objects.only("id", "text", "rendering", "french", "english"):
+        pinyin, hanzi = split_rendering(e.rendering or "")
+        expressions.append({"id": e.id, "hanzi": hanzi or e.text or "", "pinyin": pinyin,
+                            "french": e.french or "", "english": e.english or ""})
+    response = JsonResponse({"expressions": expressions}, json_dumps_params={"ensure_ascii": False})
+    response["Cache-Control"] = "private, max-age=300"
+    return response
