@@ -2256,12 +2256,47 @@ document.addEventListener('DOMContentLoaded', () => {
             const labels = { draft: 'Brouillons', review: 'À valider', validated: 'Validés', on_platform: 'Sur e-reo', rejected: 'Rejetés' };
             const ids = table.visible().map((x) => x.id);
             AdditionList.rememberReview(ids.includes(a.id) ? ids : [a.id],
-                `${location.pathname}${steps[table.filter] ? `?etape=${steps[table.filter]}` : ''}`, labels[table.filter] || 'Suivi');
+                `${location.pathname}?${new URLSearchParams({ ...(steps[table.filter] ? { etape: steps[table.filter] } : {}),
+                    ...(table.flux === 'imports' ? { flux: 'imports' } : {}) })}`, labels[table.filter] || 'Suivi');
             window.location.href = `${root.dataset.saisieUrl}?modifier=${a.id}`;
         },
     });
     table.saisieUrl = root.dataset.saisieUrl;
     window.validationTable = table;
+    // Deux parcours : « Saisie » (tapé par les membres) et « Imports & IA »
+    // (un document importé, ou créé par l'IA). ?flux=imports ; ?origine=…
+    // (venu de la page Importer) ouvre les imports.
+    const fluxOf = (a) => (a.by_ai || a.source ? 'imports' : 'saisie');
+    const params = new URLSearchParams(location.search);
+    table.flux = params.get('flux') === 'imports' || params.get('origine') ? 'imports' : 'saisie';
+    const inScope = table.scope;
+    table.scope = (a) => inScope(a) && fluxOf(a) === table.flux;
+    const fluxBox = $('pf-flux');
+    const renderFlux = () => {
+        fluxBox?.querySelectorAll('[data-flux]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flux === table.flux)));
+        // En cours : brouillons, à valider, validés pas encore sur e-reo.
+        const open = (a) => inScope(a) && (['draft', 'review'].includes(a.status) || (a.status === 'validated' && !a.on_platform));
+        ['saisie', 'imports'].forEach((f) => {
+            const n = table.additions.filter((a) => open(a) && fluxOf(a) === f).length;
+            const el = fluxBox?.querySelector(`[data-flux-count="${f}"]`);
+            if (el) el.textContent = table.additions.length ? n : '';
+        });
+    };
+    const renderTable = table.render.bind(table);
+    table.render = () => { renderTable(); renderFlux(); };
+    fluxBox?.addEventListener('click', (event) => {
+        const b = event.target.closest('[data-flux]');
+        if (!b || b.dataset.flux === table.flux) return;
+        table.flux = b.dataset.flux;
+        table.selected.clear();
+        delete table.facets.origin;
+        table.limit = ValidationTable.PAGE;
+        const url = new URL(location.href);
+        if (table.flux === 'imports') url.searchParams.set('flux', 'imports'); else url.searchParams.delete('flux');
+        url.searchParams.delete('origine');
+        try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        table.render();
+    });
     table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
     table.loaded = table.load();
     if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);

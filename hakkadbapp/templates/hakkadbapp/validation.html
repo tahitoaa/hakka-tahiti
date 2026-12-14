@@ -7,7 +7,12 @@
 <div id="validation-page" data-saisie-url="{% url 'saisie' %}" data-lexicon-url="{% url 'lexicon_data' %}" data-js="{% static 'hakkadbapp/js/' %}" class="mt-1 sm:mt-2 w-full max-w-screen-xl mx-auto space-y-2">
   {% include "hakkadbapp/components/members_tabs.html" %}
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex items-center gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Suivi des ajouts</h2>
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Suivi des ajouts</h2>
+      <!-- Deux parcours : ce que les membres tapent, et ce qui vient d'un document importé ou de l'IA. -->
+      <div class="pf-flux" id="pf-flux" role="group" aria-label="Parcours">
+        <button type="button" data-flux="saisie" aria-pressed="true" title="Ce que les membres ont tapé dans la Saisie">✎ Saisie <span class="pf-flux-n" data-flux-count="saisie"></span></button>
+        <button type="button" data-flux="imports" aria-pressed="false" title="Les mots des documents importés et ceux créés par l'IA">📄 Imports &amp; IA <span class="pf-flux-n" data-flux-count="imports"></span></button>
+      </div>
       <div class="vs-modes" role="group" aria-label="Diaporama">
         <span class="vs-modes-lbl">▶ Diaporama</span>
         <button type="button" id="cs-open" class="vs-mode" title="Une diapo par caractère : ses lectures et tous les ajouts qui l'utilisent -- lectures, validation, corrections, suppression">🔤 Par caractère</button>
