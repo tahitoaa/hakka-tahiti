@@ -2299,6 +2299,9 @@ document.addEventListener('DOMContentLoaded', () => {
         url.searchParams.delete('origine');
         try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
         table.render();
+        // Les étapes d'enregistrement suivent le parcours choisi.
+        const rec = window.recordSteps;
+        if (rec?.items.length) { if (!$('rec-panel').hidden) rec.render(); else rec.updateCounts(); }
     });
     table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
     table.loaded = table.load();
@@ -2371,10 +2374,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const ereoCount = (n) => { const c = ereoStep?.querySelector('[data-ereo-count]'); if (c) c.textContent = n; };
     const charsCount = (n) => { const c = charsStep?.querySelector('[data-chars-count]'); if (c) c.textContent = n; };
     const saisieStep = document.querySelector('[data-saisie-step]');
+    // 🎙 À enregistrer → Prise → Prêt (RecordSteps.js), dans le parcours choisi.
+    const recSteps = $('rec-panel') && typeof RecordSteps !== 'undefined' ? new RecordSteps({
+        panel: $('rec-panel'), search: $('saisie-search'), getFlux: () => table.flux,
+        onCounts: (counts) => Object.entries(counts).forEach(([s, n]) => {
+            const el = document.querySelector(`[data-rec-count="${s}"]`);
+            if (el) el.textContent = n;
+        }),
+    }) : null;
+    window.recordSteps = recSteps;
     const showPanel = (which) => {      // 'saisie', 'ereo', 'caracteres' or null (the additions)
         $('additions-panel').hidden = !!which;
         if ($('saisie-panel')) $('saisie-panel').hidden = which !== 'saisie';
         saisieStep?.setAttribute('aria-pressed', String(which === 'saisie'));
+        if ($('rec-panel')) $('rec-panel').hidden = which !== 'rec';
+        document.querySelectorAll('[data-rec-step]').forEach((b) =>
+            b.setAttribute('aria-pressed', String(which === 'rec' && b.dataset.recStep === recSteps?.step)));
         if ($('ereo-panel')) $('ereo-panel').hidden = which !== 'ereo';
         if ($('chars-panel')) $('chars-panel').hidden = which !== 'caracteres';
         ereoStep?.setAttribute('aria-pressed', String(which === 'ereo'));
@@ -2408,6 +2423,32 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const step = new URLSearchParams(location.search).get('etape');
     if (step === 'ereo' || step === 'caracteres') showPanel(step);
+
+    // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret.
+    if (recSteps) {
+        const REC = { 'a-enregistrer': 'a_enregistrer', prise: 'prise', pret: 'pret' };
+        const openRec = (recStep) => {
+            recSteps.step = recStep;
+            showPanel('rec');
+            recSteps.show(recStep);
+            const url = new URL(location.href);
+            url.searchParams.set('etape', Object.keys(REC).find((k) => REC[k] === recStep));
+            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        };
+        document.querySelectorAll('[data-rec-step]').forEach((b) => b.addEventListener('click', () => openRec(b.dataset.recStep)));
+        table.el.filters.addEventListener('click', (e) => {
+            if (!e.target.closest('[data-filter]')) return;
+            const url = new URL(location.href);
+            if (REC[url.searchParams.get('etape')]) { url.searchParams.delete('etape'); try { history.replaceState(null, '', url); } catch (err) { /* ignore */ } }
+        });
+        // Un statut changé (tableau, Saisie) : les étapes seront relues.
+        const upsertRec = table.upsert.bind(table);
+        table.upsert = (addition) => { upsertRec(addition); recSteps.loaded = null; };
+        const bulkRec = table.bulk.bind(table);
+        table.bulk = async (...args) => { await bulkRec(...args); recSteps.invalidate(); };
+        if (REC[step]) openRec(REC[step]);
+        else table.loaded?.then(() => recSteps.load()).catch(() => {});
+    }
 
     // « ✎ Saisir » : la page Saisie dans un cadre (?cadre=1), chargée à la
     // première ouverture puis gardée ; ✎ d'une ligne y ouvre l'ajout. Elle
