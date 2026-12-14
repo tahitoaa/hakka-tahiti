@@ -61,13 +61,11 @@
         Ouvrez (ou glissez-déposez) le dossier qui contient le fichier ELAN (.eaf) et son enregistrement audio.
       </div>
     </div>
-    <!-- Reading settings: same as Saisie and Écrire, one for the whole page (every segment). -->
-    <details class="eaf-settings">
-      <summary class="cursor-pointer select-none text-sm font-semibold text-gray-700">⚙ Réglages <span class="settings-brief" data-settings-brief></span></summary>
-      <div id="eaf-settings-home" class="pt-2">
-        {% include "hakkadbapp/components/reading_settings.html" %}
-      </div>
-    </details>
+    <!-- Reading settings: same as Saisie and Écrire, one for the whole page (every segment): the menu
+         of the ⚙ here and beside each segment's transcript. -->
+    <button type="button" class="rs-btn" data-rs-open aria-haspopup="dialog" aria-expanded="false" aria-controls="rs-pop"
+            title="Réglages de saisie" aria-label="Réglages de saisie">⚙</button>
+    {% include "hakkadbapp/components/reading_settings.html" %}
     <div class="eaf-actions">
       <button id="eaf-pdf" type="button" class="eaf-btn eaf-btn-light" disabled title="Le texte segment par segment (hanzi, pinyin, français), à enregistrer en PDF">PDF</button>
       <button id="eaf-share-open" type="button" class="eaf-btn eaf-btn-light" disabled title="Publier pour le groupe : texte et audio, à écouter sur téléphone">Partager</button>
@@ -221,8 +219,6 @@
                  border: 1px solid #ECE2D3; border-radius: 0.75rem; padding: 0.4rem 0.75rem; }
   .eaf-files { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; flex: 1 1 22rem; min-width: 0; }
   .eaf-file-info { font-size: 0.8rem; color: #6E665C; min-width: 0; flex: 1 1 16rem; }
-  .eaf-settings { flex: 0 1 auto; }
-  .eaf-settings[open] { flex-basis: 100%; order: 1; }
   .eaf-actions { display: flex; align-items: center; gap: 0.75rem; margin-left: auto; }
   .eaf-progress { font-size: 0.8rem; color: #6E665C; white-space: nowrap; }
   .eaf-btn { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0.35rem 0.9rem; border-radius: 0.5rem;

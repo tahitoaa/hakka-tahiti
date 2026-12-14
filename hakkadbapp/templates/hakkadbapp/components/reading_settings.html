@@ -9,7 +9,14 @@
     on suggestions (L for the lexicon), data-dict-color = its colour on
     suggestions and in the legend ("Toutes" mode).
   - Je tape en / J'affiche en: components/romanization_settings.html.
+  One menu per page, opened by the ⚙ buttons set beside each Hakka field:
+  any [data-rs-open] button (window.readingSettingsButton() for the fields
+  a script builds). Under the button on a wide screen, a sheet from the
+  bottom on a phone; Échap, ✕ or a tap outside closes it.
 {% endcomment %}
+<div class="rs-pop" id="rs-pop" role="dialog" aria-label="Réglages de saisie" hidden>
+<div class="rs-pop-head"><b>Réglages de saisie</b>
+  <button type="button" class="rs-pop-close" data-rs-close aria-label="Fermer les réglages">✕</button></div>
 <div class="reading-settings">
   <div class="settings-line">
   <div class="settings-row">
@@ -38,7 +45,24 @@
   <p id="source-legend" class="settings-legend" hidden></p>
   <p id="source-status" class="settings-status" aria-live="polite"></p>
 </div>
+</div>
 <style>
+  /* ⚙ beside a Hakka field, and its menu */
+  .rs-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 2.75rem; min-height: 2.75rem;
+            padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; color: #544D45; font-size: 1.15rem;
+            line-height: 1; cursor: pointer; touch-action: manipulation; }
+  .rs-btn:hover, .rs-btn[aria-expanded="true"] { border-color: var(--color-brand, #9B1C1C); color: var(--color-brand, #9B1C1C); background: #FBF0E6; }
+  .rs-pop { position: fixed; z-index: 60; width: min(34rem, calc(100vw - 1rem)); max-height: calc(100vh - 1rem); overflow: auto;
+            box-sizing: border-box; padding: 0.6rem 0.85rem 0.75rem; background: #fff; border: 1px solid #E8DFD2; border-radius: 0.9rem;
+            box-shadow: 0 12px 32px rgb(38 31 28 / .18); text-align: left; }
+  .rs-pop[hidden] { display: none; }
+  .rs-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.9rem; color: #3A3430; }
+  .rs-pop-close { min-width: 2.5rem; min-height: 2.5rem; border: 0; border-radius: 0.5rem; background: transparent; color: #6E655C; font-size: 1rem; cursor: pointer; }
+  .rs-pop-close:hover { background: #F6EFE4; }
+  @media (max-width: 639px) {
+    .rs-pop { left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; border-radius: 1rem 1rem 0 0; max-height: 80vh;
+              padding-bottom: calc(0.75rem + env(safe-area-inset-bottom)); }
+  }
   .reading-settings .settings-row,
   .reading-settings .rom-setting {
     display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: center; gap: 0.5rem;
@@ -81,6 +105,49 @@
 </style>
 <script src="{% static 'hakkadbapp/js/ReadingSources.js' %}"></script>
 <script>
+  // ⚙ buttons -> the one menu of the page.
+  (function () {
+    const pop = document.getElementById('rs-pop');
+    let opener = null;
+    window.readingSettingsButton = (extra = '') =>
+      `<button type="button" class="rs-btn ${extra}" data-rs-open aria-haspopup="dialog" aria-expanded="false" aria-controls="rs-pop"
+         title="Réglages de saisie" aria-label="Réglages de saisie">⚙</button>`;
+    function place() {
+      if (!opener || pop.hidden || window.innerWidth < 640) return;
+      const r = opener.getBoundingClientRect();
+      const w = pop.offsetWidth, h = pop.offsetHeight;
+      const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+      const below = r.bottom + 6;
+      pop.style.left = `${left}px`;
+      pop.style.top = `${below + h > window.innerHeight - 8 && r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(below, window.innerHeight - h - 8)}px`;
+    }
+    function close() {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      opener?.setAttribute('aria-expanded', 'false');
+      opener?.focus({ preventScroll: true });
+      opener = null;
+    }
+    function open(button) {
+      opener?.setAttribute('aria-expanded', 'false');
+      opener = button;
+      pop.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      place();
+      pop.querySelector('.source-btn[aria-pressed="true"], select')?.focus({ preventScroll: true });
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rs-open]');
+      if (b) { e.preventDefault(); if (opener === b && !pop.hidden) close(); else open(b); return; }
+      if (e.target.closest('[data-rs-close]')) { close(); return; }
+      if (!pop.hidden && !pop.contains(e.target)) close();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { e.stopPropagation(); close(); } }, true);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+  })();
+</script>
+<script>
   // The current settings in one line, in [data-settings-brief] (a folded block's summary).
   (function () {
     const blocks = document.querySelectorAll('.reading-settings');
@@ -92,6 +159,7 @@
       const label = (sel) => sel?.selectedOptions[0]?.textContent.trim() || '';
       const text = `${source} · tape ${label(typed)} · affiche ${label(shown)}`;
       document.querySelectorAll('[data-settings-brief]').forEach((el) => { el.textContent = text; });
+      document.querySelectorAll('[data-rs-open]').forEach((el) => { el.title = `Réglages de saisie : ${text}`; });
     };
     root.addEventListener('click', () => setTimeout(brief, 0));
     root.addEventListener('change', brief);

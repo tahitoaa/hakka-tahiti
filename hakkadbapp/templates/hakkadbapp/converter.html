@@ -6,14 +6,8 @@
     Écrire en hakka
   </label>
 
-  <!-- Reading settings: source, input system, display system. -->
-  <details id="reading-settings" aria-label="Paramètres de saisie"
-           class="mx-auto max-w-xl text-left bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-2 sm:px-4">
-    <summary class="cursor-pointer select-none text-sm font-semibold text-gray-700">⚙ Réglages <span class="settings-brief" data-settings-brief></span></summary>
-    <div class="pt-2">
-      {% include "hakkadbapp/components/reading_settings.html" %}
-    </div>
-  </details>
+  <!-- Reading settings: source, input system, display system -- the menu of the ⚙ beside the field. -->
+  {% include "hakkadbapp/components/reading_settings.html" %}
 
   <details class="mx-auto max-w-xl mt-2 text-left text-xs text-gray-600">
     <summary class="cursor-pointer select-none text-sm text-gray-700 py-1">Aide à la saisie</summary>
@@ -45,8 +39,10 @@
   </details>
 
 
-  <div class="relative mt-4">
-    <textarea id="pinyin-input"
+  <div class="relative mt-4" style="position:relative">
+    <button type="button" class="rs-btn" data-rs-open aria-haspopup="dialog" aria-expanded="false" aria-controls="rs-pop"
+            title="Réglages de saisie" aria-label="Réglages de saisie" style="position:absolute;top:0.4rem;right:0.4rem;z-index:1">⚙</button>
+    <textarea id="pinyin-input" style="padding-right:3.5rem"
               placeholder="Ex: wuk5 ka1 hao3 tai4"
               autocapitalize="off" autocorrect="off" spellcheck="false"
               class="w-full
