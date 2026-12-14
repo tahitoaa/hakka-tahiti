@@ -9,7 +9,8 @@ import re
 from django.contrib.auth.views import redirect_to_login
 from django.db import transaction
 from django.http import HttpResponseForbidden, JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_POST
 
@@ -253,8 +254,15 @@ def saisie(request):
         "known_themes": _known_themes(),
         "status_labels": dict(LexiconAddition.STATUS_CHOICES),
         "ai_enabled": ai_enabled(),
+        "themes": _ai_themes(),
     })
     return render(request, "hakkadbapp/saisie.html", context)
+
+
+def _ai_themes():
+    from .assistant import _themes
+
+    return _themes()
 
 
 def validation(request):
@@ -307,16 +315,10 @@ def drafts(request):
 
 
 def ai_suggestions(request):
-    """The AI's suggestions: generated as its drafts, filtered and corrected
-    here, then proposed to Validation (or set aside) by a person."""
+    """« Suggestions IA » is now a panel of the Saisie page."""
     if not is_editor(request.user):
         return _deny(request)
-    from .assistant import _themes
-
-    return render(request, "hakkadbapp/ai_suggestions.html", {
-        "title": "Suggestions IA", "page": "ai_suggestions", "ai_enabled": ai_enabled(), "themes": _themes(),
-        "status_labels": dict(LexiconAddition.STATUS_CHOICES),
-    })
+    return redirect(reverse("saisie") + "?import=ia")
 
 
 def input_guide(request):
@@ -325,11 +327,10 @@ def input_guide(request):
 
 
 def document_import(request):
-    """Import words from a document (importer.py), on its own page of the
-    members' area; what is proposed goes to Validation."""
+    """« Importer » is now a panel of the Saisie page."""
     if not is_editor(request.user):
         return _deny(request)
-    return render(request, "hakkadbapp/document_import.html", {"title": "Importer", "page": "document_import"})
+    return redirect(reverse("saisie") + "?import=document")
 
 
 @editor_required

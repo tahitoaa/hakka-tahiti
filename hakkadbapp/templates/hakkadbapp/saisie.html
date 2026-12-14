@@ -111,6 +111,57 @@
   .saisie-info-comment textarea { width: 100%; padding: 0.4rem 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; font-size: 1rem; resize: vertical; }
   .saisie-info-msg { min-height: 1rem; font-weight: 700; color: #065f46; }
   .saisie-info-msg.is-error { color: #991b1b; }
+
+  .ai-gen { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.7rem 0.8rem; background: #fff;
+            border: 1px solid #E8DFD2; border-radius: 0.75rem; }
+  .ai-gen label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; color: #544D45; font-weight: 600; }
+  .ai-gen select, .ai-gen input { min-height: 2.4rem; padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.45rem; background: #fff; font-weight: 400; }
+  .ai-gen input[type=number] { width: 4rem; text-align: center; }
+  .ai-gen select { max-width: 12rem; }
+  .hd-box { background: #fff; border: 1px solid #E8DFD2; border-radius: 0.75rem; padding: 0.6rem 0.75rem; display: grid; gap: 0.5rem; }
+  .hd-entry { font-size: 0.82rem; color: #3A3430; }
+  .hd-entry b { color: #9B1C1C; }
+  .hd-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  #ai-gen-panel [hidden] { display: none !important; }
+  .ai-gen select { max-width: 16rem; }
+
+  .imp-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.5rem; }
+  .imp-mode { background: #fff; border: 2px solid #E8DFD2; border-radius: 0.75rem; padding: 0.55rem 0.7rem; }
+  .imp-mode b { font-size: 0.95rem; color: #261F1C; margin-right: 0.35rem; }
+  .imp-mode p { margin-top: 0.25rem; font-size: 0.78rem; line-height: 1.35; color: #544D45; }
+  .imp-mode .hanzi { font-size: 1em !important; color: #9B1C1C; }
+  .imp-free, .imp-ai { display: inline-block; padding: 0 0.45rem; border-radius: 9999px; font-size: 0.68rem; font-weight: 700; margin-right: 0.2rem; }
+  .imp-free { background: #d1fae5; color: #065f46; }
+  .imp-ai { background: #ede9fe; color: #5b21b6; }
+  .imp-mode.is-on { border-color: #9B1C1C; background: #FBF0E6; box-shadow: 0 2px 6px rgb(155 28 28 / .15); }
+  .imp-note { font-size: 0.75rem; color: #6E655C; }
+  .imp-want { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.9rem; padding: 0.5rem 0.7rem; background: #fff;
+              border: 1px solid #E8DFD2; border-radius: 0.6rem; font-size: 0.88rem; }
+  .imp-want > span { font-weight: 700; color: #544D45; }
+  .imp-want label { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+  .imp-want input { accent-color: #9B1C1C; }
+  .imp-steps { margin: 0.3rem 0 0.4rem 1.1rem; list-style: decimal; display: grid; gap: 0.2rem; }
+  .imp-paste { display: grid; gap: 0.35rem; }
+  .imp-paste textarea { width: 100%; min-height: 7rem; padding: 0.5rem 0.65rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #FDFAF5;
+                        font-size: 1rem; line-height: 1.5; resize: vertical; }
+  .imp-paste-bar { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .imp-paste-bar input { flex: 1 1 12rem; min-height: 2.4rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.45rem; }
+  .imp-or { text-align: center; font-size: 0.75rem; color: #8C8478; }
+  .vt-edit { display: inline-block; min-width: 1.5rem; min-height: 1.3rem; padding: 0 0.2rem; border-radius: 0.3rem; cursor: text;
+             border-bottom: 1px dashed #DDD0BD; }
+  .vt-edit:hover, .vt-edit:focus { background: #FBF0E6; outline: none; border-bottom-color: #9B1C1C; }
+  .vt-edit-input { width: 100%; min-width: 6rem; min-height: 1.9rem; padding: 0 0.4rem; border: 2px solid #9B1C1C; border-radius: 0.35rem;
+                   font-size: 0.85rem; background: #fff; }
+  .vt-edit-input.is-hakka { font-size: 1rem; min-width: 7rem; }
+  .si-panel { background: #fff; border: 1px solid #E8DFD2; border-radius: 0.75rem; }
+  .si-panel > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.9rem;
+                        font-weight: 700; color: #3A3430; }
+  .si-panel > summary::-webkit-details-marker { display: none; }
+  .si-panel > summary::after { content: '▸'; margin-left: auto; color: #8C8478; }
+  .si-panel[open] > summary::after { content: '▾'; }
+  .si-panel > summary small { font-weight: 400; color: #6E655C; font-size: 0.8rem; }
+  .si-body { padding: 0 0.8rem 0.8rem; display: grid; gap: 0.6rem; }
+  .si-imports { display: grid; gap: 0.5rem; }
   @media (max-width: 480px) { .saisie-ai-row { grid-template-columns: minmax(0, 1fr) auto; } .saisie-ai-row b { grid-column: 1 / -1; } }
 </style>
 
@@ -124,7 +175,7 @@
   <nav id="saisie-review-nav" class="saisie-review-nav" aria-label="Relecture" hidden></nav>
 
   <!-- 1. Form -->
-  <form id="saisie-form" data-validation-url="{% url 'validation' %}" class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-5 space-y-4" autocomplete="off">
+  <form id="saisie-form" data-saisie-url="{% url 'saisie' %}" data-validation-url="{% url 'validation' %}" class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-5 space-y-4" autocomplete="off">
     <div class="flex items-center justify-between gap-2">
       <h2 id="saisie-form-title" class="font-display text-xl font-bold text-gray-800">Nouvel ajout</h2>
     </div>
@@ -266,18 +317,175 @@
     </div>
   </form>
 
-  <!-- 2. Drafts (what is proposed is on the Validation tab) -->
-  <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-5">
-    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-      <h2 class="font-display text-xl font-bold text-gray-800">Brouillons
-        <details class="help-tip font-sans font-normal"><summary aria-label="Aide : brouillons">ⓘ</summary><div>Les ajouts proposés se valident
-        ou se rejettent dans l'onglet <a href="{% url 'validation' %}" class="underline font-semibold">Validation</a>.</div></details></h2>
-      <input id="saisie-search" type="search" placeholder="Rechercher…" aria-label="Rechercher dans les brouillons"
-             class="min-h-10 px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-brand-gold">
-    </div>
-    <ul id="saisie-list" class="divide-y divide-gray-100"></ul>
-  </section>
 </div>
+
+<!-- 2. Drafts and imports: everything not yet proposed -- typed above, imported, or the AI's still to sort --
+     in one table, filtered by origin, author, theme and duplicates. -->
+<div class="mt-4 w-full max-w-screen-xl mx-auto space-y-2" id="saisie-drafts">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+    <h2 class="font-display text-xl font-bold text-gray-800">Brouillons
+      <details class="help-tip font-sans font-normal"><summary aria-label="Aide : brouillons">ⓘ</summary><div>Tout ce qui n'est pas encore
+        proposé : vos saisies, les imports et les suggestions de l'IA (filtre « Origine »). Touchez un caractère, un pinyin, un sens
+        ou un thème pour le modifier sur place ; ✎ l'ouvre dans le formulaire. Les suggestions de l'IA restent « à trier » : cochez
+        celles qui conviennent puis « 📝 Garder », ou « 🗑 Supprimer ». Cochez ensuite les lignes prêtes et « Proposer à la validation » :
+        elles passent dans <a href="{% url 'validation' %}" class="underline font-semibold">Suivi</a>.</div></details></h2>
+    <button type="button" id="vs-open" class="vs-open vs-open-lg" title="Passer les brouillons un par un, en grand">▶ Diaporama</button></div>
+    <input id="saisie-search" type="search" placeholder="Rechercher…" aria-label="Rechercher dans les brouillons"
+           class="min-h-9 w-full sm:w-72 px-3 py-1.5 border border-gray-300 rounded-md text-base bg-white focus:outline-none focus:ring-2 focus:ring-brand-gold">
+  </div>
+
+  <div class="si-imports">
+    <details class="si-panel" id="saisie-import-ai">
+      <summary>🤖 Suggestions de l'IA <small>mots absents du lexique, expressions d'un thème, composés d'un caractère…</small></summary>
+      <div class="si-body" id="ai-gen-panel">
+  {% if ai_enabled %}
+  <div class="ai-gen">
+    <label>Source d'inspiration <select id="ai-mode">
+      <option value="missing">Corpus du site (mots manquants)</option>
+      <option value="expressions">Un thème (expressions)</option>
+      <option value="char">Autour d'un caractère (composés)</option>
+      <option value="rey">Pages de Rey déjà lues</option>
+      <option value="hakkadict">hakkadictionary.com (un caractère)</option>
+      <option value="text">Un texte collé</option>
+    </select></label>
+    <label data-src="expressions" hidden>Thème <select id="ai-theme"><option value="">au hasard</option>
+      {% for t in themes %}<option value="{{ t }}">{{ t }}</option>{% endfor %}</select></label>
+    <label data-src="char hakkadict" hidden>Caractère <input id="hd-q" type="text" maxlength="2" placeholder="番" class="hanzi"
+      style="width:3.5rem;text-align:center;font-size:1.2rem" aria-label="Caractère"></label>
+    <label data-src="missing expressions char rey text">Nombre <input type="number" id="ai-count" min="1" max="50" value="5" inputmode="numeric"></label>
+    <button type="button" id="ai-preview" data-src="missing char rey text" class="saisie-btn saisie-btn-neutral"
+      title="Sans IA, gratuit : les mots absents du lexique que cette source donnerait">👁 Aperçu</button>
+    <button type="button" id="ai-generate" data-src="missing expressions char rey text" class="saisie-btn saisie-btn-ai">🤖 Générer</button>
+    <button type="button" id="hd-go" data-src="hakkadict" hidden class="saisie-btn saisie-btn-neutral">📖 Chercher</button>
+    <details class="help-tip"><summary aria-label="Aide">ⓘ</summary><div id="ai-src-help"></div></details>
+  </div>
+  <textarea id="ai-text" data-src="text" hidden rows="4" maxlength="6000" class="hanzi w-full p-2 border border-gray-300 rounded-md"
+    placeholder="Collez un texte en caractères (hakka) : les mots absents du lexique y sont repérés sans IA."></textarea>
+  <p id="ai-cost" class="vt-sub"></p>
+  <div id="ai-preview-result"></div>
+  <div id="hd-result"></div>
+  {% else %}
+  <p class="text-sm text-red-700">L'IA n'est pas configurée sur ce serveur.</p>
+  {% endif %}
+
+      </div>
+    </details>
+    <details class="si-panel" id="saisie-import-doc">
+      <summary>📄 Importer un document <small>tableau, texte, Word, PDF, ou texte collé</small></summary>
+      <div class="si-body">
+  <!-- The reading modes, from free to costly: the one used lights up after « Analyser ». -->
+  <div class="imp-modes" aria-label="Modes de lecture">
+    <div class="imp-mode" data-import-mode="table"><b>📊 Tableau</b><span class="imp-free">sans IA</span>
+      <p>Excel, CSV, TSV, ou les tableaux d'un Word. En-têtes « Caractères », « Pinyin », « Français »… reconnues :
+        lu directement. Sinon, vous indiquez ce que contient chaque colonne (mémorisé pour la source).</p></div>
+    <div class="imp-mode" data-import-mode="lines"><b>📄 Lignes de vocabulaire</b><span class="imp-free">sans IA</span>
+      <p>Texte, Word, PDF avec texte. Lignes reconnues : <span class="hanzi">屋家</span> wuk5ka1 maison ·
+        <span class="hanzi">屋家</span> (wuk5ka1) maison · šon2 tšak6 <span class="hanzi">船隻</span> ‘ships’ · <span class="hanzi">番鬼</span> : étranger.</p></div>
+    <div class="imp-mode" data-import-mode="candidates"><b>🔎 Mots candidats</b><span class="imp-free">sans IA</span><span class="imp-ai">IA en option</span>
+      <p>Le reste du texte : les mots absents du lexique, avec leur contexte. Pour leur sens : « ✨ Définir les candidats »
+        (une petite liste envoyée à l'IA).</p></div>
+    <div class="imp-mode" data-import-mode="ai"><b>🤖 Lecture complète</b><span class="imp-ai">IA, coûteux</span>
+      <p>Sur demande seulement : « Lire tout le texte avec l'IA », partie par partie.</p></div>
+    <div class="imp-mode" data-import-mode="paste"><b>📋 Texte collé</b><span class="imp-ai">IA</span>
+      <p>Collez un texte ci-dessous (page web, message, extrait) : l'IA y relève les mots et expressions avec leur sens.
+        Seules les lignes en caractères chinois inconnus du lexique lui sont envoyées.</p></div>
+  </div>
+  <div class="imp-want" role="group" aria-label="Que faut-il importer ?">
+    <span>Importer :</span>
+    <label><input type="radio" name="import-want" value="all" checked> 📝 Mots et 💬 expressions</label>
+    <label><input type="radio" name="import-want" value="words"> 📝 Mots seulement</label>
+    <label><input type="radio" name="import-want" value="expressions"> 💬 Expressions seulement</label>
+    <details class="help-tip"><summary aria-label="Comment une expression est reconnue">ⓘ Mot ou expression ?</summary><div>
+      <b>Comment l'import décide :</b>
+      <ol class="imp-steps">
+        <li><b>Une colonne « Type »</b> (mot / expression) dans le tableau : elle fait foi.</li>
+        <li><b>Sinon</b> : un espace entre les caractères (<span class="hanzi">我 爱 屋家</span>) ou plus de 6 caractères → expression ; sinon → mot.</li>
+        <li><b>Lecture par l'IA</b> (texte collé, lecture complète) : l'IA indique elle-même « mot » ou « expression ».</li>
+        <li><b>Une expression écrite d'un bloc</b> (<span class="hanzi">做生理人</span>) est découpée en mots du lexique, le plus long d'abord :
+          <span class="hanzi">做生理 人</span> / zo4sen1li1 ngin2. Un caractère sans mot connu reste seul.</li>
+        <li><b>Un mot</b> est toujours enregistré sans espace.</li>
+      </ol>
+      Les mots inconnus d'une expression importée ne sont pas ajoutés d'office : ouvrez-la dans la Saisie (✎) pour les proposer avec elle.
+      Dans l'aperçu, les deux onglets « Mots » et « Expressions » séparent ce qui a été reconnu ; ce qui n'est pas demandé est écarté.</div></details>
+  </div>
+
+  <p class="imp-note">✨ Après chaque lecture, l'IA vérifie automatiquement que le français est en français et l'anglais en anglais (une petite requête).</p>
+
+  <section class="vt-import">
+    <div class="vt-import-body pt-3">
+      <div class="imp-paste">
+        <label for="import-paste" class="text-sm font-semibold text-gray-700">📋 Coller un texte <span class="imp-ai">IA</span></label>
+        <textarea id="import-paste" rows="5" placeholder="Collez ici un texte en caractères chinois (avec lectures et sens si possible)…"></textarea>
+        <div class="imp-paste-bar">
+          <input id="import-paste-name" type="text" maxlength="200" placeholder="Source (ex. page web, livre…)" aria-label="Source du texte">
+          <button type="button" id="import-paste-go" class="saisie-btn saisie-btn-ai">🤖 Analyser avec l'IA</button>
+          <span id="import-paste-count" class="text-xs text-gray-500"></span>
+        </div>
+      </div>
+      <p class="imp-or">— ou un fichier —</p>
+      <form id="import-form">
+        <label class="sr-only" for="import-file">Document à importer</label>
+        <input id="import-file" type="file" accept=".xlsx,.csv,.tsv,.txt,.docx,.pdf" required>
+        <button type="submit" class="saisie-btn saisie-btn-neutral">Analyser</button>
+      </form>
+      <div id="import-status" class="text-sm" role="status" aria-live="polite"></div>
+      <div id="import-result"></div>
+    </div>
+  </section>
+      </div>
+    </details>
+  </div>
+
+  <div id="vt-facets" class="vt-facets" role="group" aria-label="Filtrer et grouper"></div>
+
+  <div id="validation-bar" class="vt-bar" role="toolbar" aria-label="Actions sur la sélection">
+    <span id="validation-count" class="vt-count" aria-live="polite">Cochez des lignes</span>
+    <button type="button" data-bulk="draft" class="saisie-btn saisie-btn-neutral" disabled title="Suggestions de l'IA retenues : elles deviennent des brouillons ordinaires">📝 Garder</button>
+    <button type="button" data-bulk="review" class="saisie-btn saisie-btn-review" disabled>↑ Proposer à la validation</button>
+    <button type="button" data-bulk="delete" class="saisie-btn saisie-btn-delete" disabled>🗑 Supprimer</button>
+  </div>
+  <div id="validation-status" class="text-sm min-h-5" role="status"></div>
+
+  <div id="vt-kinds" class="vt-kinds" role="tablist" aria-label="Mots ou expressions"></div>
+  <div class="vt-wrap">
+    <table class="vt-table no-auto-csv">
+      <thead>
+        <tr>
+          <th class="vt-check"><input type="checkbox" id="validation-all" aria-label="Tout sélectionner"></th>
+          <th class="vt-hk">Caractères</th>
+          <th class="vt-hk">Pinyin</th>
+          <th>Français</th>
+          <th class="vt-type">Thème</th>
+          <th class="vt-who">Par</th>
+          <th class="vt-st">Statut</th>
+          <th class="vt-ia">Remarques</th>
+          <th><span class="sr-only">Modifier</span></th>
+        </tr>
+      </thead>
+      <tbody id="validation-rows">
+        <tr><td colspan="9" class="vt-empty">Chargement…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <button type="button" id="vt-more" class="saisie-btn saisie-btn-neutral vt-more" hidden>Afficher plus</button>
+</div>
+
+<dialog class="vs-dialog" id="vs-dialog" aria-labelledby="vs-count">
+  <div class="vs-head"><span id="vs-count" aria-live="polite"></span>
+    <button type="button" class="vs-close" data-vs="close" aria-label="Fermer le diaporama">✕</button></div>
+  <div class="vs-card" id="vs-card"></div>
+  <div class="vs-actions">
+    <button type="button" class="saisie-btn-neutral" data-vs-status="draft">📝 Garder</button>
+    <button type="button" class="saisie-btn-review" data-vs-status="review">↑ Proposer</button>
+    <button type="button" class="saisie-btn-neutral" data-vs="edit">✎ Corriger</button>
+    <button type="button" class="saisie-btn-neutral" data-vs="comment">💬 Commenter</button>
+  </div>
+  <div class="vs-nav">
+    <button type="button" data-vs-nav="-1">← Précédent</button>
+    <button type="button" data-vs-nav="1">Suivant →</button>
+  </div>
+</dialog>
 
 {% include "hakkadbapp/components/data.html" with pronunciations=pronunciations words=words %}
 {{ status_labels|json_script:"saisie-status-labels" }}

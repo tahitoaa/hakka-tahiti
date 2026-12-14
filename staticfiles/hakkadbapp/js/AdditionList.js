@@ -2076,24 +2076,11 @@ document.addEventListener('DOMContentLoaded', () => {
     table.load();
 });
 
-/* « Suggestions IA »: the AI's drafts, generated here, filtered, corrected,
-   then proposed to Validation or set aside -- by a person. */
-document.addEventListener('DOMContentLoaded', () => {
-    const root = document.getElementById('ai-page');
-    if (!root) return;
+/* 🤖 The AI generator (Saisie › Importer): its suggestions arrive as the
+   AI's drafts in `table`, to sort, correct, then keep or set aside. */
+function mountAiGenerator(root, table) {
     const $ = (id) => document.getElementById(id);
-    const table = new ValidationTable({
-        list: $('validation-rows'), search: $('saisie-search'), filters: null,
-        all: $('validation-all'), bar: $('validation-bar'), count: $('validation-count'), status: $('validation-status'),
-        facets: $('vt-facets'), more: $('vt-more'), filter: 'all',
-        scope: (a) => a.ai_pending && a.status === 'draft',
-        empty: 'Aucune suggestion en attente : générez-en ci-dessus.',
-        onEdit: (a) => { window.location.href = `${root.dataset.saisieUrl}?modifier=${a.id}`; },
-    });
-    table.saisieUrl = root.dataset.saisieUrl;
-    window.validationTable = table;
-    table.load();
-    if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);
+    if (!root || !$('ai-mode')) return;
     // « Source d'inspiration »: one selector; each source shows its own inputs
     // (data-src) and says what costs AI.
     const mode = $('ai-mode');
@@ -2242,12 +2229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
-});
-
-document.addEventListener('DOMContentLoaded', () => {
-    const page = document.getElementById('import-page');
-    if (page) window.documentImport = new DocumentImport(null, page.dataset.validationUrl);
-});
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     const root = document.getElementById('validation-page');
@@ -2257,7 +2239,7 @@ document.addEventListener('DOMContentLoaded', () => {
         list: $('validation-rows'), search: $('saisie-search'), filters: $('saisie-filters'),
         all: $('validation-all'), bar: $('validation-bar'), count: $('validation-count'), status: $('validation-status'),
         facets: $('vt-facets'), more: $('vt-more'), inlineEdit: true,
-        // The AI's drafts are sorted on the « Suggestions IA » page.
+        // The AI's drafts are sorted in Saisie › Brouillons (origin « 🤖 IA »).
         scope: (a) => !(a.ai_pending && a.status === 'draft'),
         // ?etape=brouillons (the old « Brouillons » page) opens that step.
         filter: ({ brouillons: 'draft', valides: 'validated', 'sur-ereo': 'on_platform', rejetes: 'rejected' })[new URLSearchParams(location.search).get('etape')] || 'review',
