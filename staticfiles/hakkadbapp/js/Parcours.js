@@ -103,10 +103,19 @@ class Parcours {
 
     // ---- Navigateur ----
 
-    constructor(root, { rights, steps }) {
+    /** embedded : dans le Parcours des éditeurs (validation.html) -- la page
+     *  hôte choisit l'étape (show), garde l'adresse et prête sa recherche
+     *  (search) ; onCounts({étape: n, prises: n}), onStep(étape) et
+     *  onCorrect(id de l'ajout) la tiennent au courant. */
+    constructor(root, { rights, steps, embedded = false, search = null, onCounts = null, onStep = null, onCorrect = null }) {
         this.root = root;
         this.rights = rights;
         this.steps = steps;
+        this.embedded = embedded;
+        this.onCounts = onCounts;
+        this.onStep = onStep;
+        this.onCorrect = onCorrect;
+        this.started = false;
         this.items = [];
         this.view = [];
         this.step = '';
@@ -117,7 +126,7 @@ class Parcours {
         this.busy = false;
         this.player = new Audio();
         this.$ = (sel) => root.querySelector(sel);
-        const params = new URLSearchParams(location.search);
+        const params = new URLSearchParams(embedded ? '' : location.search);
         this.step = params.get('etape') || '';
         this.query = params.get('q') || '';
         this.filters = Object.fromEntries(Parcours.FILTERS.map((k) => [k, params.get(k) || '']));
@@ -126,7 +135,12 @@ class Parcours {
         this.listeners = [];
         this.deviceId = '';
         try { this.deviceId = localStorage.getItem('pc-mic') || ''; } catch (e) { /* stockage indisponible */ }
-        this.$('#pc-q').value = this.query;
+        this.search = search || this.$('#pc-q');
+        if (embedded) {
+            this.$('.pc-top').hidden = true;
+            this.$('#pc-steps').hidden = true;
+            this.query = this.search.value || '';
+        } else this.search.value = this.query;
         this.bind();
     }
 
@@ -150,7 +164,17 @@ class Parcours {
         this.toastTimer = setTimeout(() => { t.hidden = true; }, bad ? 6000 : 2500);
     }
 
+    /** L'étape choisie dans la page hôte (embedded) : chargée la première
+     *  fois (la page hôte relit avec changed() quand un ajout change). */
+    show(step) {
+        this.step = step;
+        if (!this.started) return this.load();
+        this.refresh();
+        return null;
+    }
+
     async load() {
+        this.started = true;
         this.$('#pc-list').innerHTML = '<p class="pc-empty">Chargement…</p>';
         try {
             const res = await fetch('/api/parcours', { headers: { Accept: 'application/json' } });
@@ -163,6 +187,7 @@ class Parcours {
             this.$('#pc-list').innerHTML = `<p class="pc-empty">Impossible de charger : ${Parcours.escape(err.message)}</p>`;
             return;
         }
+        if (!this.step && this.embedded) this.step = 'a_enregistrer';
         if (!this.step) {
             // Par défaut, la première étape où il y a du travail.
             const n = Parcours.counts(this.items);
@@ -171,7 +196,7 @@ class Parcours {
         }
         this.refresh();
         this.listeners.forEach((f) => f());
-        const id = new URLSearchParams(location.search).get('id');
+        const id = !this.embedded && new URLSearchParams(location.search).get('id');
         const found = id && this.items.find((it) => it.id === id);
         if (found) this.open(found, false);
         else if (window.matchMedia('(min-width: 900px)').matches && this.view.length) this.open(this.view[0], false);
@@ -189,6 +214,8 @@ class Parcours {
         this.$('#pc-sessions').hidden = !prises;
         if (prises) this.mountSessions();
         else this.renderList();
+        this.onStep?.(this.step);
+        if (this.embedded) return;
         const params = new URLSearchParams();
         if (this.step) params.set('etape', this.step);
         if (this.query) params.set('q', this.query);
@@ -207,6 +234,7 @@ class Parcours {
             + `<button type="button" class="pc-step" data-step="prises" aria-pressed="${this.step === 'prises'}"
                 title="Les prises déclarées : à découper dans Audacity, puis traitées"><span aria-hidden="true">🎧</span> Prises
                 <span class="pc-n">${prises}</span></button>`;
+        this.onCounts?.({ ...n, prises });
     }
 
     /** Type, thème, origine, auteur, doublons : les valeurs présentes. */
@@ -407,6 +435,7 @@ class Parcours {
         if (scroll) row?.scrollIntoView({ block: 'nearest' });
         this.renderFiche();
         this.root.classList.add('has-fiche');
+        if (this.embedded) return;
         const params = new URLSearchParams(location.search);
         params.set('id', it.id);
         history.replaceState(null, '', `${location.pathname}?${params}`);
@@ -513,6 +542,7 @@ class Parcours {
                 return this.move(name === 'next' ? 1 : -1);
             }
             if (name === 'corriger') {
+                if (this.onCorrect) return this.onCorrect(it.addition);
                 window.open(`/saisie/?modifier=${it.addition}`, '_blank');
                 return;
             }
@@ -610,7 +640,7 @@ class Parcours {
             this.refresh();
         });
         let t;
-        this.$('#pc-q').addEventListener('input', (ev) => {
+        this.search.addEventListener('input', (ev) => {
             clearTimeout(t);
             t = setTimeout(() => { this.query = ev.target.value; this.refresh(); }, 150);
         });
@@ -682,6 +712,7 @@ class Parcours {
             if (b) this.remark(Number(b.closest('[data-cid]').dataset.cid), b.dataset.remark);
         });
         document.addEventListener('keydown', (ev) => {
+            if (this.root.closest('[hidden]')) return;   // caché : une autre étape de la page hôte
             if (ev.target.closest('input, textarea, select, [contenteditable]') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
             if (ev.key === 'ArrowDown' || ev.key === 'ArrowRight') { ev.preventDefault(); this.act('next'); }
             else if (ev.key === 'ArrowUp' || ev.key === 'ArrowLeft') { ev.preventDefault(); if (!this.recording) this.move(-1); }

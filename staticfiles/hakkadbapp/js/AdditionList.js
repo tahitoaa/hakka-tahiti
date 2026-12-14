@@ -2253,50 +2253,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const labels = { draft: 'Brouillons', review: 'À valider', validated: 'Validés', on_platform: 'Sur e-reo', rejected: 'Rejetés' };
             const ids = table.visible().map((x) => x.id);
             AdditionList.rememberReview(ids.includes(a.id) ? ids : [a.id],
-                `${location.pathname}?${new URLSearchParams({ ...(steps[table.filter] ? { etape: steps[table.filter] } : {}),
-                    ...(table.flux === 'imports' ? { flux: 'imports' } : {}) })}`, labels[table.filter] || 'Suivi');
+                `${location.pathname}${steps[table.filter] ? `?etape=${steps[table.filter]}` : ''}`, labels[table.filter] || 'Suivi');
             window.location.href = `${root.dataset.saisieUrl}?modifier=${a.id}`;
         },
     });
     table.saisieUrl = root.dataset.saisieUrl;
     window.validationTable = table;
-    // Deux parcours : « Saisie » (tapé par les membres) et « Imports & IA »
-    // (un document importé, ou créé par l'IA). ?flux=imports ; ?origine=…
-    // (venu de la page Importer) ouvre les imports.
-    const fluxOf = (a) => (a.by_ai || a.source ? 'imports' : 'saisie');
-    const params = new URLSearchParams(location.search);
-    table.flux = params.get('flux') === 'imports' || params.get('origine') ? 'imports' : 'saisie';
-    const inScope = table.scope;
-    table.scope = (a) => inScope(a) && fluxOf(a) === table.flux;
-    const fluxBox = $('pf-flux');
-    const renderFlux = () => {
-        fluxBox?.querySelectorAll('[data-flux]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flux === table.flux)));
-        // En cours : brouillons, à valider, validés pas encore sur e-reo.
-        const open = (a) => inScope(a) && (['draft', 'review'].includes(a.status) || (a.status === 'validated' && !a.on_platform));
-        ['saisie', 'imports'].forEach((f) => {
-            const n = table.additions.filter((a) => open(a) && fluxOf(a) === f).length;
-            const el = fluxBox?.querySelector(`[data-flux-count="${f}"]`);
-            if (el) el.textContent = table.additions.length ? n : '';
-        });
-    };
-    const renderTable = table.render.bind(table);
-    table.render = () => { renderTable(); renderFlux(); };
-    fluxBox?.addEventListener('click', (event) => {
-        const b = event.target.closest('[data-flux]');
-        if (!b || b.dataset.flux === table.flux) return;
-        table.flux = b.dataset.flux;
-        table.selected.clear();
-        delete table.facets.origin;
-        table.limit = ValidationTable.PAGE;
-        const url = new URL(location.href);
-        if (table.flux === 'imports') url.searchParams.set('flux', 'imports'); else url.searchParams.delete('flux');
-        url.searchParams.delete('origine');
-        try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
-        table.render();
-        // Les étapes d'enregistrement suivent le parcours choisi.
-        const rec = window.recordSteps;
-        if (rec?.items.length) { if (!$('rec-panel').hidden) rec.render(); else rec.updateCounts(); }
-    });
     table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
     table.loaded = table.load();
     if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);
@@ -2368,15 +2330,29 @@ document.addEventListener('DOMContentLoaded', () => {
     const ereoCount = (n) => { const c = ereoStep?.querySelector('[data-ereo-count]'); if (c) c.textContent = n; };
     const charsCount = (n) => { const c = charsStep?.querySelector('[data-chars-count]'); if (c) c.textContent = n; };
     const saisieStep = document.querySelector('[data-saisie-step]');
-    // 🎙 À enregistrer → Prise → Prêt (RecordSteps.js), dans le parcours choisi.
-    const recSteps = $('rec-panel') && typeof RecordSteps !== 'undefined' ? new RecordSteps({
-        panel: $('rec-panel'), search: $('saisie-search'), getFlux: () => table.flux,
-        onCounts: (counts) => Object.entries(counts).forEach(([s, n]) => {
-            const el = document.querySelector(`[data-rec-count="${s}"]`);
-            if (el) el.textContent = n;
+    // 🎙 À enregistrer → Prise → Prêt, et 🎧 Prises : l'écran des prises
+    // (Parcours.js) tout entier, piloté par les étapes de cette page.
+    const REC = { 'a-enregistrer': 'a_enregistrer', prise: 'prise', pret: 'pret', prises: 'prises' };
+    const recPanel = $('rec-panel');
+    const recSteps = $('pc') && typeof Parcours !== 'undefined' ? new Parcours($('pc'), {
+        rights: JSON.parse($('pc-rights').textContent),
+        steps: JSON.parse($('pc-steps-data').textContent),
+        embedded: true,
+        search: $('saisie-search'),
+        onCounts: (counts) => document.querySelectorAll('[data-rec-count]').forEach((el) => {
+            el.textContent = counts[el.dataset.recCount] || 0;
         }),
+        // Une prise déclarée mène à « 🎧 Prises » : les étapes et l'adresse suivent.
+        onStep: (s) => {
+            if (recPanel.hidden) return;
+            document.querySelectorAll('[data-rec-step]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.recStep === s)));
+            const url = new URL(location.href);
+            url.searchParams.set('etape', Object.keys(REC).find((k) => REC[k] === s) || s);
+            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+        },
+        onCorrect: (id) => openSaisie(id),
     }) : null;
-    window.recordSteps = recSteps;
+    window.parcoursRec = recSteps;
     const showPanel = (which) => {      // 'saisie', 'ereo', 'caracteres' or null (the additions)
         $('additions-panel').hidden = !!which;
         if ($('saisie-panel')) $('saisie-panel').hidden = which !== 'saisie';
@@ -2418,16 +2394,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const step = new URLSearchParams(location.search).get('etape');
     if (step === 'ereo' || step === 'caracteres') showPanel(step);
 
-    // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret.
+    // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret|prises.
     if (recSteps) {
-        const REC = { 'a-enregistrer': 'a_enregistrer', prise: 'prise', pret: 'pret' };
         const openRec = (recStep) => {
             recSteps.step = recStep;
             showPanel('rec');
             recSteps.show(recStep);
-            const url = new URL(location.href);
-            url.searchParams.set('etape', Object.keys(REC).find((k) => REC[k] === recStep));
-            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
+            recSteps.onStep(recStep);
         };
         document.querySelectorAll('[data-rec-step]').forEach((b) => b.addEventListener('click', () => openRec(b.dataset.recStep)));
         table.el.filters.addEventListener('click', (e) => {
@@ -2437,9 +2410,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         // Un statut changé (tableau, Saisie) : les étapes seront relues.
         const upsertRec = table.upsert.bind(table);
-        table.upsert = (addition) => { upsertRec(addition); recSteps.loaded = null; };
+        const relire = () => { if (recSteps.started) recSteps.changed(); };
+        table.upsert = (addition) => { upsertRec(addition); relire(); };
         const bulkRec = table.bulk.bind(table);
-        table.bulk = async (...args) => { await bulkRec(...args); recSteps.invalidate(); };
+        table.bulk = async (...args) => { await bulkRec(...args); relire(); };
         if (REC[step]) openRec(REC[step]);
         else table.loaded?.then(() => recSteps.load()).catch(() => {});
     }
@@ -2473,12 +2447,8 @@ document.addEventListener('DOMContentLoaded', () => {
     saisieStep?.addEventListener('click', () => openSaisie());
     const backToTable = (addition = null) => {
         if (addition) {
-            table.flux = fluxOf(addition);
             table.filter = addition.status === 'validated' ? (addition.on_platform ? 'on_platform' : 'validated') : addition.status;
             table.kindTab = addition.kind;
-            const url = new URL(location.href);
-            if (table.flux === 'imports') url.searchParams.set('flux', 'imports'); else url.searchParams.delete('flux');
-            try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
         }
         showPanel(null);
         table.el.filters?.querySelectorAll('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.filter === table.filter)));
