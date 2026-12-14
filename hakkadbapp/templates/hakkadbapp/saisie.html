@@ -117,13 +117,8 @@
 <div class="mt-2 sm:mt-4 w-full max-w-screen-md mx-auto space-y-4">
   {% include "hakkadbapp/components/members_tabs.html" %}
 
-  <!-- 0. Reading settings: same as the "Écrire" page. -->
-  <details class="bg-white rounded-xl border border-gray-200 shadow-sm px-3 py-2 sm:px-4">
-    <summary class="cursor-pointer select-none text-sm font-semibold text-gray-700">⚙ Réglages <span class="settings-brief" data-settings-brief></span></summary>
-    <div class="pt-2">
-      {% include "hakkadbapp/components/reading_settings.html" %}
-    </div>
-  </details>
+  <!-- 0. Reading settings: same as the "Écrire" page -- the menu of the ⚙ beside the text field. -->
+  {% include "hakkadbapp/components/reading_settings.html" %}
 
   <!-- Opened from Suivi (✎): back to the table, previous / next of its rows (SaisiePage.renderReviewNav). -->
   <nav id="saisie-review-nav" class="saisie-review-nav" aria-label="Relecture" hidden></nav>
@@ -155,6 +150,8 @@
              class="w-full min-h-11 px-3 py-2 border border-gray-300 rounded-md text-base focus:outline-none focus:ring-2 focus:ring-brand-gold">
       <button type="button" id="saisie-text-btn" title="Texte sans caractère (tahitien, français…) : met la sélection entre « »"
               aria-label="Texte sans caractère : entre guillemets">« » Texte</button>
+      <button type="button" class="rs-btn" data-rs-open aria-haspopup="dialog" aria-expanded="false" aria-controls="rs-pop"
+              title="Réglages de saisie" aria-label="Réglages de saisie">⚙</button>
       </div>
       <!-- ⚠ Doublon : ce qui existe déjà et ressemble au texte tapé, dès les syllabes (DuplicateAlert.js). -->
       <div id="saisie-dup-alert" aria-live="polite"></div>

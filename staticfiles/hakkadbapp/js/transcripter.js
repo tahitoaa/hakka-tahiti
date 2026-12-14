@@ -166,6 +166,7 @@ class SegmentEditor {
                     <button type="button" class="eaf-btn eaf-btn-light eaf-text-btn" data-act="text"
                             title="Texte sans caractère (tahitien, français, nom propre…) : met la sélection entre « »"
                             aria-label="Texte sans caractère : entre guillemets">« » Texte</button>
+                    ${typeof window.readingSettingsButton === 'function' ? window.readingSettingsButton('eaf-rs-btn') : ''}
                   </div>
                   <div data-role="suggestions" class="flex gap-1.5 flex-wrap"></div>
                   <div data-role="preview" class="eaf-preview"></div>

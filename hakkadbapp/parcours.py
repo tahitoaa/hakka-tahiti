@@ -1,0 +1,138 @@
+"""« Parcours » : un seul écran pour suivre un mot ou une expression de la
+saisie à e-reo, le même sur ordi, iPad et Android (liste + fiche).
+
+Chaque élément est à une étape, dans cet ordre partout :
+  brouillon · a_valider · a_enregistrer · prise · pret · ereo · rejete
+- brouillon / a_valider / rejete : le statut de l'ajout (LexiconAddition) ;
+- a_enregistrer : à enregistrer (recordings.to_record : ajouts validés et
+  entrées du lexique sans audio), rien de coché ;
+- prise : coché « enregistré » (RecordedItem) sans son .wav : il est dans
+  l'audio d'une séance, à découper ;
+- pret : son .wav est là (enregistré ici ou découpé), ou un homophone de la
+  plateforme a déjà l'audio : il partira dans le zip pour e-reo ;
+- ereo : ajout validé que la plateforme a reçu (dernier import).
+Les actions passent par les API existantes (ajouts, remarques, audio) : cette
+page n'écrit rien elle-même."""
+from django.contrib.auth.views import redirect_to_login
+from django.http import JsonResponse
+from django.shortcuts import render
+
+from .audio_names import wav_name
+from .models import LexiconAddition, RecordedItem, ReviewComment
+from .permissions import AI_USERNAME, is_editor, is_validator
+
+STEPS = [
+    ("brouillon", "Brouillon"),
+    ("a_valider", "À valider"),
+    ("a_enregistrer", "À enregistrer"),
+    ("prise", "Prise"),
+    ("pret", "Prêt"),
+    ("ereo", "e-reo"),
+    ("rejete", "Rejeté"),
+]
+BY_STATUS = {LexiconAddition.STATUS_DRAFT: "brouillon", LexiconAddition.STATUS_REVIEW: "a_valider",
+             LexiconAddition.STATUS_REJECTED: "rejete"}
+
+
+def addition_key(a):
+    """La clé « kind|fichier.wav » de l'audio d'un ajout, celle de to_record."""
+    if a.kind == LexiconAddition.KIND_WORD:
+        return f"word|{wav_name(a.pinyin)}"
+    return f"expression|{wav_name(''.join(a.hanzi.split()))}"
+
+
+def _user(u):
+    return (u.get_full_name() or u.username) if u else ""
+
+
+def _rec_json(r):
+    if r is None:
+        return None
+    return {"audio": bool(r.audio_path), "seconds": r.audio_seconds, "by": _user(r.recorded_by),
+            "at": r.recorded_at.isoformat(), "audio_at": r.audio_at.isoformat() if r.audio_at else None,
+            "session": ({"id": r.session_id, "on": r.session.recorded_on.isoformat(), "status": r.session.status}
+                        if r.session_id else None)}
+
+
+def _rec_step(r):
+    if r is None:
+        return "a_enregistrer"
+    return "pret" if r.audio_path else "prise"
+
+
+def items_for(user):
+    """[élément] : les ajouts (pour qui saisit) et tout ce qui est à enregistrer."""
+    from .additions import missing_fields, on_platform_ids
+    from .assistant import comment_json
+    from .recordings import to_record
+
+    recorded = {f"{r.kind}|{r.filename}": r
+                for r in RecordedItem.objects.select_related("recorded_by", "session")}
+    words, expressions, _covered, _date = to_record()
+    rows = {}
+    for kind, group in (("word", words), ("expression", expressions)):
+        for row in group:
+            rows[f"{kind}|{row['filename']}"] = (kind, row)
+
+    additions = list(LexiconAddition.objects.select_related("created_by", "updated_by")) if is_editor(user) else []
+    on_platform = on_platform_ids([a.platform_id for a in additions]) if additions else set()
+    remarks = {}
+    if additions:
+        for c in (ReviewComment.objects.filter(target_type=ReviewComment.TARGET_ADDITION,
+                                              status=ReviewComment.STATUS_OPEN).select_related("author")):
+            remarks.setdefault(c.target_id, []).append(comment_json(c))
+
+    items, used = [], set()
+    for a in additions:
+        key = addition_key(a)
+        rec = None
+        if a.status in BY_STATUS:
+            step = BY_STATUS[a.status]
+        elif key in rows:
+            used.add(key)
+            rec = recorded.get(key)
+            step = _rec_step(rec)
+        else:
+            # Validé, plus rien à enregistrer : reçu par e-reo, ou couvert par
+            # l'audio d'un homophone (prêt pour le zip).
+            step = "ereo" if a.platform_id in on_platform else "pret"
+            rec = recorded.get(key)
+        example = rows[key][1].get("example") if key in rows else None
+        items.append({
+            "id": f"a{a.id}", "addition": a.id, "step": step, "kind": a.kind, "key": key,
+            "hanzi": a.hanzi, "pinyin": a.pinyin, "french": a.french, "english": a.english,
+            "theme": a.themes, "source": a.source, "observations": a.observations, "word_type": a.word_type,
+            "origin": "IA" if a.created_by and a.created_by.username == AI_USERNAME else "Ajout",
+            "by": _user(a.created_by), "at": a.created_at.isoformat(), "updated": a.updated_at.isoformat(),
+            "validated_at": a.validated_at.isoformat() if a.validated_at else None,
+            "example": example, "rec": _rec_json(rec), "remarks": remarks.get(a.id, []),
+            "missing": missing_fields(a),
+        })
+    for key, (kind, row) in rows.items():
+        if key in used:
+            continue
+        rec = recorded.get(key)
+        items.append({
+            "id": f"r{key}", "addition": None, "step": _rec_step(rec), "kind": kind, "key": key,
+            "hanzi": row["hanzi"], "pinyin": row["pinyin"], "french": row["french"], "english": "",
+            "theme": row.get("theme") or "", "source": "", "observations": "", "word_type": "",
+            "origin": row.get("origin") or "Lexique", "by": "", "at": None, "updated": None, "validated_at": None,
+            "example": row.get("example"), "rec": _rec_json(rec), "remarks": [], "missing": [],
+        })
+    return items
+
+
+def page(request):
+    """Membres connectés : les lecteurs y enregistrent, les éditeurs y valident aussi."""
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    return render(request, "hakkadbapp/parcours.html", {
+        "title": "Parcours", "page": "parcours", "steps": [{"id": s, "label": label} for s, label in STEPS],
+        "rights": {"edit": is_editor(request.user), "validate": is_validator(request.user)},
+    })
+
+
+def api_items(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Connexion requise."}, status=403)
+    return JsonResponse({"steps": [{"id": s, "label": label} for s, label in STEPS], "items": items_for(request.user)})

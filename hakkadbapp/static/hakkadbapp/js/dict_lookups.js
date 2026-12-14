@@ -1,12 +1,15 @@
-/* Dictionnaires: the two lookups in other dictionaries.
+/* Dictionnaires › 🔎 Rechercher, with the two dictionaries consulted on demand:
    - 📕 Rey 1926 (rey.py): a syllable -> Rey's pages (scans), each page read
      by the AI on request, once (kept).
-   - 🔎 hakkadictionary.com (hakkadict.py): a character -> its readings,
+   - hakkadictionary.com (hakkadict.py): a character -> its readings,
      senses and the spoken words the dictionary quotes.
-   - ⚡ Recherche rapide: one character, the three at once -- its readings in
+   - 🔎 Rechercher, the one box of the page: a character -> its readings in
      every source (the table's row), Rey (the pages of those readings'
-     syllables, rey.char_lookup) and hakkadictionary.com. Opened by the ⚡
-     buttons of an item's characters: ?c=屋&r=wuk5&w=屋家#rapide. */
+     syllables, rey.char_lookup) and hakkadictionary.com; a word -> the same,
+     character by character, and its sources online; a reading or an English
+     sense -> the characters that have it, and Rey's pages for a syllable.
+     Opened by the ⚡ buttons of an item's characters: ?c=屋&r=wuk5&w=屋家#rapide,
+     or ?q=fan1#rapide. */
 (function () {
     const $ = (id) => document.getElementById(id);
     const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -68,24 +71,20 @@
             if (body && d.read) body.innerHTML = entriesTable(d.entries, d.chars);
         } catch (err) { if (body) body.textContent = `Échec : ${err.message}`; }
     }
-    async function searchRey() {
-        const q = $('rey-q').value.trim();
-        if (!q) return;
-        await busy($('rey-go'), 'Recherche…', async () => {
-            try {
-                rey.data = await request(`/api/rey?q=${encodeURIComponent(q)}`);
-                rey.syllable = null;
-                $('rey-status').textContent = rey.data.matches.length
-                    ? `Orthographes essayées : ${rey.data.spellings.join(', ')}.` : '';
-            } catch (err) {
-                rey.data = null;
-                $('rey-status').textContent = `Échec : ${err.message}`;
-            }
-            renderRey();
-        });
+    /** A syllable typed in 🔎 Rechercher: its pages in Rey (any spelling, Rey's tried too). */
+    async function searchRey(q) {
+        if (!$('rey-result')) return;
+        $('rey-status').textContent = 'Recherche…';
+        try {
+            rey.data = await request(`/api/rey?q=${encodeURIComponent(q)}`);
+            rey.syllable = null;
+            $('rey-status').textContent = rey.data.matches.length ? `Orthographes essayées : ${rey.data.spellings.join(', ')}.` : '';
+        } catch (err) {
+            rey.data = null;
+            $('rey-status').textContent = `Échec : ${err.message}`;
+        }
+        renderRey();
     }
-    $('rey-go')?.addEventListener('click', searchRey);
-    $('rey-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchRey(); } });
     $('rey-result')?.addEventListener('click', async (e) => {
         const syl = e.target.closest('[data-rey-syl]');
         if (syl) { rey.syllable = syl.dataset.reySyl; renderRey(); return; }
@@ -114,16 +113,14 @@
         }
     });
 
-    // ---- 🔎 hakkadictionary.com ------------------------------------------------------------
-    // One character, typed as such or picked from its reading (pinyin, as in Saisie): the
-    // lexicon's reading first, then the other Hakka sources, then Mandarin. Shown simplified
-    // and traditional before the search (the site wants the traditional one).
+    // ---- A reading or a sense -> the characters ------------------------------------------
+    // The lexicon's reading first, then the other Hakka sources, then Mandarin, then the
+    // English sense (the table's rows, sources_page.js).
     const SUP = '⁰¹²³⁴⁵⁶⁷⁸';
     const foldR = (t) => String(t || '').toLowerCase()
         .replace(/[⁰¹²³⁴⁵⁶⁷⁸]/g, (c) => String(SUP.indexOf(c)))
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/’/g, "'").trim();
     const HAN = /[\u3400-\u9fff\u{20000}-\u{2ffff}]/u;
-    const hdx = { simp: null, trad: null, list: [] };
     const rows = () => window.sxData?.rows || [];
     const srcShort = (id) => (window.sxData?.sources || []).find((s) => s.id === id)?.short || id;
 
@@ -137,6 +134,7 @@
             return toned ? r === f : r.replace(/\d+$/, '') === base;
         };
         const words = (t) => String(t || '').split(/[\s,/;]+/).filter(Boolean);
+        const sense = /^[a-z][a-z' -]+$/i.test(typed.trim()) ? typed.trim().toLowerCase().replace(/^(to|a|an|the) /, '') : '';
         const out = [];
         for (const r of rows()) {
             const [simp, trad, wenfa, guess, mandarin] = r;
@@ -153,87 +151,14 @@
                     found = { rank: 3, reading: words(mandarin).find(hit), src: 'mandarin' };
                 }
             }
+            if (!found && sense && String(r[5] || '').toLowerCase().split(/[;,]\s*/).some((x) => x.replace(/^(to|a|an|the) /, '') === sense)) {
+                found = { rank: 4, reading: words(r[2])[0] || words(guess)[0] || '', src: `« ${r[5]} »` };
+            }
             if (found) out.push({ simp, trad: trad || simp, ...found });
         }
-        return out.sort((a, b) => a.rank - b.rank).slice(0, 60);
+        return out.sort((a, b) => a.rank - b.rank).slice(0, 80);
     }
 
-    function renderChosen() {
-        const box = $('hdx-chosen');
-        if (!hdx.simp) { box.hidden = true; return; }
-        box.hidden = false;
-        box.innerHTML = `<span>Simplifié <span class="hanzi">${esc(hdx.simp)}</span></span>
-            <span>Traditionnel <span class="hanzi">${esc(hdx.trad)}</span></span>
-            <span>→ recherche de <b class="hanzi">${esc(hdx.trad)}</b>${hdx.trad === hdx.simp ? ' (même forme)' : ''}</span>`;
-    }
-    function choose(simp, trad) {
-        hdx.simp = simp;
-        hdx.trad = trad || simp;
-        $('hdx-pick').querySelectorAll('[data-hdx-simp]').forEach((b) =>
-            b.setAttribute('aria-selected', String(b.dataset.hdxSimp === simp && b.dataset.hdxTrad === hdx.trad)));
-        renderChosen();
-    }
-    /** A character typed: its two forms, from the table (else as typed). */
-    function fromChar(ch) {
-        const row = rows().find((r) => r[0] === ch) || rows().find((r) => r[1] === ch);
-        return row ? [row[0], row[1] || row[0]] : [ch, ch];
-    }
-    function onType() {
-        const input = $('hdx-q');
-        const pick = $('hdx-pick');
-        const chars = [...input.value].filter((c) => HAN.test(c));
-        if (chars.length) {
-            // A single character: the first one typed or pasted.
-            if (input.value !== chars[0]) input.value = chars[0];
-            pick.innerHTML = '';
-            choose(...fromChar(chars[0]));
-            return;
-        }
-        hdx.simp = hdx.trad = null;
-        renderChosen();
-        if (!input.value.trim()) { pick.innerHTML = ''; return; }
-        if (!rows().length) { pick.innerHTML = '<span class="sx-legend">Chargement des lectures…</span>'; return; }
-        hdx.list = candidates(input.value);
-        pick.innerHTML = hdx.list.length
-            ? hdx.list.map((c) => `<button type="button" class="sx-chip hdx-cand" role="option" aria-selected="false"
-                data-hdx-simp="${esc(c.simp)}" data-hdx-trad="${esc(c.trad)}" title="${esc(c.src)}">
-                <span class="hanzi">${esc(c.simp)}</span>${c.trad !== c.simp ? `<span class="hanzi">${esc(c.trad)}</span>` : ''}
-                <small>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(c.reading) : c.reading))} · ${esc(c.src)}</small></button>`).join('')
-            : '<span class="sx-legend">Aucun caractère pour cette lecture.</span>';
-        if (hdx.list.length === 1) choose(hdx.list[0].simp, hdx.list[0].trad);
-    }
-    $('hdx-q')?.addEventListener('input', onType);
-    document.addEventListener('sx-data', () => { if ($('hdx-q')?.value) onType(); });
-    $('hdx-pick')?.addEventListener('click', (e) => {
-        const b = e.target.closest('[data-hdx-simp]');
-        if (b) choose(b.dataset.hdxSimp, b.dataset.hdxTrad);
-    });
-
-    async function searchHd() {
-        if (!hdx.simp) {
-            $('hdx-result').innerHTML = $('hdx-q').value.trim()
-                ? '<p class="text-sm text-gray-600">Choisissez d’abord un caractère dans la liste.</p>' : '';
-            return;
-        }
-        const q = hdx.trad;
-        const box = $('hdx-result');
-        await busy($('hdx-go'), 'Recherche…', async () => {
-            try {
-                const d = await request(`/api/hakkadict?q=${encodeURIComponent(q)}`);
-                box.innerHTML = `${d.entries.map((e) => `<div class="hd-entry"><b>${esc((typeof Romanization !== 'undefined' ? Romanization.superscript(e.reading) : e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`).join('')}
-                    <p class="sx-legend">${d.words.length} mots parlés cités, ${d.words.filter((w) => !w.known).length} absents du lexique.
-                      Pour en faire des suggestions : onglet <a class="underline" href="/suggestions-ia/">🤖 IA</a>.</p>
-                    <div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Pinyin (déduit)</th><th>Sens (dictionnaire)</th><th>Lexique</th></tr></thead>
-                    <tbody>${d.words.map((w) => `<tr><td class="sx-char"><span class="hanzi">${esc(w.hanzi)}</span>${w.trad !== w.hanzi ? `<small class="hanzi">${esc(w.trad)}</small>` : ''}</td>
-                      <td>${esc((typeof Romanization !== 'undefined' ? Romanization.display(w.pinyin) : w.pinyin)) || '<span class="sx-none">—</span>'}${w.note ? `<div class="sx-legend">${esc(w.note)}</div>` : ''}</td>
-                      <td class="sx-en" lang="zh">${esc(w.definition)}</td><td>${w.known ? '✓ connu' : 'nouveau'}</td></tr>`).join('')}</tbody></table></div>`;
-            } catch (err) {
-                box.textContent = `Échec : ${err.message}`;
-            }
-        });
-    }
-    $('hdx-go')?.addEventListener('click', searchHd);
-    $('hdx-q')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchHd(); } });
     // ---- ⚡ Recherche rapide ----------------------------------------------------------------
     const qk = { char: null, reading: '', word: '', seq: 0 };
     const sup = (t) => (typeof Romanization !== 'undefined' ? Romanization.superscript(t) : t);
@@ -323,16 +248,16 @@
         }).join('')}`;
     }
 
-    async function quick(ch, reading = '', index = 0) {
+    async function quick(ch, reading = '', index = 0, setInput = true) {
         const box = $('qk-result');
         if (!box || !ch) return;
         const seq = ++qk.seq;
         Object.assign(qk, { char: ch, reading, index });
-        $('qk-q').value = ch;
+        if (setInput) $('qk-q').value = qk.word || ch;
         renderWord();
         if (!rows().length) {
             box.innerHTML = '<p class="qk-note">Chargement des sources…</p>';
-            document.addEventListener('sx-data', () => { if (seq === qk.seq) quick(ch, reading, index); }, { once: true });
+            document.addEventListener('sx-data', () => { if (seq === qk.seq) quick(ch, reading, index, setInput); }, { once: true });
             return;
         }
         const row = rowOf(ch);
@@ -341,7 +266,8 @@
         box.innerHTML = `<div class="qk-head"><a class="hanzi qk-char" href="/hanzi/${encodeURIComponent(simp)}/" title="Fiche du caractère">${esc(simp)}</a>
               ${trad !== simp ? `<span class="hanzi qk-trad" title="Traditionnel">${esc(trad)}</span>` : ''}
               <span class="qk-lex">${lex ? `Lexique : <b>${esc(lex)}</b>` : '<span class="qk-note">absent du lexique</span>'}
-                ${reading ? ` · dans l’item : <b>${esc(sup(reading))}</b>` : ''}</span></div>
+                ${reading ? ` · lecture cherchée : <b>${esc(sup(reading))}</b>` : ''}</span>
+              ${canEdit() ? `<button type="button" class="sx-chip" data-sources="${esc(qk.word || simp)}" title="Documents importés, puis recherche en ligne (IA) sur demande">🌐 Sources en ligne${qk.word ? ` : <span class="hanzi">${esc(qk.word)}</span>` : ''}</button>` : ''}</div>
             <div class="qk-grid mt-3">
               <section class="qk-card qk-wide"><h3>📖 Lectures dans les sources</h3>${sourcesCard(ch, row)}</section>
               <section class="qk-card" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
@@ -364,13 +290,53 @@
             .catch((err) => put('qk-hd', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
     }
 
-    $('qk-form')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const ch = [...$('qk-q').value].find((c) => HAN.test(c));
-        if (!ch) return;
-        qk.word = ''; qk.wordReading = '';
-        history.replaceState(null, '', `?${new URLSearchParams({ c: ch })}#rapide`);
-        quick(ch);
+    /** The characters of a reading or a sense, and Rey's pages for a syllable. */
+    function byReading(text) {
+        const box = $('qk-reading');
+        box.hidden = false;
+        $('qk-reading-what').textContent = `pour « ${text} »`;
+        const show = () => {
+            const list = candidates(text);
+            $('qk-cands').innerHTML = list.length
+                ? list.map((c) => `<button type="button" class="sx-chip qk-cand" role="listitem" data-qk-cand="${esc(c.simp)}" data-qk-r="${esc(c.rank < 3 ? c.reading : '')}"
+                    title="${esc(c.src)}"><span class="hanzi">${esc(c.simp)}</span>${c.trad !== c.simp ? `<span class="hanzi">${esc(c.trad)}</span>` : ''}
+                    <small>${esc(sup(c.reading))} · ${esc(c.src)}</small></button>`).join('')
+                : '<span class="qk-note">Aucun caractère pour cette lecture ou ce sens.</span>';
+        };
+        if (rows().length) show();
+        else { $('qk-cands').innerHTML = '<span class="qk-note">Chargement des sources…</span>'; document.addEventListener('sx-data', show, { once: true }); }
+        // Rey: a syllable only (letters, a tone digit at most).
+        if (/^[a-zàâäéèêëïîôöùûüç'’]+[0-9¹²³⁴⁵⁶⁷⁸]?$/i.test(text)) searchRey(text);
+        else if ($('rey-result')) { $('rey-result').innerHTML = ''; $('rey-status').textContent = 'Rey : une syllabe seulement.'; }
+    }
+
+    /** 🔎 Rechercher: what was typed decides. */
+    function search(text, push = true) {
+        text = String(text || '').trim();
+        if (!text) return;
+        $('qk-q').value = text;
+        const chars = [...text].filter((c) => HAN.test(c));
+        if (push) history.replaceState(null, '', `?${new URLSearchParams(chars.length === 1 ? { c: chars[0] } : chars.length ? { c: chars[0], w: chars.join('') } : { q: text })}#rapide`);
+        if (chars.length) {
+            $('qk-reading').hidden = true;
+            qk.word = chars.length > 1 ? chars.join('') : '';
+            qk.wordReading = '';
+            quick(chars[0], '', 0);
+            return;
+        }
+        qk.word = '';
+        $('qk-word').hidden = true;
+        $('qk-result').innerHTML = '';
+        byReading(text);
+    }
+    $('qk-form')?.addEventListener('submit', (e) => { e.preventDefault(); search($('qk-q').value); });
+    $('qk-cands')?.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-qk-cand]');
+        if (!b) return;
+        $('qk-cands').querySelectorAll('[data-qk-cand]').forEach((x) => x.setAttribute('aria-current', String(x === b)));
+        qk.word = '';
+        quick(b.dataset.qkCand, b.dataset.qkR, 0, false);
+        $('qk-result').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('qk-word')?.addEventListener('click', (e) => {
         const a = e.target.closest('[data-qk-char]');
@@ -413,6 +379,7 @@
     {
         const params = new URLSearchParams(location.search);
         const ch = [...(params.get('c') || '')].find((c) => HAN.test(c));
+        if (!ch && params.get('q') && $('qk-result')) search(params.get('q'), false);
         if (ch && $('qk-result')) {
             if (location.hash !== '#rapide') history.replaceState(null, '', `${location.search}#rapide`);
             qk.word = params.get('w') || '';

@@ -478,7 +478,7 @@
           <li><a href="{% url 'flashcards' %}" class="nav-link{% if page == 'flashcards' %} is-active{% endif %}">Accueil</a></li>
           <li><a href="{% url 'search' %}" class="nav-link{% if page == 'search' %} is-active{% endif %}" title="Mots, thèmes, expressions, relecture, doublons">Lexique</a></li>
           <li><a href="{% url 'rechercher' %}" class="nav-link{% if page == 'rechercher' %} is-active{% endif %}" title="Un mot, une lecture ou un sens dans toutes les sources, sans IA">Rechercher</a></li>
-          <li><a href="{% url 'character_dictionary' %}" class="nav-link{% if page == 'character_dictionary' %} is-active{% endif %}" title="Caractères de toutes les sources, Rey 1926, hakkadictionary.com, sources en ligne">Dictionnaires</a></li>
+          <li><a href="{% url 'character_dictionary' %}" class="nav-link{% if page == 'character_dictionary' %} is-active{% endif %}" title="Un caractère, un mot, une lecture ou un sens : toutes les sources, Rey 1926, hakkadictionary.com, sources en ligne">Dictionnaires</a></li>
           <li><a href="{% url 'pinyin_converter' %}" class="nav-link{% if page == 'converter' %} is-active{% endif %}">Écrire</a></li>
           <li><a href="{% url 'pronunciation' %}" class="nav-link{% if page == 'pronunciation' %} is-active{% endif %}">Prononciation</a></li>
           <li><a href="{% url 'transcripter' %}" class="nav-link{% if page == 'transcripter' %} is-active{% endif %}">Transcrire</a></li>
@@ -494,6 +494,7 @@
             <li><a href="{% url 'saisie' %}" title="Saisie, suggestions IA, import, suivi des ajouts, guide"
                    class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Ajouts{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
             {% endif %}
+            <li><a href="{% url 'parcours' %}" title="De la saisie à e-reo : valider, enregistrer, écouter (une liste et une fiche, le même écran partout)" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
             <li><a href="{% url 'recordings' %}" class="nav-link{% if page == 'recordings' %} is-active{% endif %}">À enregistrer</a></li>
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>

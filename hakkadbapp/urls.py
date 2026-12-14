@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
+from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -113,6 +113,8 @@ urlpatterns = [
     path("api/hakkadict/brouillons", hakkadict.api_drafts, name="hakkadict_drafts"),
     path("corrections-ereo/", platform_corrections.page, name="platform_corrections"),
     path("api/corrections-ereo", platform_corrections.api, name="api_platform_corrections"),
+    path("parcours/", parcours.page, name="parcours"),
+    path("api/parcours", parcours.api_items, name="parcours_api"),
     path("a-enregistrer/", recordings.page, name="recordings"),
     path("api/a-enregistrer/enregistre", recordings.api_recorded, name="recordings_recorded"),
     path("api/a-enregistrer/prises", recordings.api_sessions, name="recordings_sessions"),
