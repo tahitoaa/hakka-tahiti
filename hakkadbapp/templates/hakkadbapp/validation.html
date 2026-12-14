@@ -24,6 +24,9 @@
 
   <!-- The journey of an addition: one step at a time; then, once in the lexicon, the corrections to do on e-reo. -->
   <nav id="saisie-filters" class="st-steps" role="group" aria-label="Étapes">
+    <button type="button" class="st-step st-saisir" data-saisie-step aria-pressed="false" title="Taper un nouveau mot ou une nouvelle expression (le formulaire de la Saisie, ici)">
+      <span class="st-dot">✎</span><span class="st-name">Saisir</span></button>
+    <span class="st-arrow" aria-hidden="true">→</span>
     <button type="button" class="st-step st-draft" data-filter="draft" aria-pressed="false" data-label="Brouillons">
       <span class="st-dot">📝</span><span class="st-name">Brouillons</span><span class="st-n" data-count></span></button>
     <span class="st-arrow" aria-hidden="true">→</span>
@@ -107,6 +110,10 @@
     Valider et rejeter : membres du groupe « Validateurs ».</div></details>
   </div>
 
+  <!-- « ✎ Saisir » et ✎ d'une ligne : la vraie page Saisie, sans en-tête (?cadre=1), chargée à la première ouverture. -->
+  <section id="saisie-panel" aria-label="Saisie" hidden>
+    <iframe id="saisie-frame" class="pf-frame" title="Formulaire de saisie"></iframe>
+  </section>
   <section id="ereo-panel" aria-label="Corrections e-reo" hidden></section>
   <section id="chars-panel" class="space-y-2" aria-label="Caractères des ajouts" hidden></section>
 </div>

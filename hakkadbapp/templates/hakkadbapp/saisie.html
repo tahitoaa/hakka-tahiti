@@ -115,7 +115,7 @@
 </style>
 
 <div class="mt-2 sm:mt-4 w-full max-w-screen-md mx-auto space-y-4">
-  {% include "hakkadbapp/components/members_tabs.html" %}
+  {% if not embed %}{% include "hakkadbapp/components/members_tabs.html" %}{% endif %}
 
   <!-- 0. Reading settings: same as the "Écrire" page -- the menu of the ⚙ beside the text field. -->
   {% include "hakkadbapp/components/reading_settings.html" %}
@@ -267,7 +267,7 @@
   </form>
 
   <!-- 2. Drafts (what is proposed is on the Validation tab) -->
-  <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-5">
+  <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-4 sm:p-5"{% if embed %} hidden{% endif %}>
     <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
       <h2 class="font-display text-xl font-bold text-gray-800">Brouillons
         <details class="help-tip font-sans font-normal"><summary aria-label="Aide : brouillons">ⓘ</summary><div>Les ajouts proposés se valident

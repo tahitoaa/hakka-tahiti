@@ -348,9 +348,14 @@
   details.help-tip[open] { display: block; margin-top: 0.15rem; }
   details.help-tip > div { margin-top: 0.15rem; padding: 0.4rem 0.6rem; background: #FDFAF5; border: 1px solid #E8DFD2;
     border-radius: 0.5rem; line-height: 1.45; }
+  /* Une page intégrée dans une autre (la Saisie dans le Parcours, ?cadre=1) :
+     sans en-tête ni pied de page (gardés dans la page : le menu en dépend). */
+  body[data-embed] > header, body[data-embed] > footer { display: none !important; }
+  body[data-embed] { min-height: 0; }
+  body[data-embed] > main { max-width: none; padding: 0.25rem; }
 </style>
 </head>
-<body class="bg-brand-cream text-gray-900 min-h-screen flex flex-col font-sans" data-can-validate="{% if can_validate %}1{% endif %}">
+<body class="bg-brand-cream text-gray-900 min-h-screen flex flex-col font-sans" data-can-validate="{% if can_validate %}1{% endif %}"{% if embed %} data-embed="1"{% endif %}>
 
 <!-- Header -->
 <header class="bg-brand text-white shadow-md">

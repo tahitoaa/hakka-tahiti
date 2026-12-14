@@ -242,6 +242,8 @@ def saisie(request):
     context.update({
         "title": "Saisie",
         "page": "saisie",
+        # ?cadre=1 : dans le Parcours (Suivi), sans en-tête ni onglets.
+        "embed": request.GET.get("cadre") == "1",
         "word_types": LexiconAddition.WORD_TYPES,
         "known_themes": _known_themes(),
         "status_labels": dict(LexiconAddition.STATUS_CHOICES),
