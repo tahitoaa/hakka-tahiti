@@ -50,16 +50,35 @@
             this.aiSuggestion = null;   // last AI proposal, and the entry it was for
             this.aiFor = '';
             this.validationUrl = this.el.form.dataset.validationUrl || '';
-            // Every addition is loaded (for "déjà proposé"); only the drafts are listed.
-            this.list = new AdditionList({
-                list: $('saisie-list'), search: $('saisie-search'), filter: 'draft',
-                // The AI's drafts are sorted on the « Suggestions IA » page.
-                scope: (a) => !a.by_ai,
-                empty: 'Aucun brouillon.',
+            // Every addition is loaded (for "déjà proposé"); only the drafts
+            // are listed -- typed here, imported, or the AI's still to sort --
+            // in one table filtered by origin, author, theme and duplicates.
+            const common = {
+                search: $('saisie-search'),
                 onEdit: (a) => this.edit(a),
                 onLoad: () => this.afterLoad(),
                 onRemove: (id) => { if (this.editingId === id) this.resetForm(); },
-            });
+            };
+            if ($('validation-rows') && typeof ValidationTable !== 'undefined') {
+                this.list = new ValidationTable({
+                    ...common, list: $('validation-rows'), filters: null, filter: 'all', inlineEdit: true,
+                    all: $('validation-all'), bar: $('validation-bar'), count: $('validation-count'), status: $('validation-status'),
+                    facets: $('vt-facets'), more: $('vt-more'),
+                    scope: (a) => a.status === 'draft',
+                    empty: 'Aucun brouillon : saisissez un mot ci-dessus, ou importez-en.',
+                });
+                this.list.saisieUrl = this.el.form.dataset.saisieUrl || '/saisie/';
+                window.validationTable = this.list;
+                if ($('vs-dialog') && typeof ValidationShow !== 'undefined') window.validationShow = new ValidationShow(this.list);
+                if (typeof mountAiGenerator !== 'undefined') mountAiGenerator($('ai-gen-panel'), this.list);
+                if ($('import-form') && typeof DocumentImport !== 'undefined') window.documentImport = new DocumentImport(this.list);
+                // Opened from the old pages (« Suggestions IA », « Importer »).
+                const open = new URLSearchParams(location.search).get('import');
+                const panel = open && $(open === 'document' ? 'saisie-import-doc' : 'saisie-import-ai');
+                if (panel) { panel.open = true; setTimeout(() => panel.scrollIntoView({ block: 'start' }), 0); }
+            } else {
+                this.list = new AdditionList({ ...common, list: $('saisie-list'), filter: 'draft', empty: 'Aucun brouillon.' });
+            }
             this.kindButtons = [...this.el.form.querySelectorAll('[data-kind]')];
             // Opened from Suivi (✎): the rows of that table, to go through.
             try { this.reviewNav = JSON.parse(sessionStorage.getItem(AdditionList.REVIEW_KEY) || 'null'); } catch (e) { this.reviewNav = null; }
@@ -474,6 +493,7 @@
 
         /** The text field changed (typed, or the sources/system did). */
         updateText() {
+            if (!this.boxes) return;   // the sources switch speaks before bind()
             this.entry.setText(this.el.text.value, this.kind);
             this.active = Math.max(0, Math.min(this.active, this.entry.syllables.length - 1));
             this.renderAll();

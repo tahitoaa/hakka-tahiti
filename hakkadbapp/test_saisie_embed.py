@@ -18,11 +18,11 @@ class SaisieEmbedTest(TestCase):
         self.assertIn('data-embed="1"', html)
         self.assertIn('id="saisie-form"', html)
 
-    def test_old_addresses_lead_to_the_parcours(self):
-        r = self.client.get(reverse("saisie") + "?modifier=12")
-        self.assertRedirects(r, reverse("validation") + "?etape=saisir&modifier=12", fetch_redirect_response=False)
-        self.assertRedirects(self.client.get(reverse("saisie")), reverse("validation") + "?etape=saisir",
-                             fetch_redirect_response=False)
+    def test_full_saisie_and_prises_stay(self):
+        # La Saisie complète (brouillons, suggestions IA, import), hors du Parcours.
+        html = self.client.get(reverse("saisie")).content.decode()
+        self.assertNotIn('data-embed="1"', html)
+        self.assertIn('id="saisie-drafts"', html)
         # L'écran « Prises » (/parcours/) reste ouvert aux éditeurs.
         self.assertEqual(self.client.get("/parcours/").status_code, 200)
 
