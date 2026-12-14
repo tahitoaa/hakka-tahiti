@@ -496,10 +496,11 @@
             <li><a href="{% url 'transcriptions' %}" class="nav-link{% if page == 'transcriptions' %} is-active{% endif %}">Transcriptions</a></li>
             {% if can_edit %}
             {# One entry for the whole word workflow; its tabs (members_tabs.html) lead to the rest. #}
-            <li><a href="{% url 'saisie' %}" title="Saisie, suggestions IA, import, suivi des ajouts, guide"
-                   class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Ajouts{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
+            <li><a href="{% url 'validation' %}" title="De la saisie à e-reo : saisir, valider, enregistrer ; suggestions IA, import, guide"
+                   class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Parcours{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
+            {% else %}
+            <li><a href="{% url 'parcours' %}" title="Ce qui est à enregistrer, écouter" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
             {% endif %}
-            <li><a href="{% url 'parcours' %}" title="De la saisie à e-reo : valider, enregistrer, écouter (une liste et une fiche, le même écran partout)" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
             <li><a href="{% url 'recordings' %}" class="nav-link{% if page == 'recordings' %} is-active{% endif %}">À enregistrer</a></li>
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>

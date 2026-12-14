@@ -17,7 +17,15 @@ class SaisieEmbedTest(TestCase):
         html = self.client.get(reverse("saisie") + "?cadre=1").content.decode()
         self.assertIn('data-embed="1"', html)
         self.assertIn('id="saisie-form"', html)
-        self.assertNotIn('data-embed="1"', self.client.get(reverse("saisie")).content.decode())
+
+    def test_old_addresses_lead_to_the_parcours(self):
+        r = self.client.get(reverse("saisie") + "?modifier=12")
+        self.assertRedirects(r, reverse("validation") + "?etape=saisir&modifier=12", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(reverse("saisie")), reverse("validation") + "?etape=saisir",
+                             fetch_redirect_response=False)
+        # Un éditeur sur l'ancien écran Parcours : le Parcours complet, à la même étape.
+        self.assertRedirects(self.client.get("/parcours/?etape=prise"), reverse("validation") + "?etape=prise",
+                             fetch_redirect_response=False)
 
     def test_suivi_has_the_saisie_step(self):
         html = self.client.get(reverse("validation")).content.decode()

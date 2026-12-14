@@ -7,7 +7,7 @@
 <div id="validation-page" data-saisie-url="{% url 'saisie' %}" data-lexicon-url="{% url 'lexicon_data' %}" data-js="{% static 'hakkadbapp/js/' %}" class="mt-1 sm:mt-2 w-full max-w-screen-xl mx-auto space-y-2">
   {% include "hakkadbapp/components/members_tabs.html" %}
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-2 sm:gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Suivi des ajouts</h2>
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3"><h2 class="font-display text-xl font-bold text-gray-800">Parcours</h2>
       <!-- Deux parcours : ce que les membres tapent, et ce qui vient d'un document importé ou de l'IA. -->
       <div class="pf-flux" id="pf-flux" role="group" aria-label="Parcours">
         <button type="button" data-flux="saisie" aria-pressed="true" title="Ce que les membres ont tapé dans la Saisie">✎ Saisie <span class="pf-flux-n" data-flux-count="saisie"></span></button>
@@ -115,8 +115,7 @@
   <button type="button" id="vt-more" class="saisie-btn saisie-btn-neutral vt-more" hidden>Afficher plus</button>
 
   <details class="help-tip"><summary aria-label="Aide : validation">ⓘ Aide</summary><div>
-    Touchez une ligne pour la cocher, puis choisissez l'action. « ✎ » ouvre l'ajout dans l'onglet
-    <a href="{% url 'saisie' %}" class="underline font-semibold">Saisie</a>. « 💬 » montre les remarques : l'IA
+    Touchez une ligne pour la cocher, puis choisissez l'action. « ✎ » ouvre l'ajout dans le formulaire de saisie, ici (comme « ✎ Saisir »). « 💬 » montre les remarques : l'IA
     commente et propose des corrections, elle ne modifie, ne valide et ne supprime jamais rien.
   
     Valider et rejeter : membres du groupe « Validateurs ».</div></details>

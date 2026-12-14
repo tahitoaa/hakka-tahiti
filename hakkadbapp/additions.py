@@ -236,14 +236,25 @@ def _read_json(request):
 def saisie(request):
     if not is_editor(request.user):
         return _deny(request)
+    # La Saisie vit dans le Parcours (pastille « ✎ Saisir ») : seule sa version
+    # intégrée (?cadre=1) est servie ; l'adresse d'avant y mène, ?modifier gardé.
+    if request.GET.get("cadre") != "1":
+        from urllib.parse import urlencode
+        from django.shortcuts import redirect
+        from django.urls import reverse
+
+        params = {"etape": "saisir"}
+        if request.GET.get("modifier", "").isdigit():
+            params["modifier"] = request.GET["modifier"]
+        return redirect(f"{reverse('validation')}?{urlencode(params)}")
     from .views import get_all_data  # same lexicon data as the converter page
 
     context = get_all_data()
     context.update({
         "title": "Saisie",
         "page": "saisie",
-        # ?cadre=1 : dans le Parcours (Suivi), sans en-tête ni onglets.
-        "embed": request.GET.get("cadre") == "1",
+        # Dans le Parcours (Suivi), sans en-tête ni onglets.
+        "embed": True,
         "word_types": LexiconAddition.WORD_TYPES,
         "known_themes": _known_themes(),
         "status_labels": dict(LexiconAddition.STATUS_CHOICES),
@@ -260,7 +271,7 @@ def validation(request):
     from .platform_corrections import open_count
 
     return render(request, "hakkadbapp/validation.html", {
-        "title": "Suivi des ajouts",
+        "title": "Parcours",
         "page": "validation",
         "ereo_count": open_count(),
         # Drafts live on the Saisie page.

@@ -126,6 +126,16 @@ def page(request):
     """Membres connectés : les lecteurs y enregistrent, les éditeurs y valident aussi."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
+    # Les éditeurs ont le Parcours complet (page Suivi : saisie, validation,
+    # enregistrement) ; cet écran reste celui des lecteurs, qui enregistrent.
+    if is_editor(request.user):
+        from urllib.parse import urlencode
+        from django.shortcuts import redirect
+        from django.urls import reverse
+
+        step = {"brouillon": "brouillons", "a_valider": "a-valider", "a_enregistrer": "a-enregistrer",
+                "prise": "prise", "pret": "pret", "ereo": "sur-ereo", "rejete": "rejetes"}.get(request.GET.get("etape", ""))
+        return redirect(f"{reverse('validation')}{'?' + urlencode({'etape': step}) if step else ''}")
     return render(request, "hakkadbapp/parcours.html", {
         "title": "Parcours", "page": "parcours", "steps": [{"id": s, "label": label} for s, label in STEPS],
         "rights": {"edit": is_editor(request.user), "validate": is_validator(request.user)},
