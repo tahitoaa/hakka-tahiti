@@ -31,16 +31,19 @@
     <button type="button" class="st-step st-validated" data-filter="validated" aria-pressed="false" data-label="Validés">
       <span class="st-dot">✓</span><span class="st-name">Validés</span><span class="st-n" data-count></span></button>
     <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
-    <!-- L'enregistrement (RecordSteps.js) : ajouts validés et entrées du lexique sans audio. -->
+    <!-- L'enregistrement et les prises (Parcours.js, l'ancien écran « Prises ») : ajouts validés et entrées du lexique sans audio. -->
     <span class="st-rec-group">
       <button type="button" class="st-step st-rec" data-rec-step="a_enregistrer" aria-pressed="false" title="Sans audio : à enregistrer au micro, ici">
         <span class="st-dot">🎙</span><span class="st-name">À enregistrer</span><span class="st-n" data-rec-count="a_enregistrer">…</span></button>
       <span class="st-arrow" aria-hidden="true">→</span>
-      <button type="button" class="st-step st-rec" data-rec-step="prise" aria-pressed="false" title="Dans l'audio d'une séance, à découper (page « Prises »)">
+      <button type="button" class="st-step st-rec" data-rec-step="prise" aria-pressed="false" title="Coché « enregistré » : dans l'audio d'une prise, à découper">
         <span class="st-dot">●</span><span class="st-name">Prise</span><span class="st-n" data-rec-count="prise">…</span></button>
       <span class="st-arrow" aria-hidden="true">→</span>
       <button type="button" class="st-step st-rec" data-rec-step="pret" aria-pressed="false" title="Le .wav est là : prêt pour le zip e-reo">
         <span class="st-dot">✓</span><span class="st-name">Prêt</span><span class="st-n" data-rec-count="pret">…</span></button>
+      <button type="button" class="st-step st-rec" data-rec-step="prises" aria-pressed="false"
+              title="Les prises déclarées : ordre, .wav de la séance, noms pour Audacity, zip, traitées">
+        <span class="st-dot">🎧</span><span class="st-name">Prises</span><span class="st-n" data-rec-count="prises">…</span></button>
     </span>
     <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
     <button type="button" class="st-step st-ereo" data-ereo-step aria-pressed="false" title="Remarques sur les entrées déjà dans le lexique : à corriger sur la plateforme e-reo">
@@ -120,7 +123,9 @@
   <section id="saisie-panel" aria-label="Saisie" hidden>
     <iframe id="saisie-frame" class="pf-frame" title="Formulaire de saisie"></iframe>
   </section>
-  <section id="rec-panel" class="space-y-2" aria-label="Enregistrement" hidden></section>
+  <section id="rec-panel" aria-label="Enregistrement et prises" hidden>
+    {% include "hakkadbapp/components/parcours_panel.html" %}
+  </section>
   <section id="ereo-panel" aria-label="Corrections e-reo" hidden></section>
   <section id="chars-panel" class="space-y-2" aria-label="Caractères des ajouts" hidden></section>
 </div>
@@ -144,11 +149,14 @@
     <kbd>V</kbd> valider · <kbd>R</kbd> rejeter · <kbd>E</kbd> corriger · <kbd>C</kbd> commenter · <kbd>B</kbd> brouillon · <kbd>Échap</kbd> fermer</p>
 </dialog>
 {{ status_labels|json_script:"saisie-status-labels" }}
+{{ pc_rights|json_script:"pc-rights" }}
+{{ pc_steps|json_script:"pc-steps-data" }}
 <script src="{% static 'hakkadbapp/js/visas.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/addition_duplicates.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/char_review.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/WavRecorder.js' %}"></script>
-<script src="{% static 'hakkadbapp/js/RecordSteps.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/RecordingSessions.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/Parcours.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/AdditionList.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/ereo_corrections.js' %}"></script>
 {% endblock %}

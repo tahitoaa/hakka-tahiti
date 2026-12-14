@@ -15,7 +15,8 @@ Les actions passent par les API existantes (ajouts, remarques, audio) : cette
 page n'écrit rien elle-même."""
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.urls import reverse
 
 from .audio_names import wav_name
 from .models import LexiconAddition, RecordedItem, ReviewComment
@@ -147,12 +148,19 @@ def items_for(user):
     return items
 
 
+# ?etape= de cette page -> celle du Parcours des éditeurs (validation.html).
+EDITOR_STEPS = {"a_enregistrer": "a-enregistrer", "prise": "prise", "pret": "pret", "prises": "prises"}
+
+
 def page(request):
-    """Membres connectés : les lecteurs y enregistrent ; pour les éditeurs, c'est
-    l'écran « Prises » (enregistrer, déclarer et gérer les prises, noms pour
-    Audacity), à côté du Parcours (page Suivi : saisie, validation)."""
+    """Membres connectés : les lecteurs y enregistrent. Les éditeurs ont le même
+    écran (enregistrer, prises, noms pour Audacity) dans leur Parcours
+    (/validation/) : on les y envoie, à la même étape."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
+    if is_editor(request.user):
+        step = EDITOR_STEPS.get(request.GET.get("etape"), "a-enregistrer")
+        return redirect(f"{reverse('validation')}?etape={step}")
     return render(request, "hakkadbapp/parcours.html", {
         "title": "Parcours", "page": "parcours", "steps": [{"id": s, "label": label} for s, label in STEPS],
         "rights": {"edit": is_editor(request.user), "validate": is_validator(request.user)},

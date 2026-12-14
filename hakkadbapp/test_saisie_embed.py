@@ -21,13 +21,23 @@ class SaisieEmbedTest(TestCase):
         self.assertIn('data-embed="1"', html)
         self.assertIn('id="saisie-form"', html)
 
-    def test_full_saisie_and_prises_stay(self):
+    def test_full_saisie_stays(self):
         # La Saisie complète (brouillons, suggestions IA, import), hors du Parcours.
         html = self.client.get(reverse("saisie")).content.decode()
         self.assertNotIn('data-embed="1"', html)
         self.assertIn('id="saisie-drafts"', html)
-        # L'écran « Prises » (/parcours/) reste ouvert aux éditeurs.
-        self.assertEqual(self.client.get("/parcours/").status_code, 200)
+
+    def test_prises_are_in_the_parcours(self):
+        # L'ancien écran « Prises » (/parcours/) mène les éditeurs à leur Parcours, à la même étape.
+        r = self.client.get("/parcours/?etape=prises")
+        self.assertRedirects(r, reverse("validation") + "?etape=prises", fetch_redirect_response=False)
+        r = self.client.get("/parcours/?etape=a_enregistrer")
+        self.assertRedirects(r, reverse("validation") + "?etape=a-enregistrer", fetch_redirect_response=False)
+        html = self.client.get(reverse("validation")).content.decode()
+        self.assertIn('data-rec-step="prises"', html)
+        self.assertIn('id="pc-sessions"', html)
+        self.assertIn('id="pc-rights"', html)
+        self.assertNotIn(">Prises</a>", html)   # plus d'entrée « Prises » dans le menu
 
     def test_suivi_has_the_saisie_step(self):
         html = self.client.get(reverse("validation")).content.decode()

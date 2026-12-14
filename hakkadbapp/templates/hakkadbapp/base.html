@@ -496,12 +496,11 @@
             <li><a href="{% url 'transcriptions' %}" class="nav-link{% if page == 'transcriptions' %} is-active{% endif %}">Transcriptions</a></li>
             {% if can_edit %}
             {# One entry for the whole word workflow; its tabs (members_tabs.html) lead to the rest. #}
-            <li><a href="{% url 'validation' %}" title="De la saisie à e-reo : saisir, valider, enregistrer ; suggestions IA, import, guide"
+            <li><a href="{% url 'validation' %}" title="De la saisie à e-reo : saisir, valider, enregistrer, prises ; suggestions IA, import, guide"
                    class="nav-link{% if page == 'saisie' or page == 'validation' or page == 'ai_suggestions' or page == 'document_import' or page == 'guide_saisie' %} is-active{% endif %}">Parcours{% with n=review_count %}{% if n %} <span class="nav-count" title="{{ n }} entrée{{ n|pluralize }} à valider">{{ n }}</span>{% endif %}{% endwith %}</a></li>
             {% else %}
             <li><a href="{% url 'parcours' %}" title="Ce qui est à enregistrer, écouter" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
             {% endif %}
-            {% if can_edit %}<li><a href="{% url 'parcours' %}" title="Enregistrer au micro, déclarer et gérer les prises, noms pour Audacity" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Prises</a></li>{% endif %}
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>
             <li><a href="{% url 'platform' %}" class="nav-link{% if page == 'platform' %} is-active{% endif %}" title="Échanges avec e-reo : importer son export, mises à jour, zip d'ajouts, de corrections et d'audios, analyse du lexique (privé)">Plateforme</a></li>

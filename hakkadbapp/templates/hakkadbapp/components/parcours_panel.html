@@ -1,0 +1,127 @@
+{% comment %}Le Parcours des enregistrements (Parcours.js) : étapes, liste, fiche, outils et prises.
+Utilisé seul (/parcours/, les lecteurs) et dans le Parcours des éditeurs (validation.html).{% endcomment %}
+{% include "hakkadbapp/components/recording_sessions_styles.html" %}
+<style>
+  .pc-filters, .pc-tools { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  .pc-filters select, .pc-tools select { min-height: 2.25rem; max-width: 13rem; padding: 0 0.5rem; border: 1px solid #E2D8CA; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; }
+  .pc-filters select.is-on { border-color: #9B1C1C; color: #9B1C1C; font-weight: 600; }
+  .pc-filters button, .pc-tools button { min-height: 2.25rem; padding: 0 0.8rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 0.85rem; font-weight: 600; color: #544D45; }
+  .pc-tools button.pc-tool-main { background: #1F1B18; border-color: #1F1B18; color: #fff; }
+  .pc-tools button:disabled { opacity: 0.4; }
+  .pc-mic { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; }
+  .pc-declare { display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem; align-items: end; width: 100%; padding: 0.6rem; background: #FBF6EE; border-radius: 0.6rem; }
+  .pc-declare[hidden] { display: none; }
+  .pc-declare label { display: grid; gap: 0.15rem; font-size: 0.75rem; font-weight: 600; color: #544D45; }
+  .pc-declare input { min-height: 2.2rem; padding: 0 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; }
+  .pc-dup { font-size: 0.82rem; color: #8A5300; background: #FFF7EA; padding: 0.4rem 0.6rem; border-radius: 0.5rem; }
+  .pc-done { margin-left: 0.4rem; font-size: 0.75rem; font-weight: 600; padding: 0.1rem 0.5rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; color: #544D45; }
+  .pc-done[aria-pressed="true"] { background: #FDE2E2; border-color: #F3B4B4; color: #9B1C1C; }
+  .pc-main[hidden], .pc-filters[hidden], .pc-tools[hidden], .pc-sessions[hidden] { display: none; }
+  /* Le même écran partout : la liste, et la fiche à droite (≥ 900px) ou en plein écran (téléphone). */
+  .pc { display: grid; gap: 0.75rem; }
+  .pc-top { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+  .pc-top input { flex: 1 1 12rem; max-width: 26rem; margin-right: auto; min-height: 2.5rem; padding: 0 0.75rem; border: 1px solid #E2D8CA; border-radius: 0.6rem; background: #fff; }
+  .pc-top a, .pc-top > button { font-size: 0.8rem; color: #6E655C; text-decoration: underline; }
+  .pc-steps { display: flex; gap: 0.3rem; overflow-x: auto; padding: 0.25rem; background: #F6EFE4; border-radius: 0.75rem; scrollbar-width: thin; }
+  .pc-step { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 0.3rem; min-height: 2.4rem; padding: 0 0.7rem; border-radius: 0.55rem;
+             font-weight: 600; font-size: 0.85rem; color: #6E655C; white-space: nowrap; }
+  .pc-step[aria-pressed="true"] { background: #fff; color: #9B1C1C; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+  .pc-n { min-width: 1.3rem; padding: 0 0.35rem; border-radius: 9999px; background: #E9E0D3; color: #544D45; font-size: 0.72rem; line-height: 1.3rem; text-align: center; }
+  .pc-step[aria-pressed="true"] .pc-n { background: #9B1C1C; color: #fff; }
+  .pc-main { display: grid; gap: 0.75rem; }
+  @media (min-width: 900px) { .pc-main { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
+  .pc-list { display: grid; gap: 0.35rem; max-height: calc(100dvh - 14rem); overflow-y: auto; padding-right: 0.15rem; }
+  .pc-row { display: grid; gap: 0.1rem; text-align: left; padding: 0.55rem 0.7rem; background: #fff; border: 1px solid #EFE6D9; border-radius: 0.6rem; }
+  .pc-row:hover { border-color: #D9C9B3; }
+  .pc-row.is-current { border-color: #9B1C1C; box-shadow: inset 3px 0 0 #9B1C1C; }
+  .pc-l1 { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; }
+  .pc-h { font-size: 0.95rem; }
+  .pc-p { color: #6E655C; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-badges { margin-left: auto; display: inline-flex; gap: 0.25rem; flex: 0 0 auto; }
+  .pc-b { font-size: 0.7rem; line-height: 1.25rem; min-width: 1.3rem; padding: 0 0.3rem; border-radius: 0.35rem; text-align: center; font-weight: 700; }
+  .pc-ok { background: #E3F1E4; color: #2F6B34; } .pc-warn { background: #FBE9D0; color: #8A5300; }
+  .pc-mid { background: #FDE2E2; color: #9B1C1C; } .pc-off { background: #F0EBE3; color: #8C847B; } .pc-rem { background: #E6EEF8; color: #2B4E7A; }
+  .pc-l2 { font-size: 0.9rem; color: #2E2924; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-en { color: #8C847B; }
+  .pc-l3 { font-size: 0.72rem; color: #8C847B; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pc-empty { padding: 1.5rem; text-align: center; color: #8C847B; }
+
+  .pc-fiche { display: none; background: #fff; border: 1px solid #EFE6D9; border-radius: 0.9rem; }
+  .pc.has-fiche .pc-fiche { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  @media (min-width: 900px) { .pc-fiche { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: sticky; top: 0.5rem; max-height: calc(100dvh - 1rem); } #pc-back { display: none; } }
+  @media (max-width: 899px) { .pc.has-fiche .pc-fiche { position: fixed; inset: 0; z-index: 60; border-radius: 0; border: 0; height: 100dvh; } }
+  .pc-fiche-top { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.6rem; border-bottom: 1px solid #F0E8DC; min-height: 2.75rem; }
+  #pc-back { font-size: 1.1rem; padding: 0.2rem 0.5rem; }
+  #pc-pos { margin-left: auto; font-size: 0.8rem; color: #8C847B; }
+  .pc-fiche-body { overflow-y: auto; padding: 0.9rem 1rem; display: grid; gap: 0.6rem; align-content: start; }
+  .pc-f-head { display: flex; gap: 0.5rem; align-items: center; }
+  .pc-pill { font-size: 0.75rem; font-weight: 700; padding: 0.15rem 0.55rem; border-radius: 9999px; background: #F0EBE3; color: #544D45; }
+  .pc-s-a_valider { background: #FBE9D0; color: #8A5300; } .pc-s-a_enregistrer, .pc-s-prise { background: #FDE2E2; color: #9B1C1C; }
+  .pc-s-pret, .pc-s-ereo { background: #E3F1E4; color: #2F6B34; }
+  .pc-kind { font-size: 0.75rem; color: #8C847B; }
+  .pc-f-hanzi { font-size: clamp(1.7rem, 6vw, 2.4rem); line-height: 1.1; }
+  .pc-f-pinyin { font-size: 1.2rem; color: #6E655C; }
+  .pc-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .pc-chip { display: inline-flex; align-items: baseline; gap: 0.2rem; padding: 0.2rem 0.55rem; border: 1px solid #E2D8CA; border-radius: 0.5rem; background: #FDFAF5; }
+  .pc-chip:hover { border-color: #9B1C1C; }
+  .pc-chip { color: inherit; text-decoration: none; } .pc-chip small { color: #8C847B; }
+  .pc-chips-l { font-size: 0.75rem; color: #8C847B; align-self: center; }
+  .pc-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: 0.4rem 1rem; }
+  .pc-fields dt { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #8C847B; }
+  .pc-fields dd { margin: 0; font-size: 0.92rem; overflow-wrap: anywhere; }
+  .pc-missing { color: #8A5300; font-size: 0.85rem; } .pc-fields .pc-missing { font-style: italic; }
+  .pc-remarks { display: grid; gap: 0.35rem; }
+  .pc-remark { display: grid; gap: 0.25rem; padding: 0.45rem 0.6rem; background: #F2F6FB; border-radius: 0.5rem; font-size: 0.85rem; }
+  .pc-rem-who { font-size: 0.72rem; color: #5B6B80; }
+  .pc-rem-act { display: flex; gap: 0.4rem; } .pc-rem-act button { font-size: 0.78rem; font-weight: 600; padding: 0.15rem 0.6rem; border-radius: 0.4rem; background: #fff; border: 1px solid #C9D6E6; }
+  .pc-hist { font-size: 0.75rem; color: #8C847B; }
+  .pc-meter { height: 0.5rem; background: #F0EBE3; border-radius: 9999px; overflow: hidden; }
+  .pc-meter span { display: block; height: 100%; width: 0; background: #C53030; transition: width 60ms linear; }
+  .pc-actions { display: flex; gap: 0.3rem; padding: 0.5rem; border-top: 1px solid #F0E8DC; padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+  .pc-act { flex: 1 1 0; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0 0.35rem;
+            border-radius: 0.6rem; background: #F6EFE4; font-weight: 600; font-size: 0.85rem; color: #2E2924; }
+  .pc-act:disabled { opacity: 0.35; cursor: not-allowed; }
+  .pc-act-icon { font-size: 1.05rem; }
+  .pc-act[data-act="valider"]:not(:disabled) { background: #2F6B34; color: #fff; }
+  .pc-act[data-act="enregistrer"]:not(:disabled) { background: #9B1C1C; color: #fff; }
+  .pc-act.is-rec { animation: pc-pulse 1s infinite; }
+  @keyframes pc-pulse { 50% { background: #C53030; } }
+  .pc-nav { flex: 0 0 2.75rem; }
+  @media (max-width: 640px) { .pc-actions { gap: 0.2rem; padding-inline: 0.3rem; } .pc-nav { flex-basis: 2.1rem; }
+    .pc-act:not(.pc-nav) { flex-direction: column; gap: 0; font-size: 0.64rem; min-height: 3.2rem; padding: 0 0.1rem; } }
+  .pc-toast { position: fixed; left: 50%; bottom: 5.5rem; transform: translateX(-50%); z-index: 70; padding: 0.5rem 0.9rem; border-radius: 0.6rem;
+              background: #2E2924; color: #fff; font-size: 0.85rem; max-width: calc(100vw - 2rem); }
+  .pc-toast.is-bad { background: #9B1C1C; }
+  .pc-top[hidden], .pc-steps[hidden], #pc-all[hidden] { display: none; }
+</style>
+
+<div class="pc" id="pc">
+  <div class="pc-top">
+    <input id="pc-q" type="search" placeholder="Chercher : 屋家, wuk5, maison, thème…" aria-label="Chercher dans le parcours">
+    <button type="button" id="pc-all" title="Toutes les étapes">Tout</button>
+  </div>
+  <div class="pc-steps" id="pc-steps" role="group" aria-label="Étapes"></div>
+  <div class="pc-filters" id="pc-filters" role="group" aria-label="Filtres"></div>
+  <div class="pc-tools" id="pc-tools" hidden></div>
+  <div class="pc-sessions rec-wrap" id="pc-sessions" hidden></div>
+  <div class="pc-main">
+    <div class="pc-list" id="pc-list" aria-label="Éléments"></div>
+    <section class="pc-fiche" aria-label="Fiche">
+      <div class="pc-fiche-top">
+        <button type="button" id="pc-back" aria-label="Retour à la liste">←</button>
+        <span id="pc-pos"></span>
+      </div>
+      <div class="pc-fiche-body" id="pc-fiche-body"><p class="pc-empty">Choisissez un élément.</p></div>
+      <div class="pc-actions" id="pc-actions">
+        <button type="button" class="pc-act pc-nav" data-act="prev" title="Précédent (↑)" aria-label="Précédent">←</button>
+        <button type="button" class="pc-act" data-act="valider"><span class="pc-act-icon" aria-hidden="true">✓</span><span class="pc-act-label">Valider</span></button>
+        <button type="button" class="pc-act" data-act="rejeter" title="Rejeter"><span class="pc-act-icon" aria-hidden="true">✕</span><span class="pc-act-label">Rejeter</span></button>
+        <button type="button" class="pc-act" data-act="corriger" title="Corriger dans la Saisie"><span class="pc-act-icon" aria-hidden="true">✎</span><span class="pc-act-label">Corriger</span></button>
+        <button type="button" class="pc-act" data-act="enregistrer"><span class="pc-act-icon" aria-hidden="true">●</span><span class="pc-act-label">Enregistrer</span></button>
+        <button type="button" class="pc-act" data-act="ecouter" title="Écouter"><span class="pc-act-icon" aria-hidden="true">▶</span><span class="pc-act-label">Écouter</span></button>
+        <button type="button" class="pc-act pc-nav" data-act="next" title="Suivant (↓) ; pendant l'enregistrement : garder et passer au suivant" aria-label="Suivant">→</button>
+      </div>
+    </section>
+  </div>
+  <div class="pc-toast" id="pc-toast" role="status" hidden></div>
+</div>
