@@ -41,7 +41,11 @@ class Sentence {
      *  word whatever spaces it holds (« ma'a tinito » too). An unclosed «
      *  runs to the end, while it is being typed. Same rule as
      *  text_to_words.split_words() on the server. */
-    static WORDS_RE = /«[^»]*»?\S*|\S+/gu;
+    // Punctuation is never part of a word: each run of marks is a word of its
+    // own (« 屋家， » -> 屋家 ，, « “好” » -> “ 好 ”). Not « ( ) » (a pinned
+    // reading 字(ka1)), « : » (a sense 把:prendre), « ' » nor « - ».
+    static PUNCT_RUN = '[，。、；：？！（）【】｛｝“”‘’—…《》〈〉「」『』,.;!?"\\[\\]{}]+';
+    static WORDS_RE = new RegExp(`«[^»]*»?|${Sentence.PUNCT_RUN}|[^\\s，。、；：？！（）【】｛｝“”‘’—…《》〈〉「」『』,.;!?"\\[\\]{}«]+`, 'gu');
 
     static splitWords(text) {
         return String(text || '').match(Sentence.WORDS_RE) || [];

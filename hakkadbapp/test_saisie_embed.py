@@ -23,9 +23,8 @@ class SaisieEmbedTest(TestCase):
         self.assertRedirects(r, reverse("validation") + "?etape=saisir&modifier=12", fetch_redirect_response=False)
         self.assertRedirects(self.client.get(reverse("saisie")), reverse("validation") + "?etape=saisir",
                              fetch_redirect_response=False)
-        # Un éditeur sur l'ancien écran Parcours : le Parcours complet, à la même étape.
-        self.assertRedirects(self.client.get("/parcours/?etape=prise"), reverse("validation") + "?etape=prise",
-                             fetch_redirect_response=False)
+        # L'écran « Prises » (/parcours/) reste ouvert aux éditeurs.
+        self.assertEqual(self.client.get("/parcours/").status_code, 200)
 
     def test_suivi_has_the_saisie_step(self):
         html = self.client.get(reverse("validation")).content.decode()

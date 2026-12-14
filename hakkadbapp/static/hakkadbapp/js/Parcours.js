@@ -9,6 +9,7 @@
  * La partie sans navigateur (Parcours.* statiques) est testée dans
  * tests/Parcours.test.js. */
 class Parcours {
+    static FILTERS = ['kind', 'theme', 'origin', 'by', 'dup'];
     static STEP_ICONS = { brouillon: '✎', a_valider: '⏳', a_enregistrer: '🎙', prise: '●', pret: '✓', ereo: '🌐', rejete: '✕' };
 
     static escape(s) {
@@ -26,11 +27,32 @@ class Parcours {
         return out;
     }
 
-    /** Les éléments d'une étape ('' : toutes) qui contiennent le texte cherché. */
-    static filter(items, step, query) {
+    /** Les thèmes d'un élément (« Maison, Famille » -> deux). */
+    static themes(it) {
+        return String(it.theme || '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
+    }
+
+    /** Les éléments d'une étape ('' : toutes) qui contiennent le texte cherché
+     *  et passent les filtres {kind, theme, origin, by, dup} ('' : tous ; dup :
+     *  'oui' = doublon possible, 'non' = aucun). */
+    static filter(items, step, query, filters = {}) {
         const q = String(query || '').trim().toLowerCase();
-        return items.filter((it) => (!step || it.step === step) && (!q || [it.hanzi, it.pinyin, it.french, it.english, it.theme, it.by, it.source]
-            .some((v) => String(v || '').toLowerCase().includes(q))));
+        const f = filters;
+        return items.filter((it) => (!step || it.step === step)
+            && (!f.kind || it.kind === f.kind)
+            && (!f.theme || Parcours.themes(it).includes(f.theme))
+            && (!f.origin || it.origin === f.origin)
+            && (!f.by || it.by === f.by)
+            && (!f.dup || (f.dup === 'oui' ? !!it.dup : !it.dup))
+            && (!q || [it.hanzi, it.pinyin, it.french, it.english, it.theme, it.by, it.source, it.filename]
+                .some((v) => String(v || '').toLowerCase().includes(q))));
+    }
+
+    /** Les valeurs d'un filtre parmi les éléments, triées : [[valeur, nombre]]. */
+    static values(items, pick) {
+        const n = new Map();
+        items.forEach((it) => [].concat(pick(it)).filter(Boolean).forEach((v) => n.set(v, (n.get(v) || 0) + 1)));
+        return [...n].sort((a, b) => a[0].localeCompare(b[0], 'fr'));
     }
 
     /** [{c, r}] : chaque caractère et sa syllabe (r vide si elles ne s'alignent pas). */
@@ -98,6 +120,12 @@ class Parcours {
         const params = new URLSearchParams(location.search);
         this.step = params.get('etape') || '';
         this.query = params.get('q') || '';
+        this.filters = Object.fromEntries(Parcours.FILTERS.map((k) => [k, params.get(k) || '']));
+        this.sessions = [];
+        this.recorded = new Map();
+        this.listeners = [];
+        this.deviceId = '';
+        try { this.deviceId = localStorage.getItem('pc-mic') || ''; } catch (e) { /* stockage indisponible */ }
         this.$('#pc-q').value = this.query;
         this.bind();
     }
@@ -129,6 +157,8 @@ class Parcours {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || res.status);
             this.items = data.items;
+            this.sessions = data.sessions || [];
+            this.recorded = new Map((data.recorded || []).map((r) => [`${r.kind}|${r.filename}`, r]));
         } catch (err) {
             this.$('#pc-list').innerHTML = `<p class="pc-empty">Impossible de charger : ${Parcours.escape(err.message)}</p>`;
             return;
@@ -140,6 +170,7 @@ class Parcours {
                 .find((s) => n[s]) || 'a_enregistrer';
         }
         this.refresh();
+        this.listeners.forEach((f) => f());
         const id = new URLSearchParams(location.search).get('id');
         const found = id && this.items.find((it) => it.id === id);
         if (found) this.open(found, false);
@@ -148,21 +179,181 @@ class Parcours {
 
     /** Recalcule la liste (changement d'étape ou de recherche). */
     refresh() {
-        this.view = Parcours.filter(this.items, this.step, this.query);
+        const prises = this.step === 'prises';
+        this.view = prises ? [] : Parcours.filter(this.items, this.step, this.query, this.filters);
         this.renderTabs();
-        this.renderList();
+        this.renderFilters();
+        this.renderTools();
+        this.$('.pc-main').hidden = prises;
+        this.$('#pc-filters').hidden = prises;
+        this.$('#pc-sessions').hidden = !prises;
+        if (prises) this.mountSessions();
+        else this.renderList();
         const params = new URLSearchParams();
         if (this.step) params.set('etape', this.step);
         if (this.query) params.set('q', this.query);
+        Parcours.FILTERS.forEach((k) => { if (this.filters[k]) params.set(k, this.filters[k]); });
         if (this.current) params.set('id', this.current.id);
         history.replaceState(null, '', `${location.pathname}${params.size ? `?${params}` : ''}`);
     }
 
     renderTabs() {
-        const n = Parcours.counts(this.items);
+        // Les nombres suivent les filtres (pas l'étape ni la recherche).
+        const n = Parcours.counts(Parcours.filter(this.items, '', '', this.filters));
+        const prises = this.sessions.filter((x) => x.status === 'to_process').length;
         this.$('#pc-steps').innerHTML = this.steps.map((s) => `<button type="button" class="pc-step" data-step="${s.id}"
             aria-pressed="${s.id === this.step}"><span aria-hidden="true">${Parcours.STEP_ICONS[s.id]}</span> ${Parcours.escape(s.label)}
-            <span class="pc-n">${n[s.id] || 0}</span></button>`).join('');
+            <span class="pc-n">${n[s.id] || 0}</span></button>`).join('')
+            + `<button type="button" class="pc-step" data-step="prises" aria-pressed="${this.step === 'prises'}"
+                title="Les prises déclarées : à découper dans Audacity, puis traitées"><span aria-hidden="true">🎧</span> Prises
+                <span class="pc-n">${prises}</span></button>`;
+    }
+
+    /** Type, thème, origine, auteur, doublons : les valeurs présentes. */
+    renderFilters() {
+        const e = Parcours.escape;
+        const f = this.filters;
+        const select = (name, label, options) => `<select data-filter="${name}" aria-label="${label}"${f[name] ? ' class="is-on"' : ''}>
+            <option value="">${label}</option>${options.map(([v, text]) => `<option value="${e(v)}"${f[name] === v ? ' selected' : ''}>${e(text)}</option>`).join('')}</select>`;
+        const count = (pick) => Parcours.values(this.items, pick).map(([v, n]) => [v, `${v} (${n})`]);
+        const dups = this.items.filter((it) => it.dup).length;
+        this.$('#pc-filters').innerHTML = [
+            select('kind', 'Mots et expressions', [['word', 'Mots'], ['expression', 'Expressions']]),
+            select('theme', 'Tous les thèmes', count((it) => Parcours.themes(it))),
+            select('origin', 'Toutes les origines', count((it) => it.origin)),
+            this.rights.edit ? select('by', 'Tous les auteurs', count((it) => it.by)) : '',
+            this.rights.edit ? select('dup', 'Doublons : tous', [['oui', `Doublons possibles (${dups})`], ['non', 'Sans doublon']]) : '',
+            Parcours.FILTERS.some((k) => f[k]) ? '<button type="button" data-filter-clear>✕ Filtres</button>' : '',
+        ].join('');
+    }
+
+    /** Les outils de l'étape : noms pour Audacity, micro, déclarer la prise. */
+    renderTools() {
+        const tools = this.$('#pc-tools');
+        const recording = ['a_enregistrer', 'prise'].includes(this.step);
+        tools.hidden = !recording;
+        if (!recording) return;
+        const undeclared = [...this.recorded.values()].filter((r) => !r.session);
+        tools.innerHTML = `
+          <button type="button" data-tool="names" title="Les noms de fichiers de la liste (filtres compris), un par ligne, sans .wav : pour Audacity">⤓ Noms (Audacity)</button>
+          ${typeof WavRecorder !== 'undefined' && WavRecorder.supported() ? `<label class="pc-mic">🎙 <select data-tool="mic" aria-label="Micro">
+            <option value="">Micro par défaut</option>${(this.devices || []).map((d) => `<option value="${Parcours.escape(d.deviceId)}"${d.deviceId === this.deviceId ? ' selected' : ''}>${Parcours.escape(d.label || 'Micro')}</option>`).join('')}</select></label>` : ''}
+          ${this.step === 'prise' ? `<button type="button" class="pc-tool-main" data-tool="declare" ${undeclared.length ? '' : 'disabled'}
+              title="Les éléments cochés, pas encore dans une prise, forment un enregistrement daté à découper dans Audacity">🎧 Déclarer la prise (${undeclared.length})</button>
+            <form class="pc-declare" data-declare hidden>
+              <label>Date <input type="date" name="recorded_on" required value="${new Date().toISOString().slice(0, 10)}"></label>
+              <label>Nom <input name="label" maxlength="200" placeholder="Prise 1, nom du fichier…"></label>
+              <label>Remarque <input name="notes" maxlength="2000" placeholder="micro, lieu, qui parle…"></label>
+              <button type="submit" class="pc-tool-main">Déclarer</button><button type="button" data-tool="cancel">Annuler</button>
+            </form>` : ''}`;
+    }
+
+    /** « 🎧 Prises » : RecordingSessions.js, branché sur les données du parcours. */
+    mountSessions() {
+        if (this.sessionsView) return this.sessionsView.render();
+        const self = this;
+        const key = (it) => `${it.kind}|${it.filename}`;
+        const follow = (id, session) => {
+            const inside = new Set((session?.items || []).map(key));
+            this.recorded.forEach((e, k) => {
+                if (inside.has(k)) e.session = id;
+                else if (e.session === id) e.session = null;
+            });
+        };
+        const store = {
+            sessions: () => self.sessions,
+            entries: () => [...self.recorded.values()],
+            candidates: () => self.items.filter((it) => Parcours.recordable(it)).map((it) => ({
+                kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french })),
+            onChange: (f) => self.listeners.push(f),
+            async updateSession(id, payload) {
+                const { session } = await self.post(`/api/a-enregistrer/prises/${id}`, payload);
+                self.sessions = session ? self.sessions.map((x) => (x.id === id ? session : x)) : self.sessions.filter((x) => x.id !== id);
+                follow(id, session);
+                self.changed();
+                return session;
+            },
+            async saveItemAudio(item, blob, seconds, onProgress = null) {
+                const recorded = await self.saveAudio(item, blob, seconds, onProgress);
+                self.sessions.forEach((x) => x.items.forEach((it) => {
+                    if (key(it) === key(recorded)) Object.assign(it, { audio: true, seconds: recorded.seconds });
+                }));
+                self.changed();
+                return recorded;
+            },
+            async attachSessionAudio(id, file, seconds, onProgress = null) {
+                const { upload } = await self.post(`/api/a-enregistrer/prises/${id}/envoi`, {});
+                await Parcours.put(upload.url, file, onProgress);
+                return this.updateSession(id, { audio: { path: upload.path, name: file.name, size: file.size, seconds } });
+            },
+            audioUrls: async (keys) => (await self.post('/api/a-enregistrer/audio/ecouter', { items: keys })).urls,
+            async play(k) {
+                const url = (await this.audioUrls([k]))[k];
+                if (!url) throw new Error('pas d’audio');
+                self.player.pause();
+                self.player.src = url;
+                await self.player.play();
+            },
+            mark: () => self.changed(),
+        };
+        this.sessionsView = RecordingSessions.mount(this.$('#pc-sessions'), store);
+    }
+
+    /** Une prise ou un audio changé : les étapes suivent (rechargées en arrière-plan). */
+    changed() {
+        this.renderTabs();
+        clearTimeout(this.reloadTimer);
+        this.reloadTimer = setTimeout(() => this.reload(), 400);
+    }
+
+    async reload() {
+        try {
+            const data = await (await fetch('/api/parcours', { headers: { Accept: 'application/json' } })).json();
+            const id = this.current?.id;
+            this.items = data.items;
+            this.sessions = data.sessions || [];
+            this.recorded = new Map((data.recorded || []).map((r) => [`${r.kind}|${r.filename}`, r]));
+            this.current = id ? this.items.find((it) => it.id === id) || null : null;
+            if (this.step === 'prises') { this.renderTabs(); this.listeners.forEach((f) => f()); } else this.refresh();
+        } catch (err) { /* la page reste telle quelle */ }
+    }
+
+    /** PUT d'un .wav vers l'adresse signée du stockage, avec la progression. */
+    static put(url, blob, onProgress) {
+        return new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', url);
+            xhr.setRequestHeader('Content-Type', 'audio/wav');
+            if (onProgress) xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+            xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve()
+                : reject(new Error(`envoi refusé (${xhr.status}) ${xhr.responseText.slice(0, 150)}`)));
+            xhr.onerror = () => reject(new Error('envoi interrompu (connexion ?)'));
+            xhr.send(blob);
+        });
+    }
+
+    /** Le .wav d'un élément {kind, filename, hanzi, pinyin, french} : envoyé, puis gardé. */
+    async saveAudio(item, blob, seconds, onProgress = null) {
+        const { upload } = await this.post('/api/a-enregistrer/audio/envoi', item);
+        await Parcours.put(upload.url, blob, onProgress);
+        const { recorded } = await this.post('/api/a-enregistrer/audio/enregistre', { ...item, path: upload.path, seconds });
+        this.recorded.set(`${recorded.kind}|${recorded.filename}`, recorded);
+        return recorded;
+    }
+
+    /** ☐ Enregistré (hors micro, sur un enregistreur) : coché / décoché. */
+    async toggleDone(it) {
+        const on = !it.rec;
+        if (!on && it.rec?.audio && !confirm(`Décocher « ${it.hanzi} » supprime aussi son enregistrement (${it.filename}). Continuer ?`)) return;
+        const { recorded } = await this.post('/api/a-enregistrer/enregistre', {
+            kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french, done: on });
+        if (recorded) this.recorded.set(it.key, recorded); else this.recorded.delete(it.key);
+        it.rec = recorded ? { audio: recorded.audio, seconds: recorded.seconds, by: recorded.by, at: recorded.at, session: null } : null;
+        it.step = recorded ? 'prise' : 'a_enregistrer';
+        this.updateRow(it);
+        this.renderTools();
+        this.renderFiche();
+        this.toast(on ? 'Coché : dans « Prise », à déclarer' : 'Décoché : de nouveau à enregistrer');
     }
 
     badges(it) {
@@ -262,6 +453,10 @@ class Parcours {
             r?.audio && `Audio${r.seconds ? ` ${r.seconds.toFixed(1)} s` : ''}`,
             it.step === 'ereo' && 'Sur e-reo',
         ].filter(Boolean);
+        const dup = it.dup ? `<p class="pc-dup">⚠ Doublon possible : ${it.dup.matches.slice(0, 4).map((m) => `<span class="hanzi">${e(m.hanzi)}</span> ${e(Parcours.tones(m.pinyin))} — ${e(m.french)} <small>(${e((m.fields || []).join(', '))}${m.type === 'addition' ? ', ajout' : ', lexique'})</small>`).join(' · ')}</p>` : '';
+        // Hors micro (un enregistreur) : cocher « enregistré », puis déclarer la prise.
+        const done = Parcours.recordable(it) && !(it.rec?.session) ? `<button type="button" class="pc-done" data-done aria-pressed="${!!it.rec}"
+            title="Enregistré hors de la page (enregistreur) : à déclarer dans une prise">${it.rec ? '☑ Enregistré' : '☐ Enregistré (enregistreur)'}</button>` : '';
         f.innerHTML = `
           <div class="pc-f-head">
             <span class="pc-pill pc-s-${e(it.step)}">${Parcours.STEP_ICONS[it.step]} ${e(this.stepLabel(it.step))}</span>
@@ -273,10 +468,12 @@ class Parcours {
           <dl class="pc-fields">
             ${field('Français', it.french, true)}${field('Anglais', it.english, true)}${field('Thème', it.theme)}
             ${field('Origine', it.origin)}${field('Source', it.source)}${field('Observations', it.observations)}${field('Exemple', ex)}
+            ${Parcours.recordable(it) || it.homophone ? field('Fichier', it.filename) : ''}${field('Audio de l’homophone', it.homophone)}
           </dl>
+          ${dup}
           ${it.missing?.length ? `<p class="pc-missing">⚠ Manque : ${e(it.missing.join(', '))}</p>` : ''}
           ${remarks ? `<ul class="pc-remarks">${remarks}</ul>` : ''}
-          ${hist.length ? `<p class="pc-hist">${hist.join(' · ')}</p>` : ''}
+          ${hist.length || done ? `<p class="pc-hist">${hist.join(' · ')} ${done}</p>` : ''}
           <div class="pc-meter" hidden><span></span></div>`;
         this.renderActions();
     }
@@ -367,7 +564,9 @@ class Parcours {
             if (!this.recorder) {
                 const meter = () => this.$('.pc-meter span');
                 this.recorder = new WavRecorder({ onLevel: (p) => { const m = meter(); if (m) m.style.width = `${Math.min(100, p * 140)}%`; } });
-                await this.recorder.open();
+                await this.recorder.open(this.deviceId);
+                // Les noms des micros n'apparaissent qu'après l'autorisation.
+                WavRecorder.devices().then((d) => { this.devices = d; this.renderTools(); }).catch(() => {});
             }
             this.player.pause();
             this.recorder.start();
@@ -388,13 +587,9 @@ class Parcours {
         this.busy = true;
         this.renderActions();
         this.toast('Envoi…');
-        const [kind, filename] = [it.key.slice(0, it.key.indexOf('|')), it.key.slice(it.key.indexOf('|') + 1)];
-        const item = { kind, filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french };
+        const item = { kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french };
         try {
-            const { upload } = await this.post('/api/a-enregistrer/audio/envoi', item);
-            const put = await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'audio/wav' }, body: blob });
-            if (!put.ok) throw new Error(`envoi refusé (${put.status})`);
-            const { recorded } = await this.post('/api/a-enregistrer/audio/enregistre', { ...item, path: upload.path, seconds });
+            const recorded = await this.saveAudio(item, blob, seconds);
             it.rec = { ...(it.rec || {}), audio: true, seconds: recorded.seconds, by: recorded.by, at: recorded.at, session: it.rec?.session || null };
             it.step = 'pret';
             this.toast(`Gardé (${seconds.toFixed(1)} s)${peak > 0.98 ? ' — saturé ?' : peak < 0.05 ? ' — très faible ?' : ''} · → suivant`);
@@ -419,6 +614,52 @@ class Parcours {
             clearTimeout(t);
             t = setTimeout(() => { this.query = ev.target.value; this.refresh(); }, 150);
         });
+        this.$('#pc-filters').addEventListener('change', (ev) => {
+            const sel = ev.target.closest('[data-filter]');
+            if (!sel) return;
+            this.filters[sel.dataset.filter] = sel.value;
+            this.refresh();
+        });
+        this.$('#pc-filters').addEventListener('click', (ev) => {
+            if (!ev.target.closest('[data-filter-clear]')) return;
+            Parcours.FILTERS.forEach((k) => { this.filters[k] = ''; });
+            this.refresh();
+        });
+        const tools = this.$('#pc-tools');
+        tools.addEventListener('change', (ev) => {
+            if (ev.target.dataset.tool !== 'mic') return;
+            this.deviceId = ev.target.value;
+            try { localStorage.setItem('pc-mic', this.deviceId); } catch (e) { /* idem */ }
+            this.recorder?.close();
+            this.recorder = null;
+        });
+        tools.addEventListener('click', (ev) => {
+            const b = ev.target.closest('[data-tool]');
+            if (!b || b.tagName === 'SELECT') return;
+            if (b.dataset.tool === 'names') {
+                const names = this.view.map((it) => it.filename).filter(Boolean);
+                RecordingSessions.download(RecordingSessions.names(names), `noms-${this.step}.txt`);
+            } else if (b.dataset.tool === 'declare') {
+                tools.querySelector('[data-declare]').hidden = false;
+            } else if (b.dataset.tool === 'cancel') {
+                tools.querySelector('[data-declare]').hidden = true;
+            }
+        });
+        tools.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const f = ev.target;
+            // Dans l'ordre de la liste (celui de la prise), ceux qui sont cochés sans prise.
+            const keys = this.view.filter((it) => this.recorded.get(it.key) && !this.recorded.get(it.key).session).map((it) => it.key);
+            const rest = [...this.recorded.values()].filter((r) => !r.session).map((r) => `${r.kind}|${r.filename}`).filter((k) => !keys.includes(k));
+            try {
+                const { session } = await this.post('/api/a-enregistrer/prises', { recorded_on: f.elements.recorded_on.value,
+                    label: f.elements.label.value, notes: f.elements.notes.value, items: [...keys, ...rest] });
+                this.toast(`Prise du ${Parcours.date(session.recorded_on)} déclarée : ${session.items.length} élément(s)`);
+                this.step = 'prises';
+                await this.reload();
+                this.refresh();
+            } catch (err) { this.toast(err.message, true); }
+        });
         this.$('#pc-all').addEventListener('click', () => {
             this.step = '';
             this.refresh();
@@ -433,6 +674,10 @@ class Parcours {
         });
         this.$('#pc-back').addEventListener('click', () => this.close());
         this.$('#pc-fiche-body').addEventListener('click', (ev) => {
+            if (ev.target.closest('[data-done]')) {
+                this.toggleDone(this.current).catch((err) => this.toast(err.message, true));
+                return;
+            }
             const b = ev.target.closest('[data-remark]');
             if (b) this.remark(Number(b.closest('[data-cid]').dataset.cid), b.dataset.remark);
         });

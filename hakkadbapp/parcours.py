@@ -55,9 +55,11 @@ def _rec_json(r):
 
 
 def _rec_step(r):
+    """Coché sans son .wav : dans une prise (à découper) ; découpé (.wav là, ou
+    prise marquée traitée) : prêt."""
     if r is None:
         return "a_enregistrer"
-    return "pret" if r.audio_path else "prise"
+    return "pret" if r.audio_path or (r.session_id and r.session.status == r.session.STATUS_PROCESSED) else "prise"
 
 
 def items_for(user):
@@ -68,7 +70,8 @@ def items_for(user):
 
     recorded = {f"{r.kind}|{r.filename}": r
                 for r in RecordedItem.objects.select_related("recorded_by", "session")}
-    words, expressions, _covered, _date = to_record()
+    words, expressions, covered, _date = to_record()
+    homophones = {f"word|{r['filename']}": r.get("homophone") for r in covered}
     rows = {}
     for kind, group in (("word", words), ("expression", expressions)):
         for row in group:
@@ -82,6 +85,13 @@ def items_for(user):
                                               status=ReviewComment.STATUS_OPEN).select_related("author")):
             remarks.setdefault(c.target_id, []).append(comment_json(c))
 
+    # Les doublons possibles d'un ajout en cours (même hakka, pinyin ou sens : addition_duplicates).
+    if additions:
+        from .addition_duplicates import report
+
+        dups = report()
+    else:
+        dups = {}
     items, used = [], set()
     for a in additions:
         key = addition_key(a)
@@ -106,7 +116,7 @@ def items_for(user):
             "by": _user(a.created_by), "at": a.created_at.isoformat(), "updated": a.updated_at.isoformat(),
             "validated_at": a.validated_at.isoformat() if a.validated_at else None,
             "example": example, "rec": _rec_json(rec), "remarks": remarks.get(a.id, []),
-            "missing": missing_fields(a),
+            "missing": missing_fields(a), "dup": dups.get(a.id), "homophone": homophones.get(key),
         })
     for key, (kind, row) in rows.items():
         if key in used:
@@ -117,25 +127,32 @@ def items_for(user):
             "hanzi": row["hanzi"], "pinyin": row["pinyin"], "french": row["french"], "english": "",
             "theme": row.get("theme") or "", "source": "", "observations": "", "word_type": "",
             "origin": row.get("origin") or "Lexique", "by": "", "at": None, "updated": None, "validated_at": None,
-            "example": row.get("example"), "rec": _rec_json(rec), "remarks": [], "missing": [],
+            "example": row.get("example"), "rec": _rec_json(rec), "remarks": [], "missing": [], "homophone": None,
         })
+    # Lus comme un mot de la plateforme qui a un audio : rien à enregistrer, l'audio
+    # de l'homophone part dans le zip (platform_package).
+    for row in covered:
+        key = f"word|{row['filename']}"
+        if key in used or key in rows or any(it["key"] == key for it in items):
+            continue
+        items.append({
+            "id": f"c{key}", "addition": None, "step": "pret", "kind": "word", "key": key,
+            "hanzi": row["hanzi"], "pinyin": row["pinyin"], "french": row["french"], "english": "",
+            "theme": row.get("theme") or "", "source": "", "observations": "", "word_type": "",
+            "origin": row.get("origin") or "Lexique", "by": "", "at": None, "updated": None, "validated_at": None,
+            "example": row.get("example"), "rec": None, "remarks": [], "missing": [], "homophone": row.get("homophone"),
+        })
+    for it in items:
+        it["filename"] = it["key"].split("|", 1)[1]
     return items
 
 
 def page(request):
-    """Membres connectés : les lecteurs y enregistrent, les éditeurs y valident aussi."""
+    """Membres connectés : les lecteurs y enregistrent ; pour les éditeurs, c'est
+    l'écran « Prises » (enregistrer, déclarer et gérer les prises, noms pour
+    Audacity), à côté du Parcours (page Suivi : saisie, validation)."""
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    # Les éditeurs ont le Parcours complet (page Suivi : saisie, validation,
-    # enregistrement) ; cet écran reste celui des lecteurs, qui enregistrent.
-    if is_editor(request.user):
-        from urllib.parse import urlencode
-        from django.shortcuts import redirect
-        from django.urls import reverse
-
-        step = {"brouillon": "brouillons", "a_valider": "a-valider", "a_enregistrer": "a-enregistrer",
-                "prise": "prise", "pret": "pret", "ereo": "sur-ereo", "rejete": "rejetes"}.get(request.GET.get("etape", ""))
-        return redirect(f"{reverse('validation')}{'?' + urlencode({'etape': step}) if step else ''}")
     return render(request, "hakkadbapp/parcours.html", {
         "title": "Parcours", "page": "parcours", "steps": [{"id": s, "label": label} for s, label in STEPS],
         "rights": {"edit": is_editor(request.user), "validate": is_validator(request.user)},
@@ -145,4 +162,13 @@ def page(request):
 def api_items(request):
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
-    return JsonResponse({"steps": [{"id": s, "label": label} for s, label in STEPS], "items": items_for(request.user)})
+    from .models import RecordingSession
+    from .recordings import _recorded_json, _session_json
+
+    return JsonResponse({
+        "steps": [{"id": s, "label": label} for s, label in STEPS], "items": items_for(request.user),
+        # La gestion des prises (RecordingSessions.js) : les cochés et les prises déclarées.
+        "recorded": [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")],
+        "sessions": [_session_json(x) for x in RecordingSession.objects.select_related("created_by", "processed_by")
+                     .prefetch_related("items").order_by("-recorded_on", "-id")],
+    })

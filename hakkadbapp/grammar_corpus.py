@@ -36,7 +36,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .models import GrammarExample, GrammarRule, ImportedDocument, LexiconAddition, SentenceAnalysis
 from .permissions import owner_required
-from . import grammar_analysis, grammar_import, search_sources
+from . import grammar_analysis, grammar_import, punctuation, search_sources
 from .search_sources import HAN
 
 PAGE = 40
@@ -171,9 +171,18 @@ def api_enter(request):
     finder = grammar_import.Finder()
     if grammar_import._han_key(hanzi) in finder.by_han:
         return _bad("Cette phrase est déjà dans le corpus.", 409)
-    tokens = grammar_analysis.segment({"hanzi": hanzi.replace(" ", ""), "pinyin": ""})
-    words = [t["t"] for t in tokens]
-    readings = [t["p"] for t in tokens]
+    # Les mots d'après le lexique ; la ponctuation gardée, chaque signe à part (punctuation.py).
+    words, readings = [], []
+    for piece in re.split(r"([%s]+)" % re.escape(punctuation.PUNCT_CHARS), hanzi.replace(" ", "")):
+        if not piece:
+            continue
+        if punctuation.is_punct(piece):
+            words.append(punctuation.to_chinese(piece))
+            readings.append(punctuation.to_latin(piece))
+            continue
+        for t in grammar_analysis.segment({"hanzi": piece, "pinyin": ""}):
+            words.append(t["t"])
+            readings.append(t["p"])
     with transaction.atomic():
         addition = LexiconAddition.objects.create(
             kind=LexiconAddition.KIND_EXPRESSION, status=LexiconAddition.STATUS_DRAFT,

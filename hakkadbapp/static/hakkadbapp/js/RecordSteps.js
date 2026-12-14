@@ -124,7 +124,7 @@ class RecordSteps {
         }[this.step];
         this.panel.innerHTML = `
             <div class="rs-head"><span class="rs-help">${esc(help)}</span>
-              <a class="rs-link" href="/a-enregistrer/">Prises et exports →</a></div>
+              <a class="rs-link" href="/parcours/?etape=${esc(this.step)}" title="Déclarer et gérer les prises, noms pour Audacity, choix du micro">🎧 Prises et Audacity →</a></div>
             <div class="vt-kinds" role="tablist" aria-label="Mots ou expressions">${AdditionList.kindTabs(this.kind, counts, 'data-rs-kind')}</div>
             <div class="vt-wrap"><table class="vt-table rs-table no-auto-csv">
               <thead><tr><th class="vt-hk">Caractères</th><th class="vt-hk">Pinyin</th><th>Français</th>

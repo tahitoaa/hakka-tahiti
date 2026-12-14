@@ -100,6 +100,7 @@ def _expression_tokens(addition, syllables):
 def _addition_payloads(additions, platform_words, theme_id_by_name, warnings):
     """{platform_id: (kind, payload, label)} pour des ajouts validés, au
     format de la plateforme."""
+    from .punctuation import chinese_line, french_line
     from .text_to_words import REVERSE_PUNCT_MAP
     from .views import split_target
 
@@ -130,13 +131,14 @@ def _addition_payloads(additions, platform_words, theme_id_by_name, warnings):
             }, translations["target"])
             continue
         tokens = _expression_tokens(a, syllables)
-        hanzi_all = "".join(a.hanzi.split())
+        hanzi_all = chinese_line("".join(a.hanzi.split()))
         if tokens is None:
             warnings.append(f"« {a.hanzi} » : le pinyin ne correspond pas aux caractères, pinyin repris tel quel.")
             pinyin = " ".join(syllables)
             tokens = []
         else:
-            pinyin = " ".join(p for _h, p in tokens).translate(REVERSE_PUNCT_MAP)
+            # Typographie française dans le pinyin (« wuk⁵ka¹, ngi² ho³ ? »), chinoise dans les caractères.
+            pinyin = french_line(" ".join(p for _h, p in tokens).translate(REVERSE_PUNCT_MAP))
         components = {}
         for token, _p in tokens:
             if not HAN_RE.search(token):

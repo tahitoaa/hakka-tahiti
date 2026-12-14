@@ -501,7 +501,7 @@
             {% else %}
             <li><a href="{% url 'parcours' %}" title="Ce qui est à enregistrer, écouter" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Parcours</a></li>
             {% endif %}
-            <li><a href="{% url 'recordings' %}" class="nav-link{% if page == 'recordings' %} is-active{% endif %}">À enregistrer</a></li>
+            {% if can_edit %}<li><a href="{% url 'parcours' %}" title="Enregistrer au micro, déclarer et gérer les prises, noms pour Audacity" class="nav-link{% if page == 'parcours' %} is-active{% endif %}">Prises</a></li>{% endif %}
             {% if is_owner %}
             <li><a href="{% url 'grammar' %}" class="nav-link{% if page == 'grammar' %} is-active{% endif %}" title="Règles de grammaire en arbre, illustrées par les expressions et les transcriptions (privé)">Grammaire</a></li>
             <li><a href="{% url 'platform' %}" class="nav-link{% if page == 'platform' %} is-active{% endif %}" title="Échanges avec e-reo : importer son export, mises à jour, zip d'ajouts, de corrections et d'audios, analyse du lexique (privé)">Plateforme</a></li>

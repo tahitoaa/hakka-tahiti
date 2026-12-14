@@ -144,22 +144,14 @@ def to_record():
 
 
 def page(request):
-    """Logged-in members (readers included: they may be the ones recording)."""
+    """L'ancienne page « Mots à enregistrer » : fondue dans le Parcours (étapes
+    À enregistrer, Prise, Prêt et l'onglet 🎧 Prises). Les anciens liens y mènent."""
+    from django.shortcuts import redirect
+
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
-    words, expressions, covered, snapshot_date = to_record()
-    # Coché « enregistré » (RecordedItem) : hors de la liste à enregistrer,
-    # dans « Enregistrés », dans l'ordre de la prise ; un élément qui n'est
-    # plus à enregistrer (son audio est sur la plateforme) n'y est plus.
-    recorded = [_recorded_json(r) for r in RecordedItem.objects.select_related("recorded_by")]
-    sessions = [_session_json(x) for x in RecordingSession.objects.select_related("created_by", "processed_by")
-                .prefetch_related("items")]
-    return render(request, "hakkadbapp/recordings.html", {
-        "title": "Mots à enregistrer", "page": "recordings", "words": words, "expressions": expressions,
-        "covered": covered, "recorded": recorded, "sessions": sessions, "snapshot_date": snapshot_date,
-        "themes": sorted({r["theme"] for r in words + expressions if r["theme"]}, key=str.lower),
-        "added": sum(1 for r in words + expressions if r["origin"] != "Lexique"),
-    })
+    tab = request.GET.get("onglet", "")
+    return redirect(f"/parcours/?etape={'prises' if tab == 'prises' else 'a_enregistrer'}")
 
 
 def _name(user):
