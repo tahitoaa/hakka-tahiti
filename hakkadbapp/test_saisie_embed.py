@@ -39,7 +39,7 @@ class SaisieEmbedTest(TestCase):
         self.assertNotIn('data-rec-step="pret"', html)          # deux étapes seulement
         self.assertIn('id="rb-sessions"', html)
         self.assertIn('id="rec-show"', html)                    # le studio (micro)
-        self.assertIn(">Atelier</h2>", html)
+        self.assertIn(">Ajouts</h2>", html)
         self.assertNotIn(">Prises</a>", html)   # plus d'entrée « Prises » dans le menu
 
     def test_suivi_has_the_saisie_step(self):

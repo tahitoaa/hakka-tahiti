@@ -278,7 +278,7 @@ def validation(request):
     from .platform_corrections import open_count
 
     return render(request, "hakkadbapp/validation.html", {
-        "title": "Atelier",
+        "title": "Ajouts",
         "page": "validation",
         "ereo_count": open_count(),
         # Drafts live on the Saisie page.
