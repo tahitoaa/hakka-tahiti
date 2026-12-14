@@ -165,6 +165,11 @@
   .qk-pages { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.35rem; }
   .qk-pages .sx-chip.is-found { border-color: #059669; color: #065f46; background: #ecfdf5; }
   .qk-note { font-size: 0.8rem; color: #8C8478; }
+  .qk-about { border-top: 1px solid var(--sx-line); padding-top: 0.6rem; }
+  .qk-about > summary { cursor: pointer; font-size: 0.9rem; font-weight: 600; color: #544D45; margin-bottom: 0.5rem; }
+  .qk-cand { display: inline-flex; align-items: baseline; gap: 0.3rem; }
+  .qk-cand .hanzi { font-size: 1.25rem; color: #261F1C; }
+  .qk-cand[aria-current="true"] { border-color: #9B1C1C; background: #FBF0E6; }
 </style>
 
 <div class="sx-root w-full max-w-screen-xl mx-auto mt-2 space-y-3">
@@ -173,19 +178,66 @@
     <p class="sx-count" id="sx-summary">Chargement…</p>
   </div>
   <nav class="sx-tabs" role="tablist" aria-label="Vues">
-    <a href="#lectures" role="tab" data-sxtab="lectures" class="sx-tab-main">📖 Caractères</a>
-    <a href="#rapide" role="tab" data-sxtab="rapide">⚡ Recherche rapide</a>
+    <a href="#rapide" role="tab" data-sxtab="rapide" class="sx-tab-main">🔎 Rechercher</a>
+    <a href="#lectures" role="tab" data-sxtab="lectures">📖 Table</a>
     <a href="#correspondances" role="tab" data-sxtab="correspondances">🔀 Correspondances</a>
-    <a href="#regles" role="tab" data-sxtab="regles">Règles détaillées</a>
-    <a href="#rey" role="tab" data-sxtab="rey">📕 Rey 1926</a>
-    <a href="#hakkadictionary" role="tab" data-sxtab="hakkadictionary">🔎 hakkadictionary.com</a>
-    <a href="#en-ligne" role="tab" data-sxtab="en-ligne">🌐 Sources en ligne</a>
-    <a href="#sources" role="tab" data-sxtab="sources">ℹ️ Sources</a>
   </nav>
   <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, 5 sources hakka (avec leurs pages), en cantonais et en mandarin.
     Hors lexique : lecture Wenfa déduite des <a class="underline font-semibold" href="#correspondances">correspondances</a>.</p>
-  <!-- 3. Every character of every source -->
-  <section data-sxpanel="lectures" class="space-y-2">
+  <!-- 🔎 Rechercher (dict_lookups.js): one box for everything -- a character (its readings in every
+       source, Rey, hakkadictionary.com), a word (its characters, the sources online), a reading or an
+       English sense (the characters that have it, and Rey's pages for a syllable). The ⚡ buttons of the
+       items' characters open /dictionnaire-caracteres?c=屋&r=wuk5&w=屋家#rapide. -->
+  <section data-sxpanel="rapide" class="space-y-3">
+    <form class="sx-tools" id="qk-form">
+      <label class="sr-only" for="qk-q">Caractère, mot, lecture ou sens</label>
+      <input id="qk-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20"
+             placeholder="屋, 屋家, fan1, yok ou house">
+      <button type="submit" class="sx-chip">Chercher</button>
+      <details class="help-tip"><summary aria-label="Aide">ⓘ</summary><div>Un <b>caractère</b> : ses lectures dans toutes les sources,
+        Rey 1926 et hakkadictionary.com. Un <b>mot</b> : ses caractères un par un, et ses sources en ligne.
+        Une <b>lecture</b> (fan, fan1, yok, ngin…) ou un <b>sens anglais</b> : les caractères qui l'ont, et les pages de Rey pour la syllabe
+        (Rey écrit en romanisation française : yoc = yok, tch = zh, gn = ng… : tapez comme vous voulez). Sans IA, sauf « ✨ Lire » une page de Rey.</div></details>
+    </form>
+    <div id="qk-reading" class="space-y-3" hidden>
+      <div class="qk-card"><h3>Caractères <small id="qk-reading-what"></small></h3><div id="qk-cands" class="lk-chips" role="list"></div></div>
+      {% if can_edit %}<div class="qk-card"><h3>📕 Rey 1926 <small>pages de la syllabe</small></h3>
+        <p class="sx-count" id="rey-status" role="status"></p><div id="rey-result"></div></div>{% endif %}
+    </div>
+    <div id="qk-word" class="qk-word" hidden></div>
+    <div id="qk-result" class="qk-result" data-can-edit="{{ can_edit|yesno:'1,' }}">
+      <p class="qk-note">Tapez un caractère, un mot, une lecture ou un sens anglais.</p></div>
+    <details class="qk-about">
+      <summary>ℹ️ Les sources de ces dictionnaires</summary>
+      <p class="text-sm text-gray-700">D'où viennent les lectures et les sens de ce dictionnaire, et comment ils ont été obtenus.
+      « Vers le Wenfa » : la part des caractères dont la lecture Wenfa est retrouvée par les correspondances apprises.</p>
+    <div class="sx-src-grid" id="sx-sources-list"><p class="sx-none">Chargement…</p></div>
+    <h3 class="font-bold text-gray-800 pt-2">Consultés à la demande</h3>
+    <div class="sx-src-grid">
+      <article class="sx-src-card">
+        <h3>Rey <small>1926</small> <span class="sx-src-tag">scans</span></h3>
+        <p class="sx-src-full">Charles Rey, <i>Dictionnaire chinois-français, dialecte hac-ka</i>, 1926 (édition augmentée de celle de 1901).</p>
+        <dl><dt>Origine</dt><dd>Index des syllabes de <a class="underline" href="https://daylightstar.wordpress.com/2024/01/31/dictionnaire-chinoise-francais-dialecte-hac-ka-2/" target="_blank" rel="noopener">daylightstar.wordpress.com</a>
+          (1 411 pages, 707 syllabes) ; scans de l'Academia Sinica (minhakka2.ling.sinica.edu.tw). Une page n'est lue par l'IA que sur demande,
+          une fois ; ses caractères (têtes d'entrée et chaque caractère des mots cités) sont gardés en base et forment la colonne « Rey 1926 » du tableau.</dd>
+          <dt>Notation</dt><dd>Romanisation française : -c final = -k, tch = zh, ts' = c, gn = ng(i), ou = u ; tons par accents
+          (1 sans accent, puis ˆ ` ́ ˘ ̑), les 5ᵉ et 6ᵉ tons inversés par rapport à la tradition.</dd>
+          <dt>Ici</dt><dd>une lecture tapée (yok, ngin) : ses pages ; un caractère : les pages de ses lectures</dd></dl>
+      </article>
+      <article class="sx-src-card">
+        <h3>hakkadictionary.com <small>客家話大辭典</small></h3>
+        <p class="sx-src-full">客家話大辭典（寶安腔）, 陳志明 — version en ligne.</p>
+        <dl><dt>Origine</dt><dd>Interrogé directement par le site (sans IA) : lectures, sens en chinois et mots cités. Seuls les mots parlés 〈…〉
+          sont repris, pas les mots littéraires 〔…〕. Les caractères rares affichés en image par le site sont écartés.</dd>
+          <dt>Notation</dt><dd>Romanisation du dictionnaire, accent de Bao'an (tons 1, 2, 3, 5, 7, 8).</dd>
+          <dt>Ici</dt><dd>chaque caractère cherché · suggestions : 🤖 IA</dd></dl>
+      </article>
+    </div>
+    </details>
+  </section>
+
+  <!-- 📖 Every character of every source, as a table -->
+  <section data-sxpanel="lectures" class="space-y-2" hidden>
     {% if user.is_authenticated %}
     <!-- ✨ Lectures surprenantes (surprising_readings.py): signed-in users only -->
     <div class="sx-surprise">
@@ -225,7 +277,7 @@
     <button type="button" id="sx-more" class="sx-chip sx-more" hidden>Afficher plus</button>
   </section>
 
-  <!-- 1. The rules as an automaton (correspondences) -->
+  <!-- 🔀 The rules as an automaton (correspondences), then the rules in detail -->
   <section data-sxpanel="correspondances" class="space-y-3" hidden>
     <p class="text-sm text-gray-700">Comment une lecture de chaque source devient une lecture <b>Wenfa</b>, étape par étape :
       c'est ce qui sert à déduire la lecture Wenfa des caractères hors lexique.</p>
@@ -237,118 +289,11 @@
     <label class="text-sm text-gray-700 inline-flex items-center gap-2"><input type="checkbox" id="sx-rare"> afficher les correspondances rares (moins de 5 %)</label>
     <p class="sx-detail" id="sx-detail" aria-live="polite"></p>
     <div class="sx-graph-wrap"><svg class="sx-graph" id="sx-graph" role="img" aria-label="Transitions de l'étape choisie"></svg></div>
-  </section>
-
-  <!-- 2. The rules, per source -->
-  <section data-sxpanel="regles" class="space-y-3" hidden>
-    <div class="flex flex-wrap gap-1.5" role="group" aria-label="Source" data-sxsource-group></div>
+    <h3 class="font-bold text-gray-800 pt-3">Règles détaillées <small class="sx-legend">(source choisie ci-dessus)</small></h3>
     <details class="help-tip"><summary aria-label="Comment les règles sont apprises">ⓘ</summary><div>Appris sur les caractères du lexique qui ont une seule lecture dans le lexique et une seule dans la source.
       Chaque règle donne la valeur Wenfa la plus fréquente, et la part des cas où elle s'applique.</div></details>
     <div class="sx-acc" id="sx-acc"></div>
     <div class="sx-rules" id="sx-rules"></div>
-  </section>
-
-
-  <!-- 4. Rey's Hakka-French dictionary (1926), by syllable -->
-  <section data-sxpanel="rey" class="space-y-3" hidden>
-    {% if can_edit %}
-    <div class="sx-tools">
-      <label class="sr-only" for="rey-q">Syllabe</label>
-      <input id="rey-q" type="search" placeholder="Syllabe : yok, yo, zhung, ngin…" autocapitalize="off" spellcheck="false">
-      <button type="button" id="rey-go" class="sx-chip">Chercher</button>
-      <details class="help-tip"><summary aria-label="Aide">ⓘ</summary><div>Charles Rey, <i>Dictionnaire chinois-français, dialecte hac-ka</i>
-        (1926), d'après l'index de <a class="underline" href="https://daylightstar.wordpress.com/2024/01/31/dictionnaire-chinoise-francais-dialecte-hac-ka-2/" target="_blank" rel="noopener">daylightstar</a>
-        et les scans de l'Academia Sinica. Rey écrit en romanisation française : <b>-c</b> final = -k (yoc = yok), tch = zh, ts' = c,
-        gn = ng(i), ou = u ; tapez comme vous voulez, l'orthographe de Rey est essayée. Sans IA : les pages de la syllabe et leurs scans.
-        « ✨ Lire les caractères » : l'IA relève les caractères, lectures et sens de la page, une seule fois (gardé pour tous).</div></details>
-    </div>
-    <p class="sx-count" id="rey-status" role="status"></p>
-    <div id="rey-result"></div>
-    {% else %}<p class="text-sm text-gray-600">Connectez-vous pour chercher dans le dictionnaire de Rey.</p>{% endif %}
-  </section>
-
-  <!-- ⚡ One character at once: its readings in the sources, Rey, hakkadictionary.com
-       (dict_lookups.js; the ⚡ buttons of the items' characters open /dictionnaire-caracteres?c=屋&r=wuk5#rapide) -->
-  <section data-sxpanel="rapide" class="space-y-3" hidden>
-    <form class="sx-tools" id="qk-form">
-      <label class="sr-only" for="qk-q">Caractère</label>
-      <input id="qk-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"
-             placeholder="Un caractère : 屋" style="max-width:10rem">
-      <button type="submit" class="sx-chip">Chercher</button>
-      <span class="sx-legend">Lectures dans les sources, Rey 1926 et hakkadictionary.com sur la même page — sans IA.</span>
-    </form>
-    <div id="qk-word" class="qk-word" hidden></div>
-    <div id="qk-result" class="qk-result" data-can-edit="{{ can_edit|yesno:'1,' }}"></div>
-  </section>
-
-  <!-- 5. hakkadictionary.com, by character -->
-  <section data-sxpanel="hakkadictionary" class="space-y-3" hidden>
-    {% if can_edit %}
-    <div class="sx-tools">
-      <label class="sr-only" for="hdx-q">Caractère, ou sa lecture en pinyin</label>
-      <input id="hdx-q" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="12"
-             placeholder="Pinyin (fan, fan1) ou caractère" style="max-width:14rem">
-      <button type="button" id="hdx-go" class="sx-chip">Chercher</button>
-      <span class="sx-legend">客家話大辭典 (Bao'an) : lectures, sens et mots parlés cités — sans IA.</span>
-    </div>
-    <div id="hdx-pick" class="lk-chips" role="listbox" aria-label="Caractères possibles"></div>
-    <p id="hdx-chosen" class="hdx-chosen" hidden></p>
-    <div id="hdx-result" class="space-y-2"></div>
-    {% else %}<p class="text-sm text-gray-600">Connectez-vous pour chercher sur hakkadictionary.com.</p>{% endif %}
-  </section>
-
-  <!-- 6. What the imported documents and the web say about a word (Sources.js, in base.html) -->
-  <section data-sxpanel="en-ligne" class="space-y-3" hidden>
-    {% if can_edit %}
-    <div class="sx-tools">
-      <label class="sr-only" for="dl-web-q">Mot ou caractère</label>
-      <input id="dl-web-q" type="search" autocomplete="off" maxlength="20" placeholder="Mot ou caractère : 屋家" style="max-width:14rem">
-      <button type="button" id="dl-web-go" class="sx-chip" disabled>Voir les sources</button>
-      <span class="sx-legend">Les documents importés d'abord ; une recherche en ligne (IA) seulement sur demande dans le panneau.</span>
-    </div>
-    <script>
-      (function () {
-        // The panel of Sources.js opens on any [data-sources] button: this one carries the characters typed.
-        const HAN = /[㐀-鿿\u{20000}-\u{2ffff}]/u;
-        const input = document.getElementById('dl-web-q');
-        const go = document.getElementById('dl-web-go');
-        input.addEventListener('input', () => {
-          const q = [...input.value].filter((c) => HAN.test(c)).join('');
-          go.disabled = !q;
-          if (q) go.dataset.sources = q; else delete go.dataset.sources;
-        });
-        input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); go.click(); } });
-      })();
-    </script>
-    {% else %}<p class="text-sm text-gray-600">Connectez-vous pour chercher un mot dans les sources en ligne.</p>{% endif %}
-  </section>
-
-  <!-- 7. Every source, in full -->
-  <section data-sxpanel="sources" class="space-y-3" hidden>
-    <p class="text-sm text-gray-700">D'où viennent les lectures et les sens de ce dictionnaire, et comment ils ont été obtenus.
-      « Vers le Wenfa » : la part des caractères dont la lecture Wenfa est retrouvée par les correspondances apprises.</p>
-    <div class="sx-src-grid" id="sx-sources-list"><p class="sx-none">Chargement…</p></div>
-    <h3 class="font-bold text-gray-800 pt-2">Consultés à la demande</h3>
-    <div class="sx-src-grid">
-      <article class="sx-src-card">
-        <h3>Rey <small>1926</small> <span class="sx-src-tag">scans</span></h3>
-        <p class="sx-src-full">Charles Rey, <i>Dictionnaire chinois-français, dialecte hac-ka</i>, 1926 (édition augmentée de celle de 1901).</p>
-        <dl><dt>Origine</dt><dd>Index des syllabes de <a class="underline" href="https://daylightstar.wordpress.com/2024/01/31/dictionnaire-chinoise-francais-dialecte-hac-ka-2/" target="_blank" rel="noopener">daylightstar.wordpress.com</a>
-          (1 411 pages, 707 syllabes) ; scans de l'Academia Sinica (minhakka2.ling.sinica.edu.tw). Une page n'est lue par l'IA que sur demande,
-          une fois ; ses caractères (têtes d'entrée et chaque caractère des mots cités) sont gardés en base et forment la colonne « Rey 1926 » du tableau.</dd>
-          <dt>Notation</dt><dd>Romanisation française : -c final = -k, tch = zh, ts' = c, gn = ng(i), ou = u ; tons par accents
-          (1 sans accent, puis ˆ ` ́ ˘ ̑), les 5ᵉ et 6ᵉ tons inversés par rapport à la tradition.</dd>
-          <dt>Onglet</dt><dd>📕 Rey 1926</dd></dl>
-      </article>
-      <article class="sx-src-card">
-        <h3>hakkadictionary.com <small>客家話大辭典</small></h3>
-        <p class="sx-src-full">客家話大辭典（寶安腔）, 陳志明 — version en ligne.</p>
-        <dl><dt>Origine</dt><dd>Interrogé directement par le site (sans IA) : lectures, sens en chinois et mots cités. Seuls les mots parlés 〈…〉
-          sont repris, pas les mots littéraires 〔…〕. Les caractères rares affichés en image par le site sont écartés.</dd>
-          <dt>Notation</dt><dd>Romanisation du dictionnaire, accent de Bao'an (tons 1, 2, 3, 5, 7, 8).</dd>
-          <dt>Onglet</dt><dd>🔎 hakkadictionary.com · suggestions : 🤖 IA</dd></dl>
-      </article>
-    </div>
   </section>
 </div>
 <dialog class="sx-source" id="sx-source" aria-label="Source">

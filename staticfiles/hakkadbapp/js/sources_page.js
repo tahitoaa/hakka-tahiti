@@ -29,7 +29,10 @@
     // The panels this page has (Lectures comparées: correspondances, règles;
     // Dictionnaires: the table only).
     const TABS = [...document.querySelectorAll('[data-sxpanel]')].map((p) => p.dataset.sxpanel);
-    const OLD = { automate: 'correspondances' }; // earlier links keep working
+    // Earlier links keep working: the tabs merged into 🔎 Rechercher (Rey, hakkadictionary.com,
+    // sources en ligne, ℹ️ sources) and into 🔀 Correspondances (règles).
+    const OLD = { automate: 'correspondances', regles: 'correspondances', rey: 'rapide', hakkadictionary: 'rapide',
+                  'en-ligne': 'rapide', sources: 'rapide' };
     function showTab() {
         const hash = OLD[location.hash.slice(1)] || location.hash.slice(1);
         const name = TABS.includes(hash) ? hash : TABS[0];
@@ -37,6 +40,7 @@
         document.querySelectorAll('[data-sxpanel]').forEach((p) => { p.hidden = p.dataset.sxpanel !== name; });
         document.querySelectorAll('[data-sxpanel-note]').forEach((p) => { p.hidden = p.dataset.sxpanelNote !== name; });
         if (data && name === 'correspondances') drawAutomaton();
+        if (location.hash === '#sources' && document.querySelector('.qk-about')) document.querySelector('.qk-about').open = true;
     }
     document.querySelectorAll('[data-sxtab]').forEach((t) => t.addEventListener('click', (e) => {
         e.preventDefault();

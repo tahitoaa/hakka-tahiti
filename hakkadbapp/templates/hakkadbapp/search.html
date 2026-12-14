@@ -357,7 +357,7 @@ document.getElementById('theme-search').addEventListener('input', function () {
   (function () {
     const TABS = ['mots', 'themes', 'expressions', 'caracteres', 'relecture', 'doublons'];
     // The dictionaries moved to the Dictionnaires.
-    if (location.hash === '#dictionnaires') location.replace("{% url 'character_dictionary' %}#rey");
+    if (location.hash === '#dictionnaires') location.replace("{% url 'character_dictionary' %}#rapide");
     const VIEWS = { decoupage: ['expressions', 'decoupage'] };
     const tabs = [...document.querySelectorAll('[data-srtab]')];
     const views = [...document.querySelectorAll('[data-srview]')];
