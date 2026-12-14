@@ -10,8 +10,8 @@
    - ▶ : écouter son .wav ;
    - ✓ Dans une prise : enregistré dans l'audio d'une séance (à découper sur
      la page « Prises ») ; ↺ le décoche.
-   Le parcours (Saisie / Imports & IA) suit l'interrupteur de la page : les
-   entrées du lexique vont avec la Saisie.
+   Tout ce qui est à enregistrer, quelle que soit son origine (getFlux :
+   un filtre Saisie / Imports & IA facultatif, plus utilisé).
    ========================================================================= */
 class RecordSteps {
     static STEPS = { a_enregistrer: 'À enregistrer', prise: 'Prise', pret: 'Prêt' };
@@ -25,14 +25,14 @@ class RecordSteps {
     /** {étape: nombre} pour un parcours. */
     static counts(items, flux) {
         const out = { a_enregistrer: 0, prise: 0, pret: 0 };
-        items.forEach((it) => { if (it.step in out && RecordSteps.fluxOf(it) === flux) out[it.step] += 1; });
+        items.forEach((it) => { if (it.step in out && (!flux || RecordSteps.fluxOf(it) === flux)) out[it.step] += 1; });
         return out;
     }
 
     /** Les éléments d'une étape, d'un parcours et d'un type, qui contiennent le texte cherché. */
     static filter(items, { step, flux, kind = null, query = '' }) {
         const q = String(query || '').trim().toLowerCase();
-        return items.filter((it) => it.step === step && RecordSteps.fluxOf(it) === flux && (!kind || it.kind === kind)
+        return items.filter((it) => it.step === step && (!flux || RecordSteps.fluxOf(it) === flux) && (!kind || it.kind === kind)
             && (!q || [it.hanzi, it.pinyin, it.french, it.english, it.theme, it.source, it.origin]
                 .some((v) => String(v || '').toLowerCase().includes(q))));
     }
@@ -43,7 +43,7 @@ class RecordSteps {
         return { kind: key.slice(0, i), filename: key.slice(i + 1) };
     }
 
-    constructor({ panel, search = null, getFlux = () => 'saisie', onCounts = () => {} }) {
+    constructor({ panel, search = null, getFlux = () => null, onCounts = () => {} }) {
         this.panel = panel;
         this.search = search;
         this.getFlux = getFlux;

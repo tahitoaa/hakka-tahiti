@@ -42,3 +42,9 @@ test("split: the key of an item's audio", () => {
   const R = load();
   assert.deepEqual(JSON.parse(JSON.stringify(R.split("expression|我爱.wav"))), { kind: "expression", filename: "我爱.wav" });
 });
+
+test("no flux: every origin together", () => {
+  const R = load();
+  assert.deepEqual(JSON.parse(JSON.stringify(R.counts(ITEMS, null))), { a_enregistrer: 3, prise: 0, pret: 1 });
+  assert.equal(R.filter(ITEMS, { step: "a_enregistrer", flux: null }).length, 3);
+});

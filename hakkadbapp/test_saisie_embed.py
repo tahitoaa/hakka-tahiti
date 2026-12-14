@@ -33,4 +33,4 @@ class SaisieEmbedTest(TestCase):
         html = self.client.get(reverse("validation")).content.decode()
         self.assertIn("data-saisie-step", html)
         self.assertIn('id="saisie-frame"', html)
-        self.assertIn('id="pf-flux"', html)
+        self.assertNotIn('id="pf-flux"', html)   # un seul parcours, toutes origines
