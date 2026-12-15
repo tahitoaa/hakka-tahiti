@@ -231,7 +231,9 @@ class RecordBoard {
             `<button type="button" role="tab" data-kind-tab="${k}" aria-selected="${this.f.kind === k}">${label} <span class="vt-kinds-n">${kinds[k]}</span></button>`).join('');
         const undeclared = [...this.recorded.values()].filter((r) => !r.session).length;
         this.$('#rb-tools').innerHTML = `
-          <button type="button" class="rec-show-btn" data-tool="start" title="Les lignes affichées une par une, en grand, pour les enregistrer à la suite">🎙 Commencer l’enregistrement</button>
+          <span class="rb-modes-lbl">Enregistrer les lignes affichées :</span>
+          <button type="button" class="rec-show-btn" data-tool="serie" title="Une seule prise pour toute la série (au micro ici, ou sur un enregistreur) : on marque chaque élément lu, puis on déclare la prise">🎧 1. Une prise (série)</button>
+          <button type="button" class="rec-show-btn rb-btn-mot" data-tool="mot" title="Un fichier par élément, au micro ici, envoyé tout de suite">🎙 2. Mot à mot</button>
           <button type="button" class="rec-export-btn" data-tool="names" title="Les noms de fichiers des lignes affichées (onglet et filtres), un par ligne, sans .wav : pour renommer dans Audacity">⤓ Noms (Audacity)</button>
           <button type="button" class="rec-declare-btn" data-tool="declare" ${undeclared ? '' : 'disabled'}
             title="Les éléments cochés ✓, pas encore dans une prise, forment un enregistrement daté à découper dans Audacity">🎧 Déclarer la prise (${undeclared})</button>`;
@@ -279,7 +281,7 @@ class RecordBoard {
         const audio = st === 'covered'
             ? `<span class="rb-cov" title="Lu comme ce mot de la plateforme, qui a un audio : repris dans le zip">≈ ${e(it.homophone)}</span>`
             : `<div class="rb-vers">${this.versionsHtml(it)}${typeof WavRecorder !== 'undefined' && WavRecorder.supported()
-                ? `<button type="button" class="rb-rec" data-rec-row="${i}" title="Enregistrer ma version au micro">● ${(r?.versions || []).some((v) => v.mine) ? 'Refaire' : 'Enregistrer'}</button>` : ''}</div>
+                ? `<button type="button" class="rb-rec" data-rec-row="${i}" title="Mot à mot : enregistrer ma version au micro">● ${(r?.versions || []).some((v) => v.mine) ? 'Refaire' : 'Enregistrer'}</button>` : ''}</div>
               ${inSession ? `<span class="rb-state">🎧 prise${inSession.status === 'processed' ? ' traitée' : ''}</span>` : r && !r.audio ? '<span class="rb-state">✓ coché, à déclarer</span>' : ''}`;
         const lex = it.origin === 'Lexique';
         return `<tr data-i="${i}" data-id="${e(it.id)}">
@@ -448,7 +450,7 @@ class RecordBoard {
             const keep = ev.target.closest('[data-ver-keep]');
             if (keep) { this.version(Number(keep.dataset.verKeep), 'choose').catch((err) => this.toast(err.message, true)); return; }
             const rec = ev.target.closest('[data-rec-row]');
-            if (rec) { this.studioOpen(Number(rec.dataset.recRow), true); return; }
+            if (rec) { this.studioOpen(Number(rec.dataset.recRow), 'mot'); return; }
             if (ev.target.closest('input, button, a, select, .rec-done')) return;
             const tr = ev.target.closest('#rb-rows tr[data-i]');
             if (tr) this.studioOpen(Number(tr.dataset.i));
@@ -475,7 +477,7 @@ class RecordBoard {
     }
 
     tool(name) {
-        if (name === 'start') return this.studioOpen(0);
+        if (name === 'serie' || name === 'mot') return this.studioOpen(0, name);
         if (name === 'names') {
             const names = this.visible().filter((it) => RecordBoard.state(it) !== 'covered').map((it) => it.filename);
             return RecordingSessions.download(RecordingSessions.names(names), `noms-${this.f.kind === 'word' ? 'mots' : 'expressions'}.txt`);
@@ -493,6 +495,36 @@ class RecordBoard {
     }
 
     // ---- 🎙 Le studio : un élément à la fois, en grand (fond sombre, voyant REC) ----
+    //
+    // Deux façons d'enregistrer, choisies en entrant (et affichées en haut) :
+    //  🎧 SÉRIE — une seule prise pour toute la liste : on lit chaque élément puis
+    //     « ✓ Lu → suivant » (il est coché, dans l'ordre de lecture) ; à la fin,
+    //     « Terminer la prise » la déclare (date, nom). L'audio : enregistré ici,
+    //     au micro, et envoyé avec la prise (+ étiquettes pour Audacity) ; ou sur
+    //     un enregistreur à part, à joindre plus tard dans « 🎧 Prises ».
+    //  🎙 MOT À MOT — un fichier par élément : ● Enregistrer / ■ Arrêter, réécouter,
+    //     « ✓ Garder → suivant » ; chaque fichier part tout de suite (ma version).
+
+    static MODES = {
+        serie: { icon: '🎧', name: 'Une prise pour la série', short: 'Prise en série' },
+        mot: { icon: '🎙', name: 'Mot à mot', short: 'Mot à mot' },
+    };
+
+    /** Les étiquettes Audacity (début, fin, nom) d'une prise en série, d'après
+     *  les instants où chaque élément a été marqué « lu » : [{name, t}]. */
+    static labels(marks) {
+        let start = 0;
+        return marks.map((m) => {
+            const line = `${start.toFixed(3)}\t${m.t.toFixed(3)}\t${m.name.replace(/\.wav$/i, '')}`;
+            start = m.t;
+            return line;
+        }).join('\r\n') + (marks.length ? '\r\n' : '');
+    }
+
+    static clock(sec) {
+        const s = Math.floor(sec);
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
 
     studioInit() {
         const dialog = document.getElementById('rec-show');
@@ -500,27 +532,14 @@ class RecordBoard {
         const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } },
             set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* stockage indisponible */ } } };
         this.studio = { dialog, card: document.getElementById('rec-show-card'), micBox: document.getElementById('rec-mic'),
-            list: [], pos: 0, lockedUntil: 0, store };
-        this.mic = { on: store.get('rec-mic') !== 'off', rec: null, devices: [], deviceId: store.get('rec-mic-device') || '',
+            list: [], pos: 0, lockedUntil: 0, store, mode: null };
+        this.mic = { rec: null, devices: [], deviceId: store.get('rec-mic-device') || '',
             phase: 'idle', clip: null, t0: 0, timer: null, error: '', sends: new Map() };
+        this.serie = null;
         this.setTheme(store.get('rec-show-theme') || 'dark');
         const s = this.studio;
-        s.micBox.addEventListener('click', (ev) => {
-            const b = ev.target.closest('[data-mic]');
-            const play = ev.target.closest('[data-play]');
-            if (play) { this.play(play.dataset.play).catch((err) => this.toast(err.message, true)); return; }
-            if (!b) return;
-            const what = b.dataset.mic;
-            if (what === 'go') this.micToggle();
-            if (what === 'keep') this.micKeep();
-            if (what === 'redo') { this.micDiscard(); this.micToggle(); }
-            if (what === 'open') this.micOpen();
-            if (what === 'retry') {
-                const failed = this.mic.sends.get(this.studioItem()?.key);
-                if (failed?.clip) this.micSend(failed.it, failed.clip);
-                this.micRender();
-            }
-        });
+        s.micBox.addEventListener('click', (ev) => this.panelClick(ev));
+        s.micBox.addEventListener('submit', (ev) => { ev.preventDefault(); this.serieDeclare(ev.target).catch((err) => this.toast(err.message, true)); });
         s.micBox.addEventListener('change', (ev) => {
             if (!ev.target.matches('[data-mic-device]')) return;
             this.mic.deviceId = ev.target.value;
@@ -529,34 +548,36 @@ class RecordBoard {
         });
         s.card.addEventListener('click', (ev) => {
             const play = ev.target.closest('[data-play]');
-            if (play) this.play(play.dataset.play).catch((err) => this.toast(err.message, true));
+            if (play) { this.play(play.dataset.play).catch((err) => this.toast(err.message, true)); return; }
+            const pick = ev.target.closest('[data-mode]');
+            if (pick) this.studioMode(pick.dataset.mode, pick.dataset.where || '');
         });
-        dialog.addEventListener('close', () => { this.micClose(); this.render(); this.changed(); });
+        dialog.addEventListener('cancel', (ev) => { if (!this.studioCanLeave()) ev.preventDefault(); });
+        dialog.addEventListener('close', () => { this.micClose(); this.serie = null; this.render(); this.changed(); });
         dialog.addEventListener('click', (ev) => {
             const b = ev.target.closest('[data-show]');
-            if (!b) return;
+            if (!b || b.disabled) return;
             const what = b.dataset.show;
-            if (what === 'close') { dialog.close(); return; }
-            if (what === 'mic') { this.micSet(!this.mic.on); return; }
+            if (what === 'close') { if (this.studioCanLeave()) dialog.close(); return; }
+            if (what === 'mode') { if (this.studioCanLeave()) { this.micClose(); this.serie = null; s.mode = null; this.studioRender(); } return; }
             if (what === 'theme') { this.setTheme(dialog.dataset.theme === 'light' ? 'dark' : 'light'); return; }
-            if (what === 'done') {
-                if (b.disabled) return;
-                const it = this.studioItem();
-                b.disabled = true;
-                this.toggleDone(it, !it.rec).then(() => this.studioRender())
-                    .catch((err) => this.toast(err.message, true)).finally(() => { b.disabled = false; });
-                return;
-            }
+            if (what === 'done') { this.serieRead(); return; }
             if (ev.detail <= 1) this.studioMove(Number(what));   // detail 2+ : le même double clic
         });
         document.addEventListener('keydown', (ev) => {
-            if (!dialog.open || ev.repeat) return;
-            if (ev.target.closest('select, audio')) return;
-            if (this.mic.on && ev.key === ' ') { ev.preventDefault(); if (this.mic.phase === 'review') this.micDiscard(); this.micToggle(); return; }
-            if (this.mic.on && ev.key === 'Enter' && this.mic.phase === 'review') { ev.preventDefault(); this.micKeep(); return; }
-            if (ev.key === 'ArrowRight' || ev.key === ' ') { ev.preventDefault(); this.studioMove(1); }
+            if (!dialog.open || ev.repeat || !s.mode) return;
+            if (ev.target.closest('select, audio, input, textarea')) return;
+            if (s.mode === 'mot') {
+                if (ev.key === ' ') { ev.preventDefault(); if (this.mic.phase === 'review') this.micDiscard(); this.micToggle(); return; }
+                if (ev.key === 'Enter' && this.mic.phase === 'review') { ev.preventDefault(); this.micKeep(); return; }
+            } else if (ev.key === 'Enter' || ev.key === ' ') {
+                if (ev.target.closest('button') && ev.key === 'Enter') return;
+                ev.preventDefault();
+                this.serieRead();
+                return;
+            }
+            if (ev.key === 'ArrowRight') { ev.preventDefault(); this.studioMove(1); }
             if (ev.key === 'ArrowLeft') { ev.preventDefault(); this.studioMove(-1); }
-            if (ev.key === 'Enter' && !ev.target.closest('button') && !this.mic.on) { ev.preventDefault(); dialog.querySelector('[data-show="done"]').click(); }
         });
         let x0 = null;
         s.card.addEventListener('touchstart', (ev) => { x0 = ev.touches[0].clientX; }, { passive: true });
@@ -566,6 +587,19 @@ class RecordBoard {
             x0 = null;
             if (Math.abs(dx) > 60) this.studioMove(dx < 0 ? 1 : -1);
         });
+    }
+
+    /** Quitter le studio ou changer de mode : une prise en série en cours (ou
+     *  enregistrée, pas encore déclarée) serait perdue. */
+    studioCanLeave() {
+        const sr = this.serie;
+        if (sr && (sr.recording || sr.clip || sr.keys.length) && !sr.declared) {
+            return confirm(sr.recording || sr.clip
+                ? 'La prise en cours n’est pas déclarée : son enregistrement sera perdu. Quitter quand même ?'
+                : `${sr.keys.length} élément(s) marqué(s) lu(s) restent cochés, à déclarer plus tard (bouton « Déclarer la prise »). Quitter ?`);
+        }
+        if (this.mic.phase === 'recording') return confirm('Un enregistrement est en cours : il sera perdu. Quitter ?');
+        return true;
     }
 
     setTheme(name) {
@@ -581,39 +615,106 @@ class RecordBoard {
         return this.studio.list[this.studio.pos];
     }
 
-    /** Le studio sur les lignes affichées (sauf les homophones), à partir de la ligne i. */
-    studioOpen(i = 0, withMic = false) {
+    /** Le studio sur les lignes affichées (sauf les homophones), à partir de la
+     *  ligne i ; mode : 'serie', 'mot', ou null (on le choisit en entrant). */
+    studioOpen(i = 0, mode = null) {
         const s = this.studio;
         if (!s) return;
         const rows = (this.shown || []).filter((it) => RecordBoard.state(it) !== 'covered');
         if (!rows.length) { this.toast('Aucune ligne à enregistrer avec ces filtres.', true); return; }
         s.list = rows;
         s.pos = Math.max(0, rows.indexOf(this.shown[i]));
-        if (withMic && !this.mic.on) this.micSet(true);
-        this.studioRender();
+        s.mode = null;
+        this.serie = null;
         if (!s.dialog.open) s.dialog.showModal();
-        if (this.mic.on && !this.mic.rec?.stream) this.micOpen();
+        if (mode) this.studioMode(mode); else this.studioRender();
+    }
+
+    studioMode(mode, where = '') {
+        const s = this.studio;
+        if (mode === 'serie' && !where) {
+            // Une prise en série : au micro ici, ou sur un enregistreur à part.
+            s.mode = 'serie-where';
+            return this.studioRender();
+        }
+        s.mode = mode;
+        s.store.set('rec-mode', mode);
+        if (mode === 'serie') {
+            this.serie = { where, keys: [], marks: [], recording: false, clip: null, declared: false, sending: '' };
+            // On démarre sur le premier élément qui n'est pas déjà dans une prise.
+            const free = this.serieFree(s.pos);
+            s.pos = free >= 0 ? free : Math.max(0, this.serieFree(0));
+        }
+        if (mode === 'mot' || where === 'ici') this.micOpen();
+        return this.studioRender();
     }
 
     studioMove(step) {
         const s = this.studio;
         const now = Date.now();
-        if (now < s.lockedUntil) return;
+        if (now < s.lockedUntil || !s.mode || s.mode === 'serie-where') return;
         const next = Math.min(s.list.length - 1, Math.max(0, s.pos + step));
         if (next === s.pos || this.mic.phase === 'recording') return;
         if (this.mic.phase === 'review') this.micDiscard();
-        s.lockedUntil = now + 450;
+        s.lockedUntil = now + 350;
         s.pos = next;
         s.card.classList.add('is-changing');
         setTimeout(() => { this.studioRender(); s.card.classList.remove('is-changing'); }, 120);
     }
 
+    /** L'écran d'entrée : les deux façons d'enregistrer. */
+    chooserHtml() {
+        const n = this.studio.list.length;
+        const mic = typeof WavRecorder !== 'undefined' && WavRecorder.supported();
+        if (this.studio.mode === 'serie-where') {
+            return `<div class="rec-modes"><h3 class="rec-modes-title">🎧 Une prise pour la série — où enregistrez-vous ?</h3>
+              <button type="button" class="rec-mode" data-mode="serie" data-where="ici" ${mic ? '' : 'disabled'}>
+                <b>🔴 Ici, au micro de cet appareil</b>
+                <span>Un seul enregistrement pour toute la série, en ligne. Lisez chaque élément puis « ✓ Lu → suivant ».
+                  À la fin, « Terminer la prise » : elle est déclarée et son audio envoyé, avec les étiquettes pour Audacity.</span>
+                ${mic ? '' : '<span class="rec-mic-err">Ce navigateur ne sait pas enregistrer le micro.</span>'}</button>
+              <button type="button" class="rec-mode" data-mode="serie" data-where="apart">
+                <b>📼 Sur un enregistreur à part</b>
+                <span>L'enregistreur tourne pendant que vous lisez ; ici, « ✓ Lu → suivant » coche chaque élément dans l'ordre.
+                  À la fin, « Terminer la prise » la déclare ; le fichier se joint plus tard dans « 🎧 Prises ».</span></button>
+              <button type="button" class="rec-mode-back" data-mode="">← Retour</button></div>`;
+        }
+        return `<div class="rec-modes"><h3 class="rec-modes-title">Comment enregistrer ces ${n} élément${n > 1 ? 's' : ''} ?</h3>
+          <button type="button" class="rec-mode" data-mode="serie">
+            <b>🎧 1. Une prise pour toute la série</b>
+            <span>Un seul fichier audio pour la liste. On lit les éléments à la suite et on marque chacun « lu » ;
+              à la fin on déclare la prise (date, nom) : elle se découpe ensuite dans Audacity, avec les noms dans l'ordre.
+              Au micro ici, ou sur un enregistreur (fichier importé plus tard).</span></button>
+          <button type="button" class="rec-mode" data-mode="mot" ${mic ? '' : 'disabled'}>
+            <b>🎙 2. Mot à mot</b>
+            <span>Un fichier par élément, enregistré ici au micro : ● Enregistrer, ■ Arrêter, réécouter, « ✓ Garder → suivant ».
+              Chaque fichier est envoyé tout de suite (votre version ; chacun peut déposer la sienne). Rien à découper.</span>
+            ${mic ? '' : '<span class="rec-mic-err">Ce navigateur ne sait pas enregistrer le micro.</span>'}</button></div>`;
+    }
+
     studioRender() {
         const s = this.studio;
         const e = RecordBoard.escape;
+        const mode = s.mode;
+        const choosing = !mode || mode === 'serie-where';
+        const sr = this.serie;
+        s.dialog.dataset.mode = choosing ? 'choose' : mode;
+        const m = RecordBoard.MODES[mode];
+        const modeBtn = s.dialog.querySelector('[data-show="mode"]');
+        modeBtn.hidden = choosing;
+        modeBtn.disabled = !!(sr?.recording || this.mic.phase === 'recording');
+        s.dialog.querySelector('.rec-show-nav').hidden = choosing;
+        s.micBox.hidden = choosing;
+        if (choosing) {
+            document.getElementById('rec-show-count').innerHTML = '<span class="rec-hide-sm">Enregistrer · </span><b>choisir le mode</b>';
+            s.card.innerHTML = this.chooserHtml();
+            return;
+        }
+        const live = mode === 'mot' ? this.mic.phase === 'recording' : sr?.recording;
+        const where = mode === 'serie' ? (sr.where === 'ici' ? ' · 🔴 micro ici' : ' · 📼 enregistreur') : '';
+        document.getElementById('rec-show-count').innerHTML = `<span class="rec-modebadge rec-modebadge-${mode}">${m.icon} ${m.short}${where}</span>
+            ${live ? '<span class="rec-live">REC</span>' : ''}<b>${s.pos + 1} / ${s.list.length}</b>`;
         const it = this.studioItem();
-        document.getElementById('rec-show-count').innerHTML = `<span class="rec-live">REC</span><span class="rec-hide-sm">${
-            it.kind === 'word' ? 'Mots' : 'Expressions'} · </span><b>${s.pos + 1} / ${s.list.length}</b>`;
         const main = it.kind === 'word'
             ? `<div class="hanzi rec-show-hanzi">${e(it.hanzi)}</div><div class="rec-show-pinyin">${e(RecordBoard.tones(it.pinyin))}</div>`
             : `<div class="rec-furigana">${RecordBoard.furigana(it.hanzi, it.pinyin).map(([c, y]) => `<ruby class="hanzi">${e(c)}<rt>${e(RecordBoard.tones(y))}</rt></ruby>`).join('')}</div>`;
@@ -623,33 +724,233 @@ class RecordBoard {
         s.card.innerHTML = `${main}<div class="rec-show-french">${e(it.french)}</div>${example}
             <div class="rec-show-meta">${it.theme ? `${e(it.theme)} · ` : ''}<span class="rec-file">${e(it.filename)}</span> · ${e(it.origin)}</div>
             ${others.length ? `<div class="rec-show-vers">Déjà enregistré par : ${this.versionsHtml({ rec: { versions: others } }, true)}</div>` : ''}`;
-        const isDone = !!it.rec;
+        // Série : « ✓ Lu → suivant » ; mot à mot : le panneau du micro (le bouton est caché).
         const done = s.dialog.querySelector('[data-show="done"]');
-        done.setAttribute('aria-pressed', String(isDone));
-        done.disabled = !!it.rec?.session;
-        done.innerHTML = it.rec?.session ? '🎧 Dans une prise déclarée' : isDone ? '✓ Enregistré <small>· toucher pour annuler</small>' : '● Marquer comme enregistré';
+        const read = mode === 'serie' && sr.keys.includes(it.key);
+        const elsewhere = it.rec?.session && !read;
+        done.setAttribute('aria-pressed', String(read));
+        done.disabled = mode !== 'serie' || !!elsewhere || sr.declared || !!sr.clip || (sr.where === 'ici' && !sr.recording);
+        done.innerHTML = sr?.declared ? '✓ Prise déclarée <small>· « ⇄ Changer de mode » pour une nouvelle</small>'
+            : elsewhere ? '🎧 Déjà dans une prise déclarée'
+            : read ? `✓ Lu <small>· n° ${sr.keys.indexOf(it.key) + 1} de la prise</small>`
+                : sr && sr.where === 'ici' && !sr.recording && !sr.clip ? '● Démarrez d’abord la prise (en bas)'
+                    : `✓ Lu${s.pos < s.list.length - 1 ? ' → suivant' : ''} <small>(Entrée)</small>`;
         const next = s.dialog.querySelector('[data-show="1"]');
-        next.textContent = isDone ? 'Suivant →' : 'Passer →';
-        next.classList.toggle('is-next', isDone);
-        s.dialog.querySelector('[data-show="-1"]').disabled = s.pos === 0;
-        next.disabled = s.pos === s.list.length - 1;
-        this.micRender();
+        next.textContent = 'Passer →';
+        next.classList.remove('is-next');
+        s.dialog.querySelector('[data-show="-1"]').disabled = s.pos === 0 || this.mic.phase === 'recording';
+        next.disabled = s.pos === s.list.length - 1 || this.mic.phase === 'recording';
+        this.panelRender();
     }
 
-    // 🎙 Micro : ● Enregistrer / ■ Arrêter (Espace), réécouter, puis « ✓ Garder →
-    // suivant » (Entrée) ou « ↺ Refaire ». Le .wav part en arrière-plan pendant
-    // qu'on enregistre le suivant ; un envoi raté se réessaie.
-
-    micSet(on) {
-        this.mic.on = on;
-        this.studio.store.set('rec-mic', on ? 'on' : 'off');
-        if (on) this.micOpen(); else this.micClose();
-        this.micRender();
+    panelRender() {
+        if (this.studio.mode === 'mot') return this.micRender();
+        if (this.studio.mode === 'serie') return this.serieRender();
+        return null;
     }
+
+    panelClick(ev) {
+        const play = ev.target.closest('[data-play]');
+        if (play) { this.play(play.dataset.play).catch((err) => this.toast(err.message, true)); return; }
+        const b = ev.target.closest('[data-mic], [data-serie]');
+        if (!b) return;
+        if (b.dataset.serie) return this.serieAction(b.dataset.serie);
+        const what = b.dataset.mic;
+        if (what === 'go') this.micToggle();
+        if (what === 'keep') this.micKeep();
+        if (what === 'redo') { this.micDiscard(); this.micToggle(); }
+        if (what === 'open') this.micOpen();
+        if (what === 'retry') {
+            const failed = this.mic.sends.get(this.studioItem()?.key);
+            if (failed?.clip) this.micSend(failed.it, failed.clip);
+            this.micRender();
+        }
+        return null;
+    }
+
+    // ---- 🎧 Série : une prise pour toute la liste ----
+
+    /** « ✓ Lu → suivant » : l'élément est coché (dans l'ordre de lecture), son
+     *  instant noté (étiquettes Audacity), puis le suivant. */
+    /** Série : l'indice du prochain élément (à partir de i) qui n'est ni dans
+     *  une autre prise déclarée, ni déjà lu (deux ajouts du même fichier) ; -1
+     *  s'il n'y en a plus. */
+    serieFree(i) {
+        const list = this.studio.list;
+        const read = this.serie?.keys || [];
+        for (let k = i; k < list.length; k++) if (!list[k].rec?.session && !read.includes(list[k].key)) return k;
+        return -1;
+    }
+
+    async serieRead() {
+        const s = this.studio;
+        const sr = this.serie;
+        const it = this.studioItem();
+        const done = s.dialog.querySelector('[data-show="done"]');
+        if (s.mode !== 'serie' || done.disabled || !it) return;
+        if (!sr.keys.includes(it.key)) {
+            sr.keys.push(it.key);
+            sr.marks.push({ name: it.filename, t: sr.recording ? this.mic.rec.elapsed : 0 });
+            if (!it.rec) {
+                this.toggleDone(it, true).catch((err) => {
+                    sr.keys = sr.keys.filter((k) => k !== it.key);
+                    sr.marks = sr.marks.filter((m) => m.name !== it.filename);
+                    this.toast(err.message, true);
+                    this.studioRender();
+                });
+            }
+        }
+        const next = this.serieFree(s.pos + 1);
+        if (next >= 0) { s.lockedUntil = 0; this.studioMove(next - s.pos); } else this.studioRender();
+    }
+
+    serieAction(what) {
+        const sr = this.serie;
+        if (what === 'start') {
+            if (!this.mic.rec?.stream) return;
+            this.player.pause();
+            this.mic.rec.start();
+            sr.recording = true;
+            sr.started = Date.now();
+            clearInterval(this.mic.timer);
+            this.mic.timer = setInterval(() => {
+                const t = this.studio.micBox.querySelector('[data-serie-time]');
+                if (t && this.mic.rec) t.textContent = RecordBoard.clock(this.mic.rec.elapsed);
+            }, 250);
+            this.studioRender();
+        } else if (what === 'finish') {
+            if (sr.recording) {
+                clearInterval(this.mic.timer);
+                const clip = this.mic.rec.stop();
+                sr.recording = false;
+                sr.clip = { ...clip, url: URL.createObjectURL(clip.blob) };
+            }
+            sr.finishing = true;
+            this.studioRender();
+        } else if (what === 'continue') {
+            sr.finishing = false;
+            this.studioRender();
+        } else if (what === 'wav' && sr.clip) {
+            this.downloadBlob(sr.clip.blob, `prise-${new Date().toISOString().slice(0, 10)}.wav`);
+        } else if (what === 'labels') {
+            RecordingSessions.download(RecordBoard.labels(sr.marks), `etiquettes-${new Date().toISOString().slice(0, 10)}.txt`);
+        } else if (what === 'names') {
+            RecordingSessions.download(RecordingSessions.names(sr.marks.map((m) => m.name)), `noms-prise-${new Date().toISOString().slice(0, 10)}.txt`);
+        } else if (what === 'prises') {
+            this.studio.dialog.close();
+            if (this.embedded) this.onView?.('prises', true); else this.show('prises');
+        }
+        return null;
+    }
+
+    downloadBlob(blob, name) {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+
+    /** La prise déclarée avec les éléments lus, dans l'ordre ; enregistrée ici :
+     *  son audio est envoyé et joint à la prise. */
+    async serieDeclare(form) {
+        const sr = this.serie;
+        if (!sr.keys.length) throw new Error('Aucun élément marqué « lu ».');
+        const button = form.querySelector('[type="submit"]');
+        button.disabled = true;
+        try {
+            const { session } = await this.post('/api/a-enregistrer/prises', { recorded_on: form.elements.recorded_on.value,
+                label: form.elements.label.value, notes: form.elements.notes.value, items: sr.keys });
+            sr.declared = session;
+            this.sessions = [session, ...this.sessions];
+            if (sr.clip) {
+                sr.sending = 'envoi';
+                this.serieRender();
+                try {
+                    const { upload } = await this.post(`/api/a-enregistrer/prises/${session.id}/envoi`, {});
+                    await RecordBoard.put(upload.url, sr.clip.blob, (p) => {
+                        const el = this.studio.micBox.querySelector('[data-serie-progress]');
+                        if (el) el.textContent = `${Math.round(p * 100)} %`;
+                    });
+                    const name = `prise-${session.recorded_on}${session.label ? `-${session.label}` : ''}.wav`;
+                    await this.post(`/api/a-enregistrer/prises/${session.id}`,
+                        { audio: { path: upload.path, name, size: sr.clip.blob.size, seconds: sr.clip.seconds } });
+                    sr.sending = 'ok';
+                } catch (err) {
+                    sr.sending = `raté : ${err.message}`;
+                }
+            }
+            this.toast(`Prise du ${new Date(`${session.recorded_on}T12:00:00`).toLocaleDateString('fr-FR')} déclarée : ${session.items.length} élément(s)`);
+            this.changed();
+        } finally {
+            button.disabled = false;
+            this.studioRender();
+        }
+    }
+
+    serieRender() {
+        const box = this.studio.micBox;
+        const sr = this.serie;
+        const e = RecordBoard.escape;
+        const n = sr.keys.length;
+        const read = `<span>${n} élément${n > 1 ? 's' : ''} lu${n > 1 ? 's' : ''}</span>`;
+        if (sr.declared) {
+            const x = sr.declared;
+            const sent = !sr.clip ? '📼 Joignez le fichier de l’enregistreur dans « 🎧 Prises » (📎 Joindre des .wav), quand vous l’aurez.'
+                : sr.sending === 'ok' ? '<span class="rec-mic-ok">✓ Audio de la prise envoyé.</span>'
+                    : sr.sending === 'envoi' ? '⤒ Envoi de l’audio… <span data-serie-progress></span>'
+                        : `<span class="rec-mic-err">✕ Envoi ${e(sr.sending)}</span> — téléchargez le .wav et joignez-le dans « 🎧 Prises ».`;
+            box.innerHTML = `<div class="rec-mic-line"><span class="rec-mic-ok">✓ Prise déclarée : ${e(x.label || 'sans nom')} (${x.items.length} élément${x.items.length > 1 ? 's' : ''})</span></div>
+              <div class="rec-mic-line">${sent}</div>
+              <div class="rec-mic-line">${sr.clip ? '<button type="button" class="rec-mic-redo" data-serie="wav">⤓ .wav</button>' : ''}
+                ${sr.marks.some((m) => m.t) ? '<button type="button" class="rec-mic-redo" data-serie="labels" title="Étiquettes pour Audacity (Fichier › Importer › Étiquettes) : chaque élément à son instant">⤓ Étiquettes Audacity</button>' : ''}
+                <button type="button" class="rec-mic-redo" data-serie="names">⤓ Noms</button>
+                <button type="button" class="rec-mic-keep" data-serie="prises">Voir dans 🎧 Prises</button></div>`;
+            return;
+        }
+        if (sr.finishing) {
+            const d = new Date();
+            const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            box.innerHTML = `${sr.clip ? `<audio controls src="${sr.clip.url}"></audio>
+                <div class="rec-mic-line"><span>${RecordBoard.clock(sr.clip.seconds)}</span>${sr.clip.peak > 0.98 ? '<span class="rec-mic-warn">⚠ Saturé par endroits.</span>' : ''}
+                  <button type="button" class="rec-mic-redo" data-serie="wav" title="Une copie sur cet appareil, par sécurité">⤓ .wav</button></div>` : ''}
+              <form class="rec-serie-form">
+                <p class="rec-mic-line">🎧 Déclarer la prise : ${n} élément${n > 1 ? 's' : ''} dans l'ordre de lecture${sr.clip ? ', avec son audio' : ''}.</p>
+                <label>Date <input type="date" name="recorded_on" required value="${today}"></label>
+                <label>Nom <input name="label" maxlength="200" placeholder="ex. Prise 1, ou le nom du fichier de l’enregistreur"></label>
+                <label>Remarque <input name="notes" maxlength="2000" placeholder="facultatif : micro, lieu, qui parle…"></label>
+                <div class="rec-mic-line"><button type="submit" class="rec-mic-keep" ${n ? '' : 'disabled'}>🎧 Déclarer la prise</button>
+                  ${sr.clip ? '' : '<button type="button" class="rec-mic-redo" data-serie="continue">← Continuer à lire</button>'}</div>
+              </form>`;
+            return;
+        }
+        if (sr.where === 'apart') {
+            box.innerHTML = `<div class="rec-mic-line">📼 L'enregistreur tourne : lisez, puis « ✓ Lu → suivant ». ${read}</div>
+              <div class="rec-mic-line"><button type="button" class="rec-mic-go is-serie" data-serie="finish" ${n ? '' : 'disabled'}>■ Terminer la prise</button></div>`;
+            return;
+        }
+        const mic = this.mic;
+        const devices = mic.devices.length > 1 && !sr.recording ? `<select data-mic-device aria-label="Micro">${mic.devices.map((d, i) =>
+            `<option value="${e(d.deviceId)}"${d.deviceId === mic.deviceId || (!mic.deviceId && i === 0) ? ' selected' : ''}>${e(d.label || `Micro ${i + 1}`)}</option>`).join('')}</select>`
+            : `<span>🎙 ${e(mic.rec?.label || 'micro')}</span>`;
+        if (mic.error) {
+            box.innerHTML = `<div class="rec-mic-line rec-mic-err">${e(mic.error)} <button type="button" class="rec-mic-redo" data-mic="open">Réessayer</button></div>`;
+            return;
+        }
+        box.innerHTML = `<div class="rec-mic-line">${devices}<span class="rec-meter"><i></i></span>${read}</div>
+          <div class="rec-mic-line">${sr.recording
+            ? `<span class="rec-serie-time">● <span data-serie-time>${RecordBoard.clock(mic.rec?.elapsed || 0)}</span></span>
+               <button type="button" class="rec-mic-go is-on" data-serie="finish">■ Terminer la prise</button>`
+            : `<button type="button" class="rec-mic-go" data-serie="start" ${mic.rec?.stream ? '' : 'disabled'}>● Démarrer la prise</button>`}</div>`;
+    }
+
+    // ---- 🎙 Mot à mot : ● Enregistrer / ■ Arrêter (Espace), réécouter, puis
+    // « ✓ Garder → suivant » (Entrée) ou « ↺ Refaire ». Le .wav part en
+    // arrière-plan pendant qu'on enregistre le suivant ; un envoi raté se réessaie.
 
     async micOpen() {
         const mic = this.mic;
-        if (typeof WavRecorder === 'undefined' || !WavRecorder.supported()) { mic.error = 'Ce navigateur ne sait pas enregistrer le micro.'; return this.micRender(); }
+        if (typeof WavRecorder === 'undefined' || !WavRecorder.supported()) { mic.error = 'Ce navigateur ne sait pas enregistrer le micro.'; return this.panelRender(); }
         try {
             mic.error = '';
             mic.rec = mic.rec || new WavRecorder({ onLevel: (p) => this.micLevel(p) });
@@ -659,7 +960,7 @@ class RecordBoard {
             if (mic.deviceId) { mic.deviceId = ''; this.studio.store.set('rec-mic-device', ''); return this.micOpen(); }   // micro débranché
             mic.error = err.name === 'NotAllowedError' ? 'Micro refusé : autorisez-le pour ce site (icône à gauche de l’adresse).' : `Micro indisponible : ${err.message}`;
         }
-        return this.micRender();
+        return this.panelRender();
     }
 
     micLevel(peak) {
@@ -697,7 +998,7 @@ class RecordBoard {
             const clip = mic.rec.stop();
             mic.clip = { ...clip, url: URL.createObjectURL(clip.blob), it: this.studioItem() };
             mic.phase = 'review';
-            this.micRender();
+            this.studioRender();
             this.studio.micBox.querySelector('audio')?.play().catch(() => {});
             return;
         }
@@ -710,7 +1011,7 @@ class RecordBoard {
             const t = this.studio.micBox.querySelector('[data-mic-time]');
             if (t) t.textContent = RecordBoard.secs((Date.now() - mic.t0) / 1000);
         }, 100);
-        this.micRender();
+        this.studioRender();
     }
 
     static secs(n) {
@@ -742,10 +1043,7 @@ class RecordBoard {
         const mic = this.mic;
         const e = RecordBoard.escape;
         const box = s.micBox;
-        s.dialog.querySelector('[data-show="mic"]').setAttribute('aria-pressed', String(mic.on));
-        box.hidden = !mic.on;
-        s.dialog.dataset.mic = mic.on ? 'on' : 'off';
-        if (!mic.on || !s.list.length) return;
+        if (s.mode !== 'mot' || !s.list.length) return;
         const it = this.studioItem();
         const sending = mic.sends.get(it.key);
         const mine = (it.rec?.versions || []).find((v) => v.mine);

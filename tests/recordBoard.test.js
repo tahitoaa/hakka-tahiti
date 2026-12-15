@@ -55,3 +55,10 @@ test("applyRecorded: coché, une version, décoché", () => {
   assert.equal(it.step, "a_enregistrer");
   assert.equal(it.rec, null);
 });
+
+test("labels: étiquettes Audacity d'une prise en série (début, fin, nom sans .wav)", () => {
+  const R = load();
+  assert.equal(R.labels([{ name: "bu3.wav", t: 2.5 }, { name: "我爱.wav", t: 5 }]), "0.000\t2.500\tbu3\r\n2.500\t5.000\t我爱\r\n");
+  assert.equal(R.labels([]), "");
+  assert.equal(R.clock(125.7), "02:05");
+});

@@ -99,13 +99,20 @@ class WavRecorder {
         }
         if (this.recording) {
             this.chunks.push(samples);
+            this.length += samples.length;
             if (peak > this.peak) this.peak = peak;
         }
         if (this.onLevel) this.onLevel(peak);
     }
 
+    /** Secondes enregistrées depuis start(). */
+    get elapsed() {
+        return (this.length || 0) / this.sampleRate;
+    }
+
     start() {
         this.chunks = [];
+        this.length = 0;
         this.peak = 0;
         this.recording = true;
     }

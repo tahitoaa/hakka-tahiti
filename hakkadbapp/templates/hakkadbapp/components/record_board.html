@@ -72,7 +72,7 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   .rec-show-done small { font-weight: 500; opacity: 0.8; }
   .rec-show-head-tools { display: flex; align-items: center; gap: 0.35rem; }
   #rec-show-count { white-space: nowrap; }
-  .rec-show[data-mic="on"] .rec-show-done { display: none; }   /* « ✓ Garder » coche déjà l'élément */
+  .rec-show[data-mode="mot"] .rec-show-done { display: none; }   /* mot à mot : « ✓ Garder » coche déjà l'élément */
   @media (max-width: 480px) { .rec-hide-sm { display: none; } .rec-live { margin-right: 0.35rem; } }
   .rec-show-theme[aria-pressed="true"] { background: #7F1D1D; border-color: #ef4444; color: #fff; }
   .rec-show-theme small { font-size: 0.65rem; text-transform: uppercase; letter-spacing: .05em; opacity: 0.8; }
@@ -211,6 +211,37 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   .rb-tabs a[aria-current="page"] { background: #fff; color: #9B1C1C; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
   .rb-n { min-width: 1.3rem; padding: 0 0.35rem; border-radius: 9999px; background: #E9E0D3; color: #544D45; font-size: 0.72rem; line-height: 1.3rem; text-align: center; }
   .rec-show [hidden] { display: none !important; }
+  /* Les deux façons d'enregistrer : l'écran de choix, le badge du mode en haut. */
+  .rec-modes { display: grid; gap: 0.75rem; width: 100%; max-width: 44rem; text-align: left; }
+  .rec-modes-title { font-size: 1.3rem; font-weight: 800; text-align: center; margin-bottom: 0.25rem; }
+  .rec-mode { display: grid; gap: 0.35rem; padding: 1rem 1.1rem; border-radius: 0.9rem; border: 2px solid #4A413A; background: #2A2420;
+              color: #E8DFD2; text-align: left; cursor: pointer; }
+  .rec-mode:hover:not(:disabled), .rec-mode:focus-visible { border-color: #FFBE3B; }
+  .rec-mode:disabled { opacity: 0.45; cursor: default; }
+  .rec-mode b { font-size: 1.2rem; color: #fff; }
+  .rec-mode span { font-size: 0.92rem; line-height: 1.45; color: #C9BEB0; }
+  .rec-mode-back { justify-self: start; min-height: 2.5rem; padding: 0 1rem; border-radius: 0.6rem; border: 1px solid #4A413A; color: #D9CFC2; background: transparent; }
+  .rec-show[data-theme="light"] .rec-mode { background: #fff; border-color: #DDD0BD; color: #3D3630; }
+  .rec-show[data-theme="light"] .rec-mode b { color: #261F1C; }
+  .rec-show[data-theme="light"] .rec-mode span { color: #544D45; }
+  .rec-show[data-theme="light"] .rec-mode-back { border-color: #DDD0BD; color: #544D45; }
+  .rec-modebadge { display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 0.5rem; padding: 0.15rem 0.65rem; border-radius: 9999px;
+                   font-size: 0.8rem; font-weight: 800; white-space: nowrap; }
+  .rec-modebadge-serie { background: #1E3A5F; color: #BFDBFE; }
+  .rec-modebadge-mot { background: #3A1414; color: #FCA5A5; }
+  .rec-show[data-theme="light"] .rec-modebadge-serie { background: #DBEAFE; color: #1E3A8A; }
+  .rec-show[data-theme="light"] .rec-modebadge-mot { background: #FEE2E2; color: #B91C1C; }
+  .rec-show[data-mode="serie"] .rec-show-done { background: #1D4ED8; border-color: #1D4ED8; }
+  .rec-show[data-mode="serie"] .rec-show-done[aria-pressed="true"] { background: #0F2E24; border-color: #10b981; color: #6EE7B7; }
+  .rec-show .rec-show-done:disabled { opacity: 0.5; }
+  .rec-serie-time { font-variant-numeric: tabular-nums; font-size: 1.4rem; font-weight: 800; color: #FCA5A5; }
+  .rec-mic-go.is-serie { border-color: #60A5FA; background: #1D4ED8; }
+  .rec-serie-form { display: grid; gap: 0.5rem; width: 100%; max-width: 32rem; }
+  .rec-serie-form label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; }
+  .rec-serie-form input { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 0.45rem; border: 1px solid #4A413A; background: #2A2420; color: #F5EFE6; }
+  .rec-show[data-theme="light"] .rec-serie-form input { background: #fff; border-color: #DDD0BD; color: #261F1C; }
+  .rb-modes-lbl { font-size: 0.85rem; font-weight: 600; color: #544D45; }
+  .rec-show-btn.rb-btn-mot { background: #9B1C1C; }
   /* Les versions dans le studio. */
   .rec-show-vers { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; font-size: 0.85rem; }
 </style>
@@ -252,11 +283,13 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
     <details class="help-tip"><summary aria-label="Aide : enregistrer">ⓘ Aide</summary><div>
       Les entrées du lexique sans audio d'abord, puis les ajouts validés. Nom de fichier attendu : le pinyin avec les tons en chiffres
       pour un mot, les caractères pour une expression.
-      <b>Au micro</b> : « 🎙 Commencer l'enregistrement » (ou une ligne) ouvre le studio, un élément à la fois ; Espace enregistre et
-      arrête, Entrée garde et passe au suivant. Chacun dépose <b>sa</b> version (une par élément ; la refaire la remplace), en même
-      temps que les autres ; tout membre connecté peut les écouter. ★ : la version retenue pour le zip e-reo (un éditeur la choisit,
-      sinon la plus récente).
-      <b>Sur un enregistreur</b> : cochez ✓ ce qui est enregistré, puis « 🎧 Déclarer la prise » : elle passe dans « Prises », avec
+      Deux façons d'enregistrer : <b>🎧 1. Une prise (série)</b> — un seul fichier pour toute la liste, au micro ici ou sur un
+      enregistreur à part : on marque chaque élément « ✓ Lu », puis « Terminer la prise » la déclare (date, nom) ; enregistrée ici,
+      son audio est envoyé avec elle (et les étiquettes Audacity se téléchargent) ; sinon, le fichier se joint plus tard dans
+      « 🎧 Prises ». <b>🎙 2. Mot à mot</b> — un fichier par élément, au micro ici, envoyé tout de suite : chacun dépose <b>sa</b>
+      version (une par élément ; la refaire la remplace), en même temps que les autres ; tout membre connecté peut les écouter.
+      ★ : la version retenue pour le zip e-reo (un éditeur la choisit, sinon la plus récente). La case ✓ du tableau coche aussi
+      un élément à la main (enregistreur), à déclarer avec « 🎧 Déclarer la prise » : elle passe dans « Prises », avec
       ses noms pour Audacity, dans l'ordre.</div></details>
   </section>
   <section id="rb-sessions" class="rec-wrap" aria-label="Prises" hidden></section>
@@ -267,7 +300,7 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   <div class="rec-show-head">
     <span id="rec-show-count" aria-live="polite"></span>
     <span class="rec-show-head-tools">
-      <button type="button" class="rec-show-theme" data-show="mic" aria-pressed="false" title="Enregistrer chaque élément directement depuis la page">🎙 Micro</button>
+      <button type="button" class="rec-show-theme" data-show="mode" hidden title="Revenir au choix : une prise pour la série, ou mot à mot">⇄<span class="rec-hide-sm"> Changer de mode</span></button>
       <button type="button" class="rec-show-theme" data-show="theme"></button>
       <button type="button" class="rec-show-close" data-show="close" aria-label="Arrêter l’enregistrement">✕</button>
     </span>
