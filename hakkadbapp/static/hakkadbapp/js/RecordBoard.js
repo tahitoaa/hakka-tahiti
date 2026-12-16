@@ -176,7 +176,7 @@ class RecordBoard {
             if (!res.ok) throw new Error(data.error || res.status);
             this.take(data);
         } catch (err) {
-            this.$('#rb-rows').innerHTML = `<tr><td colspan="9" class="vt-empty">Impossible de charger : ${RecordBoard.escape(err.message)}</td></tr>`;
+            this.$('#rb-rows').innerHTML = `<tr><td colspan="10" class="vt-empty">Impossible de charger : ${RecordBoard.escape(err.message)}</td></tr>`;
             return;
         }
         this.render();
@@ -272,7 +272,7 @@ class RecordBoard {
         this.shown = rows;
         const body = this.$('#rb-rows');
         if (!rows.length) {
-            body.innerHTML = `<tr><td colspan="9" class="vt-empty">${this.f.state === 'todo' && !this.f.query && !this.f.theme && !this.f.origin
+            body.innerHTML = `<tr><td colspan="10" class="vt-empty">${this.f.state === 'todo' && !this.f.query && !this.f.theme && !this.f.origin
                 ? `Tout est enregistré ici 🎉` : 'Rien ne correspond.'}</td></tr>`;
         } else body.innerHTML = rows.slice(0, this.limit).map((it, i) => this.rowHtml(it, i)).join('');
         const more = this.$('#rb-more');
@@ -309,6 +309,7 @@ class RecordBoard {
               ${inSession ? `<span class="rb-state">🎧 prise${inSession.status === 'processed' ? ' traitée' : ''}</span>` : r && !r.audio ? '<span class="rb-state">✓ coché, à déclarer</span>' : ''}`;
         const lex = it.origin === 'Lexique';
         return `<tr data-i="${i}" data-id="${e(it.id)}">
+            <td class="rec-n">${i + 1}</td>
             <td class="rec-done">${done}</td>
             <td class="rb-hz">${hz}</td>
             <td class="rb-py">${e(RecordBoard.tones(it.pinyin))}</td>
