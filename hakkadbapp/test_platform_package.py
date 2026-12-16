@@ -252,6 +252,39 @@ class RecordingsPackageTest(TestCase):
             post(url, {"action": "delete"})
             deleted.assert_called_with([path])
 
+    def test_session_cuts_and_marks(self):
+        """✂ Découper : les « ✓ Lu » du mode série gardés à la déclaration,
+        puis la découpe enregistrée par élément (secondes dans l'audio de la
+        séance) ; retirer l'élément ou changer l'audio l'efface."""
+        from unittest import mock
+        from . import transcripts
+
+        post = lambda url, data: self.client.post(url, data, content_type="application/json")
+        self.client.force_login(User.objects.create_user("lecteur"))
+        for f in ("a.wav", "b.wav"):
+            post("/api/a-enregistrer/enregistre", {"kind": "word", "filename": f, "done": True})
+        s = post("/api/a-enregistrer/prises", {"recorded_on": "2026-12-10", "items": ["word|a.wav", "word|b.wav"],
+                                               "marks": {"word|a.wav": 2.5, "word|b.wav": "x"}}).json()["session"]
+        self.assertEqual([(i["mark"], i["cut"]) for i in s["items"]], [(2.5, None), (None, None)])
+        url = f"/api/a-enregistrer/prises/{s['id']}"
+        self.assertEqual(post(url, {"cuts": {"word|zz.wav": [0, 1]}}).status_code, 400)
+        self.assertEqual(post(url, {"cuts": {"word|a.wav": [2, 1]}}).status_code, 400)
+        self.assertEqual(post(url, {"cuts": {"word|a.wav": "1-2"}}).status_code, 400)
+        r = post(url, {"cuts": {"word|a.wav": [1.25, 2.4], "word|b.wav": [3, 4.5]}}).json()["session"]
+        self.assertEqual([i["cut"] for i in r["items"]], [[1.25, 2.4], [3.0, 4.5]])
+        r = post(url, {"cuts": {"word|b.wav": None}}).json()["session"]
+        self.assertEqual([i["cut"] for i in r["items"]], [[1.25, 2.4], None])
+        with mock.patch.object(transcripts, "delete_objects"):
+            post(url, {"audio": {"path": f"a-enregistrer/prises/{s['id']}/" + "0" * 32 + ".wav"}})
+            self.assertEqual([i["cut"] for i in post(url, {}).json()["session"]["items"]], [[1.25, 2.4], None])   # premier audio
+            post(url, {"audio": {"path": f"a-enregistrer/prises/{s['id']}/" + "1" * 32 + ".wav"}})
+        self.assertEqual([i["cut"] for i in post(url, {}).json()["session"]["items"]], [None, None])
+        post(url, {"cuts": {"word|a.wav": [1, 2]}})
+        post(url, {"remove": "word|a.wav"})
+        from .models import RecordedItem
+        a = RecordedItem.objects.get(filename="a.wav")
+        self.assertEqual((a.cut_start, a.mark), (None, None))
+
     def test_additions_without_audio(self):
         a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
         a.refresh_from_db()

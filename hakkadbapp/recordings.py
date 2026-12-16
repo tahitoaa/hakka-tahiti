@@ -186,7 +186,9 @@ def _session_json(x, user=None):
             "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
-                       "french": r.french, "at": r.recorded_at.isoformat(), **_audio_fields(r, user)} for r in items]}
+                       "french": r.french, "at": r.recorded_at.isoformat(),
+                       "cut": [r.cut_start, r.cut_end] if r.cut_start is not None and r.cut_end is not None else None,
+                       "mark": r.mark, **_audio_fields(r, user)} for r in items]}
 
 
 def _place(session, keys):
@@ -269,8 +271,14 @@ def api_sessions(request):
     session = RecordingSession.objects.create(
         recorded_on=recorded_on, label=str(data.get("label") or "").strip()[:200],
         notes=str(data.get("notes") or "").strip()[:2000], created_by=request.user)
-    RecordedItem.objects.filter(id__in=[r.id for r in pending]).update(session=session)
+    RecordedItem.objects.filter(id__in=[r.id for r in pending]).update(session=session, cut_start=None, cut_end=None, mark=None)
     _place(session, keys)       # dans l'ordre donné (sinon celui où ils ont été cochés)
+    # {marks: {"word|x.wav": secondes}} : les « ✓ Lu » du mode série.
+    marks = data.get("marks") if isinstance(data.get("marks"), dict) else {}
+    for r in pending:
+        mark = _number(marks.get(f"{r.kind}|{r.filename}"), float)
+        if mark is not None:
+            RecordedItem.objects.filter(id=r.id).update(mark=mark)
     return JsonResponse({"ok": True, "session": _session_json(session, request.user)})
 
 
@@ -298,7 +306,7 @@ def api_session(request, session_id):
         return JsonResponse({"ok": True, "session": None})
     if "remove" in data:
         kind, _, filename = str(data["remove"]).partition("|")
-        session.items.filter(kind=kind, filename=filename).update(session=None, position=0)
+        session.items.filter(kind=kind, filename=filename).update(session=None, position=0, cut_start=None, cut_end=None, mark=None)
         _place(session, [])
     if "add" in data:
         add = data["add"] if isinstance(data["add"], dict) else {}
@@ -336,6 +344,25 @@ def api_session(request, session_id):
         session.audio_seconds = _number(audio.get("seconds"), float) if audio else None
         if previous and previous != path:
             _drop_audio(previous)
+            session.items.update(cut_start=None, cut_end=None)     # la découpe valait pour l'ancien audio
+    if "cuts" in data:
+        # {cuts: {"word|x.wav": [début, fin] | null}} : la découpe faite en
+        # ligne, en secondes dans l'enregistrement de la séance.
+        cuts = data["cuts"] if isinstance(data["cuts"], dict) else {}
+        by_key = {f"{r.kind}|{r.filename}": r for r in session.items.all()}
+        for key, cut in cuts.items():
+            r = by_key.get(str(key))
+            if r is None:
+                return JsonResponse({"error": f"{key} n'est pas dans cette prise."}, status=400)
+            start = end = None
+            if cut is not None:
+                if not isinstance(cut, (list, tuple)) or len(cut) != 2:
+                    return JsonResponse({"error": f"Découpe invalide pour {key}."}, status=400)
+                start, end = _number(cut[0], float), _number(cut[1], float)
+                if start is None or end is None or end <= start:
+                    return JsonResponse({"error": f"Découpe invalide pour {key}."}, status=400)
+            r.cut_start, r.cut_end = start, end
+            r.save(update_fields=["cut_start", "cut_end"])
     if "status" in data:
         status = data["status"]
         if status not in dict(RecordingSession.STATUS_CHOICES):
