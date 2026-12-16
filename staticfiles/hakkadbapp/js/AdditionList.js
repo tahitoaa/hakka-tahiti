@@ -574,8 +574,35 @@ class ValidationTable extends AdditionList {
     static PAGE = 100;
     // Filters beyond the status, and what rows can be grouped by.
     static FACETS = [
-        ['origin', 'Origine'], ['author', 'Auteur'], ['theme', 'Thème'], ['dup', 'Doublons'],
+        ['origin', 'Origine'], ['author', 'Auteur'], ['theme', 'Thème'], ['dup', 'Doublons'], ['visa', 'Visas'],
     ];
+    static SORTS = [['ok', '👍 d’abord'], ['ko', '👎 d’abord']];
+
+    /** Les visas d'un ajout (visas.js) : {ok, ko}, ou null tant qu'ils ne sont pas lus. */
+    static visaCounts(a) {
+        return typeof Visas !== 'undefined' ? Visas.counts('addition', a.id) : null;
+    }
+
+    static visaLabel(n) {
+        if (!n) return '…';
+        if (n.ok && n.ko) return '👍👎 Partagés';
+        return n.ok ? '👍 Favorables' : n.ko ? '👎 Défavorables' : 'Sans visa';
+    }
+
+    /** Déjà vu et approuvé (« Masquer les 👍 ») : un 👍 au moins, aucun 👎. */
+    static approved(n) {
+        return !!n && n.ok > 0 && n.ko === 0;
+    }
+
+    /** Rangés par visas : 'ok' = les plus favorables d'abord, 'ko' = les plus
+     *  défavorables. À écart égal, ceux qui ont le plus de ces visas (un avis
+     *  partagé passe avant « sans visa »), puis l'ordre habituel. */
+    static sortByVisas(additions, by, countsOf = ValidationTable.visaCounts) {
+        const other = by === 'ok' ? 'ko' : 'ok';
+        return additions.map((a) => ({ a, n: countsOf(a) || { ok: 0, ko: 0 } }))
+            .sort((x, y) => (y.n[by] - y.n[other]) - (x.n[by] - x.n[other]) || y.n[by] - x.n[by])
+            .map(({ a }) => a);
+    }
 
     /** The values of `facet` for an addition (several for the themes). */
     static facetValues(a, facet) {
@@ -584,6 +611,7 @@ class ValidationTable extends AdditionList {
         if (facet === 'kind') return [a.kind === 'word' ? 'Mot' : 'Expression'];
         // Possible duplicates (addition_duplicates.js).
         if (facet === 'dup') return [typeof Duplicates !== 'undefined' ? Duplicates.label(a.id) : '…'];
+        if (facet === 'visa') return [ValidationTable.visaLabel(ValidationTable.visaCounts(a))];
         const themes = (a.themes || '').split(',').map((t) => t.trim()).filter(Boolean);
         return themes.length ? themes : ['Sans thème'];
     }
@@ -609,6 +637,8 @@ class ValidationTable extends AdditionList {
         const origin = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('origine') : null;
         if (origin) this.facets.origin = origin;
         this.groupBy = '';
+        this.sortBy = '';            // '' = l'ordre habituel, 'ok' / 'ko' = par visas
+        this.hideApproved = false;   // « Masquer les 👍 » : ne pas les revoir (tableau et diaporamas)
         this.limit = ValidationTable.PAGE;
         // Phones: the settings start folded; the summary says what is active.
         const settings = document.getElementById('vt-settings');
@@ -617,15 +647,26 @@ class ValidationTable extends AdditionList {
             const select = event.target.closest('select');
             if (!select) return;
             if (select.dataset.facet) this.facets[select.dataset.facet] = select.value;
+            if (this.facets.visa === '👍 Favorables') this.hideApproved = false;
             if (select.dataset.groupBy !== undefined) this.groupBy = select.value;
+            if (select.dataset.sortBy !== undefined) this.sortBy = select.value;
             this.limit = ValidationTable.PAGE;
             this.render();
         });
         this.el.facets?.addEventListener('click', (event) => {
             if (event.target.closest('[data-source-rename]')) { this.renameSource(); return; }
+            if (event.target.closest('[data-hide-approved]')) {
+                this.hideApproved = !this.hideApproved;
+                if (this.hideApproved && this.facets.visa === '👍 Favorables') this.facets.visa = '';   // l'un exclut l'autre
+                this.limit = ValidationTable.PAGE;
+                this.render();
+                return;
+            }
             if (!event.target.closest('[data-facets-reset]')) return;
             this.facets = {};
             this.groupBy = '';
+            this.sortBy = '';
+            this.hideApproved = false;
             this.render();
         });
         this.el.more?.addEventListener('click', () => { this.limit += ValidationTable.PAGE; this.render(); });
@@ -907,12 +948,14 @@ class ValidationTable extends AdditionList {
     /** The status, the search and the facets -- both kinds. */
     faceted() {
         const chosen = Object.entries(this.facets || {}).filter(([, v]) => v);
-        return this.unfaceted().filter((a) => chosen.every(([f, v]) => ValidationTable.facetValues(a, f).includes(v)));
+        return this.unfaceted().filter((a) => chosen.every(([f, v]) => ValidationTable.facetValues(a, f).includes(v))
+            && !(this.hideApproved && ValidationTable.approved(ValidationTable.visaCounts(a))));
     }
 
     visible() {
         const all = this.faceted();
-        return this.el.kinds ? all.filter((a) => a.kind === this.kindTab) : all;
+        const shown = this.el.kinds ? all.filter((a) => a.kind === this.kindTab) : all;
+        return this.sortBy ? ValidationTable.sortByVisas(shown, this.sortBy) : shown;
     }
 
     /** The source chosen in the « Origine » filter, when it is a real one. */
@@ -958,13 +1001,19 @@ class ValidationTable extends AdditionList {
         const group = `<label class="${this.groupBy ? 'is-on' : ''}"><span>Grouper</span><select data-group-by>
             <option value="">—</option>${ValidationTable.FACETS.map(([f, l]) => `<option value="${f}" ${f === this.groupBy ? 'selected' : ''}>${l}</option>`).join('')}
             </select></label>`;
-        const active = Object.values(this.facets).some(Boolean) || this.groupBy;
+        const sort = `<label class="${this.sortBy ? 'is-on' : ''}" title="Ranger selon les visas des membres"><span>Trier</span><select data-sort-by>
+            <option value="">—</option>${ValidationTable.SORTS.map(([s, l]) => `<option value="${s}" ${s === this.sortBy ? 'selected' : ''}>${l}</option>`).join('')}
+            </select></label>`;
+        const approved = base.filter((a) => ValidationTable.approved(ValidationTable.visaCounts(a))).length;
+        const hide = approved || this.hideApproved ? `<button type="button" class="vt-facets-hide" data-hide-approved aria-pressed="${this.hideApproved}"
+            title="Ne pas revoir les ajouts qui ont un visa favorable et aucun défavorable (tableau et diaporamas)">${this.hideApproved ? '👍 masqués' : 'Masquer les 👍'} (${approved})</button>` : '';
+        const active = Object.values(this.facets).some(Boolean) || this.groupBy || this.sortBy || this.hideApproved;
         const summary = document.getElementById('vt-settings-summary');
         if (summary) {
             const status = this.el.filters?.querySelector('[aria-pressed="true"]')?.dataset.label || '';
-            summary.textContent = ` · ${[status, ...Object.values(this.facets).filter(Boolean)].filter(Boolean).join(' · ')}`;
+            summary.textContent = ` · ${[status, ...Object.values(this.facets).filter(Boolean), this.hideApproved ? '👍 masqués' : ''].filter(Boolean).join(' · ')}`;
         }
-        this.el.facets.innerHTML = selects + group
+        this.el.facets.innerHTML = hide + selects + group + sort
             + (this.renamableSource() ? `<button type="button" class="vt-facets-rename" data-source-rename
                 title="Renommer cette source sur tous les ajouts qui la portent">✎ Renommer « ${esc(this.renamableSource())} »</button>` : '')
             + (active ? '<button type="button" class="vt-facets-reset" data-facets-reset>✕ Effacer</button>' : '');

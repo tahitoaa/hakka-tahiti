@@ -38,20 +38,17 @@ const Visas = (() => {
     }
 
     /** « 👍 2 👎 1 » for an item, the reader's own visa pressed; the title
-     *  lists who said what. `author` (username): on one's own addition the
-     *  visas of the others are shown, but one cannot give one. */
+     *  lists who said what. `author` (username): the visa of the
+     *  addition's own author is allowed, and marked « (auteur) ». */
     function html(type, key, author = '') {
         if (!state) return '';
         const list = state.visas.get(target(type, key)) || [];
         const mine = list.find((v) => v.user === state.me)?.opinion || '';
-        const own = !!author && author === state.me;
         const button = (opinion, icon, label) => {
             const who = list.filter((v) => v.opinion === opinion);
-            const title = `${label}${who.length ? ` :\n${who.map((v) => `${v.name}${v.comment ? ` — ${v.comment}` : ''}`).join('\n')}` : ''}`
-                + (own ? '\n(votre ajout : le visa est donné par les autres membres)'
-                    : mine === opinion ? '\n(cliquez pour retirer votre visa)' : '');
-            return `<button type="button" class="vz-btn vz-${opinion}" data-vz="${opinion}" aria-pressed="${mine === opinion}"
-                ${own ? 'disabled' : ''} title="${esc(title)}">${icon}${who.length ? ` <b>${who.length}</b>` : ''}</button>`;
+            const title = `${label}${who.length ? ` :\n${who.map((v) => `${v.name}${author && v.user === author ? ' (auteur)' : ''}${v.comment ? ` — ${v.comment}` : ''}`).join('\n')}` : ''}`
+                + (mine === opinion ? '\n(cliquez pour retirer votre visa)' : '');
+            return `<button type="button" class="vz-btn vz-${opinion}" data-vz="${opinion}" aria-pressed="${mine === opinion}" title="${esc(title)}">${icon}${who.length ? ` <b>${who.length}</b>` : ''}</button>`;
         };
         const commented = list.filter((v) => v.comment);
         return `<span class="vz" data-vz-type="${esc(type)}" data-vz-key="${esc(key)}">${button('ok', '👍', 'Visa favorable')}${button('ko', '👎', 'Visa défavorable')}${
@@ -111,6 +108,12 @@ const Visas = (() => {
         html,
         decide,
         ready: () => !!state,
+        /** {ok, ko} : combien de visas favorables et défavorables ; null tant qu'ils ne sont pas lus. */
+        counts: (type, key) => {
+            if (!state) return null;
+            const list = state.visas.get(target(type, key)) || [];
+            return { ok: list.filter((v) => v.opinion === 'ok').length, ko: list.filter((v) => v.opinion === 'ko').length };
+        },
         canDecide: () => !!state?.canDecide,
         /** {status, by, at} of a reading, or null. */
         decision: (char, reading) => state?.decisions.get(`${char}|${reading}`) || null,
