@@ -227,20 +227,39 @@
     const hdTones = (t) => esc(t).replace(/([a-zü'])([1-8])/g, (_m, l, d) => l + '¹²³⁴⁵⁶⁷⁸'[d - 1]);
 
     /** A word the dictionary quotes: 〈spoken〉 (a button: searched here) or 〔literary〕. */
+    let hdFr = { texts: {}, words: {} };   // the French of the card shown (hdCard)
+    const hdWordFr = (w) => hdFr.words?.[w.label];
+    const hdMandarin = 'Traduit d’après le mot mandarin écrit de même (homographe) : le sens hakka peut différer';
+
     function hdWord(w) {
         const label = hdTones(w.label);
-        if (!w.spoken) return `<span class="hd-w is-lit" title="Mot littéraire (〔…〕) : non repris dans les suggestions">${label}</span>`;
+        const fr = hdWordFr(w);
+        const frTitle = fr ? `${fr.mandarin ? '≈ ' : ''}${fr.fr}${fr.mandarin ? ' (d’après le mandarin)' : ''} · ` : '';
+        if (!w.spoken) return `<span class="hd-w is-lit" title="${esc(frTitle)}Mot littéraire (〔…〕) : non repris dans les suggestions">${label}</span>`;
         if (w.rare || !w.hanzi) return `<span class="hd-w is-spoken" title="${w.rare ? 'Un caractère rare, affiché en image par le site' : 'Mot sans caractère'}">${label}</span>`;
         return `<button type="button" class="hd-w is-spoken${w.known ? ' is-known' : ''}" data-qk-search="${esc(w.hanzi)}"
-            title="${w.known ? 'Déjà dans le lexique' : 'Absent du lexique'} · chercher ce mot">${label}${w.known ? '<small>✓</small>' : ''}</button>`;
+            title="${esc(frTitle)}${w.known ? 'Déjà dans le lexique' : 'Absent du lexique'} · chercher ce mot">${label}${w.known ? '<small>✓</small>' : ''}</button>`;
     }
 
     const HD_SHOWN = 12;  // words shown per sense; the rest folded
+    /** The French of a quoted item: its definition's, else its words' own (the
+     *  Hakka words the dictionary leaves untranslated: ≈ when read as Mandarin). */
+    function hdItemFr(it) {
+        const fr = it.text && hdFr.texts?.[it.text];
+        if (fr) return `<span class="hd-fr" lang="fr">${esc(fr)}</span>`;
+        if (it.text) return '';
+        const ws = it.words.map((w) => [w, hdWordFr(w)]).filter(([, t]) => t);
+        if (!ws.length) return '';
+        const same = new Set(ws.map(([, t]) => t.fr)).size === 1;
+        return `<span class="hd-fr" lang="fr">${(same ? ws.slice(0, 1) : ws).map(([w, t]) => `${!same && ws.length > 1 ? `<b lang="zh">${esc(w.label)}</b> ` : ''}${t.mandarin
+            ? `<span class="hd-mand" title="${hdMandarin}">≈ ${esc(t.fr)}</span>` : esc(t.fr)}`).join(' · ')}</span>`;
+    }
     const hdItems = (items) => (items.length ? `<ul class="hd-items">${items.map((it) => `<li class="${it.words.some((w) => w.spoken) ? 'is-spoken' : 'is-lit'}">
         <span class="hd-words">${it.words.map(hdWord).join('<span class="hd-eq">=</span>')}</span>
-        ${it.text ? `<span class="hd-def" lang="zh">${hdTones(it.text)}</span>` : ''}</li>`).join('')}</ul>` : '');
+        ${it.text ? `<span class="hd-def" lang="zh">${hdTones(it.text)}</span>` : ''}${hdItemFr(it)}</li>`).join('')}</ul>` : '');
 
     function hdCard(d) {
+        hdFr = d.fr || { texts: {}, words: {} };
         const words = d.words.filter((w) => w.hanzi.length > 1 || w.trad.length > 1);
         const senses = d.entries.reduce((n, e) => n + (e.detail?.senses || []).length, 0);
         const entry = (e, i) => {
@@ -252,6 +271,7 @@
                   ${t.maciver ? `<span class="hd-mac" title="Romanisation MacIver">MacIver : ${esc(t.maciver)}</span>` : ''}</header>
                 <ol class="hd-senses">${t.senses.map((s) => `<li${t.senses.length > 1 ? ` value="${s.n}"` : ' class="is-single"'}>
                   ${s.gloss ? `<p class="hd-gloss" lang="zh">${hdTones(s.gloss)}</p>` : ''}
+                  ${s.gloss && hdFr.texts?.[s.gloss] ? `<p class="hd-gloss-fr" lang="fr">${esc(hdFr.texts[s.gloss])}</p>` : ''}
                   ${hdItems(s.items.slice(0, HD_SHOWN))}
                   ${s.items.length > HD_SHOWN + 2 ? `<details class="hd-rest"><summary>+ ${s.items.length - HD_SHOWN} autres mots</summary>${hdItems(s.items.slice(HD_SHOWN))}</details>`
                     : hdItems(s.items.slice(HD_SHOWN))}</li>`).join('')}</ol>
@@ -261,7 +281,11 @@
                 · ${senses} sens · ${words.length} mot${words.length > 1 ? 's' : ''} parlé${words.length > 1 ? 's' : ''} cité${words.length > 1 ? 's' : ''}
                 · <span class="hd-w is-spoken hd-legend">mot parlé</span> <span class="hd-w is-lit hd-legend">littéraire</span>
                 · <span class="hd-w is-spoken is-known hd-legend">dans le lexique<small>✓</small></span>
-                ${d.page ? ` · <a class="underline" href="${esc(d.page)}" target="_blank" rel="noopener">voir sur le site ↗</a>` : ''}</p>` : ''}
+                ${d.page ? ` · <a class="underline" href="${esc(d.page)}" target="_blank" rel="noopener">voir sur le site ↗</a>` : ''}</p>
+              ${d.untranslated ? `<p class="hd-translate"><button type="button" class="sx-chip lk-ai" data-hd-translate
+                  title="Le chinois des sens, des définitions et des mots cités, traduit par l’IA une fois pour toutes ; les mots hakka sans traduction le sont d’après le mandarin écrit de même (≈)">🇫🇷 Traduire en français (IA)</button>
+                <span class="qk-note">${Object.keys(hdFr.texts || {}).length || Object.keys(hdFr.words || {}).length ? `${d.untranslated} textes encore en chinois seulement` : `${d.untranslated} textes et mots`}</span></p>`
+              : Object.keys(hdFr.texts || {}).length ? '<p class="qk-note hd-translate">🇫🇷 Traduit par l’IA · <span class="hd-mand">≈</span> : d’après le mandarin écrit de même</p>' : ''}` : ''}
             <div class="hd-recs">${d.entries.map(entry).join('') || '<p class="qk-note">Aucune entrée.</p>'}</div>
             ${words.length ? `<details class="hd-more"><summary>Lectures déduites (Wenfa) des ${words.length} mots parlés
                 · ${words.filter((w) => !w.known).length} absents du lexique</summary>
@@ -322,7 +346,7 @@
             .then((d) => { qk.rey = d; put('qk-rey', reyCard(d)); })
             .catch((err) => put('qk-rey', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
         request(`/api/hakkadict?q=${encodeURIComponent(trad)}`)
-            .then((d) => put('qk-hd', hdCard(d)))
+            .then((d) => { qk.hd = d; put('qk-hd', hdCard(d)); })
             .catch((err) => put('qk-hd', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
     }
 
@@ -380,6 +404,32 @@
         e.preventDefault();
         history.replaceState(null, '', a.getAttribute('href'));
         quick(a.dataset.qkChar, a.dataset.qkR, Number(a.dataset.qkI));
+    });
+    // 🇫🇷 The dictionary's Chinese into French: a batch per request, until done.
+    $('qk-result')?.addEventListener('click', async (e) => {
+        const button = e.target.closest('[data-hd-translate]');
+        if (!button || !qk.hd) return;
+        const d = qk.hd;
+        await busy(button, 'L’IA traduit…', async () => {
+            try {
+                let left = d.untranslated;
+                while (left > 0) {
+                    const r = await fetch('/api/hakkadict/traduction', { method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(csrf()) },
+                        body: JSON.stringify({ q: d.trad || d.char }) });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
+                    Object.assign(d, { fr: data.fr, untranslated: data.untranslated });
+                    if (qk.hd !== d) return;
+                    $('qk-hd').querySelector('[data-qk-body]').innerHTML = hdCard(d);
+                    if (data.untranslated >= left) break;   // nothing more came back
+                    left = data.untranslated;
+                    button.innerHTML = `L’IA traduit… (${left} restants)`;
+                }
+            } catch (err) {
+                button.insertAdjacentHTML('afterend', `<span class="qk-note">Échec : ${esc(err.message)}</span>`);
+            }
+        });
     });
     $('qk-result')?.addEventListener('click', (e) => {
         const w = e.target.closest('[data-qk-search]');

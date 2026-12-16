@@ -2,7 +2,9 @@
 character's readings and senses, and the words the dictionary quotes with
 it (〔更番〕, 〈番人〉=外族人...), turned into suggestions for the lexicon.
 
-    GET  /api/hakkadict?q=番            -> {entries, words}
+    GET  /api/hakkadict?q=番            -> {entries, words, fr, untranslated}
+    POST /api/hakkadict/traduction       {q} -> the French of its texts (the AI,
+         a batch at a time; kept: HakkadictTranslation), {fr, untranslated}
     POST /api/hakkadict/brouillons       {char, words: [{hanzi, pinyin, definition, note}]}
          -> the AI's drafts (French / English translated from the Chinese
             definition), sorted on the « Suggestions IA » page.
@@ -23,7 +25,7 @@ from . import pinyin_rules
 from . import romanization
 from .assistant import AssistantError, _norm, ai_user, char_readings, known_words
 from .importer import Deduced, _stored_options, check_languages
-from .models import LexiconAddition
+from .models import HakkadictTranslation, LexiconAddition
 from .permissions import editor_required, is_editor
 from .pronunciation_sources import _s2t
 
@@ -241,8 +243,92 @@ def lookup(char):
         words.insert(0, {"hanzi": one, "trad": _s2t.convert(char), "pinyin": pinyin, "definition": senses[:300],
                          "note": note, "dict_reading": pron, "known": False})
     trad = _s2t.convert(char)
-    return {"char": char, "trad": trad, "source": f"{SITE}", "page": f"{SITE}{urllib.parse.quote(trad)}",
-            "entries": entries, "words": words}
+    out = {"char": char, "trad": trad, "source": f"{SITE}", "page": f"{SITE}{urllib.parse.quote(trad)}",
+           "entries": entries, "words": words}
+    out.update(_french(out))
+    return out
+
+
+# ---- 🇫🇷 French: the AI translates the dictionary's Chinese, once ---------------------------
+TRANSLATE_BATCH = 90   # texts and words per request (Vercel's 60 s)
+
+TRANSLATE_SYSTEM = """You translate into French the entries of 客家話大辭典 (hakkadictionary.com), a dictionary
+of the Hakka of Bao'an written in Chinese, for French-speaking editors of a Hakka lexicon (Tahiti).
+
+Two kinds of items:
+- "text": a sense or a definition, in written Chinese (often literary). Translate it faithfully and
+  concisely into French. Keep the numbering (1) (2), the quoted works 「…」 as French titles or in
+  pinyin, and any romanized reading (poi5, tong2ma2ti5) as it is. □ stands for a rare character the
+  site shows as an image: write [?].
+- "word": a Hakka word written in Chinese characters, quoted by the dictionary. Give its meaning in
+  French, a few words. When you know the Hakka (or Cantonese/southern) sense, give it and set
+  mandarin=false. Otherwise translate it as the Mandarin word written with the same characters (its
+  homograph) and set mandarin=true. A reading in parentheses (番背(poi5)) is not part of the word.
+
+Answer every id, in the order given."""
+
+
+def _translate_schema():
+    return {"type": "object", "additionalProperties": False, "required": ["items"], "properties": {"items": {
+        "type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "fr", "mandarin"],
+                                   "properties": {"id": {"type": "integer"}, "fr": {"type": "string"},
+                                                  "mandarin": {"type": "boolean"}}}}}}
+
+
+def _wanted(result):
+    """(texts, words) to translate, in reading order, each once: the senses
+    and definitions, and the words quoted (with a character)."""
+    texts, words = [], []
+    for e in result["entries"]:
+        for sense in (e.get("detail") or {}).get("senses", []):
+            for t in [sense["gloss"], *(it["text"] for it in sense["items"])]:
+                if t and HAN.search(t) and t not in texts:
+                    texts.append(t)
+            for it in sense["items"]:
+                for w in it["words"]:
+                    if HAN.search(w["label"]) and w["label"] not in words:
+                        words.append(w["label"])
+    return texts, words
+
+
+def _french(result, row=None):
+    """{"fr": {"texts", "words"}, "untranslated": n} for a lookup's result."""
+    if row is None:
+        row = HakkadictTranslation.objects.filter(char=result["trad"]).first()
+    texts, words = _wanted(result)
+    known_texts = (row.texts if row else {}) or {}
+    known_words = (row.words if row else {}) or {}
+    fr = {"texts": {t: known_texts[t] for t in texts if t in known_texts},
+          "words": {w: known_words[w] for w in words if w in known_words}}
+    return {"fr": fr, "untranslated": len(texts) + len(words) - len(fr["texts"]) - len(fr["words"])}
+
+
+def translate(char, user=None, batch=TRANSLATE_BATCH):
+    """Translates the next batch of a character's untranslated texts and
+    words, keeps them, and returns {fr, untranslated}."""
+    from .assistant import _call
+
+    result = lookup(char)
+    row, _ = HakkadictTranslation.objects.get_or_create(char=result["trad"], defaults={"created_by": user})
+    texts, words = _wanted(result)
+    todo = [("text", t) for t in texts if t not in row.texts] + [("word", w) for w in words if w not in row.words]
+    todo = todo[:batch]
+    if todo:
+        lines = "\n".join(json.dumps({"id": i, "kind": kind, "zh": zh}, ensure_ascii=False) for i, (kind, zh) in enumerate(todo))
+        answer = _call(TRANSLATE_SYSTEM, f"Entries of the character {result['trad']}:\n{lines}", _translate_schema(),
+                       max_tokens=12000)
+        for item in answer.get("items", []):
+            i = item.get("id")
+            if not isinstance(i, int) or not 0 <= i < len(todo) or not str(item.get("fr", "")).strip():
+                continue
+            kind, zh = todo[i]
+            fr = str(item["fr"]).strip()[:600]
+            if kind == "text":
+                row.texts[zh] = fr
+            else:
+                row.words[zh] = {"fr": fr[:200], "mandarin": bool(item.get("mandarin"))}
+        row.save()
+    return _french(result, row)
 
 
 @editor_required
@@ -254,6 +340,24 @@ def api_lookup(request):
         return JsonResponse({"error": "Indiquez un caractère chinois."}, status=400)
     try:
         return JsonResponse(lookup(q))
+    except (OSError, ValueError) as err:
+        return JsonResponse({"error": f"hakkadictionary.com ne répond pas ({err.__class__.__name__}) : réessayez plus tard."}, status=503)
+
+
+@require_POST
+@editor_required
+def api_translate(request):
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"error": "JSON invalide."}, status=400)
+    q = "".join(HAN.findall(str(payload.get("q", ""))))[:1]
+    if not q:
+        return JsonResponse({"error": "Indiquez un caractère chinois."}, status=400)
+    try:
+        return JsonResponse(translate(q, request.user))
+    except AssistantError as err:
+        return JsonResponse({"error": str(err)}, status=503)
     except (OSError, ValueError) as err:
         return JsonResponse({"error": f"hakkadictionary.com ne répond pas ({err.__class__.__name__}) : réessayez plus tard."}, status=503)
 

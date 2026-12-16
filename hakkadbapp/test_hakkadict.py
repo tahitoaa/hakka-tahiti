@@ -1,7 +1,10 @@
 """hakkadictionary.com: a record laid out for the Dictionnaires page."""
-from django.test import SimpleTestCase
+from unittest.mock import patch
+
+from django.test import SimpleTestCase, TestCase
 
 from . import hakkadict
+from .models import HakkadictTranslation
 
 RECORD = {
     "pronunciation": "fan<sup>1</sup> (藩)",
@@ -36,3 +39,52 @@ class DetailTest(SimpleTestCase):
         self.assertEqual(soap["text"], "肥皂。")
         # A sense without words does not repeat its heading.
         self.assertEqual(d["senses"][2]["items"], [])
+
+
+class TranslationTest(TestCase):
+    """🇫🇷 The French of the dictionary's Chinese: the AI, a batch at a time, kept."""
+
+    def setUp(self):
+        hakkadict._cache.clear()
+
+    def answer(self, system, message, schema, max_tokens=0):
+        import json
+        items = [json.loads(line) for line in message.splitlines()[1:]]
+        self.asked.append(items)
+        return {"items": [{"id": x["id"], "fr": f"FR {x['zh']}", "mandarin": x["kind"] == "word"} for x in items]}
+
+    def test_translated_once_then_shown(self):
+        self.asked = []
+        with patch.object(hakkadict, "fetch", return_value=[RECORD]), patch("hakkadbapp.assistant._call", self.answer):
+            before = hakkadict.lookup("番")
+            self.assertEqual(before["fr"], {"texts": {}, "words": {}})
+            texts, words = hakkadict._wanted(before)
+            self.assertIn("外國。", texts)
+            self.assertIn("異國地方。", texts)
+            self.assertIn("番背(poi5)", words)
+            self.assertEqual(before["untranslated"], len(texts) + len(words))
+            # Two batches of 3, then nothing left; nothing asked again.
+            first = hakkadict.translate("番", batch=3)
+            self.assertEqual(first["untranslated"], before["untranslated"] - 3)
+            while hakkadict.translate("番", batch=3)["untranslated"]:
+                pass
+            asked = len(self.asked)
+            after = hakkadict.lookup("番")
+            hakkadict.translate("番", batch=3)
+            self.assertEqual(len(self.asked), asked)
+        self.assertEqual(after["untranslated"], 0)
+        self.assertEqual(after["fr"]["texts"]["外國。"], "FR 外國。")
+        self.assertEqual(after["fr"]["words"]["番人"], {"fr": "FR 番人", "mandarin": True})
+        self.assertEqual(HakkadictTranslation.objects.get().char, "番")
+
+    def test_endpoint_editors_only(self):
+        from django.contrib.auth.models import Group, User
+
+        from .permissions import READERS_GROUP
+        reader = User.objects.create_user("lec", password="x")
+        reader.groups.add(Group.objects.get_or_create(name=READERS_GROUP)[0])
+        self.client.force_login(reader)
+        r = self.client.post("/api/hakkadict/traduction", '{"q": "番"}', content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.client.post("/api/hakkadict/traduction", '{"q": "番"}', content_type="application/json").status_code, 403)

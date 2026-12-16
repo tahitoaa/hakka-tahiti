@@ -565,6 +565,22 @@ class SourceLookup(models.Model):
         return f"{self.query} ({self.created_at:%d/%m/%Y})"
 
 
+class HakkadictTranslation(models.Model):
+    """hakkadictionary.com: one character's Chinese texts put into French by
+    the AI, on demand and once (hakkadict.py), shown with the dictionary.
+    `texts`: {chinese: french} -- its senses and definitions; `words`:
+    {word: {"fr", "mandarin"}} -- the words it quotes, "mandarin" when read as
+    the Mandarin word written the same (the Hakka sense unknown)."""
+    char = models.CharField(max_length=8, unique=True)   # traditional, as the dictionary writes it
+    texts = models.JSONField(default=dict)
+    words = models.JSONField(default=dict)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.char} ({len(self.texts)} textes, {len(self.words)} mots)"
+
+
 class ReyPage(models.Model):
     """One page of Charles Rey's Dictionnaire chinois-français, dialecte
     hac-ka (1926), read by the AI once (rey.py): its entries, kept so the
