@@ -13,7 +13,7 @@
  * La partie sans navigateur (RecordBoard.* statiques) est testée dans
  * tests/recordBoard.test.js. */
 class RecordBoard {
-    static STATES = [['todo', 'À faire'], ['ready', 'Prêts'], ['covered', 'Couverts par un homophone'], ['', 'Tout']];
+    static STATES = [['todo', 'À faire'], ['inprise', 'Dans une prise'], ['ready', 'Prêts'], ['covered', 'Couverts par un homophone'], ['', 'Tout']];
     static PAGE = 200;
 
     static escape(s) {
@@ -31,10 +31,13 @@ class RecordBoard {
         return ['a_enregistrer', 'prise', 'pret'].includes(it.step);
     }
 
-    /** todo (à enregistrer, ou coché sans audio) · ready (une version audio, ou
-     *  sa prise est traitée) · covered (l'audio d'un homophone de la plateforme). */
+    /** todo (à enregistrer, ou coché sans être encore dans une prise) ·
+     *  inprise (dans une prise déclarée, à découper : plus à enregistrer) ·
+     *  ready (une version audio, ou sa prise est traitée) · covered (l'audio
+     *  d'un homophone de la plateforme). */
     static state(it) {
         if (it.step === 'pret') return !it.rec && it.homophone ? 'covered' : 'ready';
+        if (it.rec?.session) return 'inprise';
         return 'todo';
     }
 

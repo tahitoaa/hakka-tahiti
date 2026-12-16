@@ -20,6 +20,15 @@ const items = [
   { id: "5", step: "a_valider", kind: "word", hanzi: "猫", pinyin: "miau1", french: "chat", theme: "", origin: "Ajout", filename: "miau1.wav" },
 ];
 
+test("states: dans une prise, ce n'est plus à enregistrer (ni compté)", () => {
+  const R = load();
+  const inPrise = { id: "6", step: "prise", kind: "word", hanzi: "屋", pinyin: "wuk5", rec: { audio: false, session: { id: 1, status: "to_process" } } };
+  const checked = { id: "7", step: "prise", kind: "word", hanzi: "家", pinyin: "ka1", rec: { audio: false, session: null } };
+  assert.equal(R.state(inPrise), "inprise");
+  assert.equal(R.state(checked), "todo");
+  assert.deepEqual([...R.filter([inPrise, checked], { state: "todo" })].map((it) => it.id), ["7"]);
+});
+
 test("states: à faire (rien, ou coché), prêts, couverts ; le reste n'est pas à enregistrer", () => {
   const R = load();
   assert.deepEqual(items.filter((it) => R.recordable(it)).map((it) => R.state(it)), ["todo", "todo", "ready", "covered"]);
