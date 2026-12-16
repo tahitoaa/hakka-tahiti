@@ -54,6 +54,10 @@ class RecordingSessions {
      *  l'audio entier reste), puis fabrique un .wav par élément, envoyé comme
      *  la version de la personne qui découpe. */
     static async cutter(x, store) {
+        if (!x.audio) {
+            alert('Cette prise n’a pas d’enregistrement joint : ajoutez-le d’abord avec « 📎 Joindre des .wav ».');
+            return;
+        }
         const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
         const key = (it) => `${it.kind}|${it.filename}`;
         const dlg = document.createElement('dialog');

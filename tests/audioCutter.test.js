@@ -113,3 +113,18 @@ test("clip: padding, bounded by the file, faded at both ends", () => {
   assert.ok(c[c.length - 1] < 0.25);
   assert.equal(AudioCutter.clip(audio, { start: 0, end: 0.5 }, { pad: 0.2, fade: 0 }).length, 70);
 });
+
+test("fit: la taille du dessin reste la même à chaque dessin sur un écran dense (Android)", () => {
+  // Comme dans un navigateur : canvas.height et l'attribut height sont la même valeur.
+  const context = createContext({ devicePixelRatio: 3 });
+  loadScripts(context, [{ file: "AudioCutter.js", exports: ["AudioCutter"] }]);
+  const canvas = { clientWidth: 400, width: 300, height: 220, style: {}, dataset: {},
+    getAttribute: (n) => String(canvas[n]), getContext: () => ({ setTransform() {} }) };
+  const sizes = [];
+  for (let i = 0; i < 5; i++) {
+    const [, w, h] = context.AudioCutter.prototype.fit.call({}, canvas, 220);
+    sizes.push([w, h, canvas.width, canvas.height].join());
+  }
+  assert.equal(new Set(sizes).size, 1, sizes.join(" | "));
+  assert.equal(sizes[0].split(",")[1], "220");
+});
