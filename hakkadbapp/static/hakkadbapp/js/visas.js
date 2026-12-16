@@ -111,6 +111,12 @@ const Visas = (() => {
         html,
         decide,
         ready: () => !!state,
+        /** {ok, ko} : combien de visas favorables et défavorables ; null tant qu'ils ne sont pas lus. */
+        counts: (type, key) => {
+            if (!state) return null;
+            const list = state.visas.get(target(type, key)) || [];
+            return { ok: list.filter((v) => v.opinion === 'ok').length, ko: list.filter((v) => v.opinion === 'ko').length };
+        },
         canDecide: () => !!state?.canDecide,
         /** {status, by, at} of a reading, or null. */
         decision: (char, reading) => state?.decisions.get(`${char}|${reading}`) || null,
