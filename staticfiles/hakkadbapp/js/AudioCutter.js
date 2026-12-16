@@ -21,6 +21,8 @@ class AudioCutter {
     static STEP = 0.02;         // ←/→ : 20 ms
     static PAD = 0.15;          // marge autour d'un mot dans son fichier
     static FADE = 0.01;         // fondu à chaque bout (pas de clic)
+    static OVERVIEW_H = 56;     // hauteurs des deux dessins (pixels CSS)
+    static ZOOM_H = 220;
 
     /** Un .wav (PCM 8/16/24/32 bits, flottant 32 bits, extensible, toutes
      *  voies) -> { rate, samples: Float32Array mono }, ou null. */
@@ -185,8 +187,8 @@ class AudioCutter {
         this.blocks = AudioCutter.minMax(audio.samples, 256);
         root.classList.add('ac');
         root.tabIndex = 0;
-        root.innerHTML = `<canvas class="ac-overview" height="56" aria-label="Tout l'enregistrement"></canvas>
-          <canvas class="ac-zoom" height="220" aria-label="L'élément choisi : glisser pour poser ses bornes"></canvas>
+        root.innerHTML = `<canvas class="ac-overview" aria-label="Tout l'enregistrement"></canvas>
+          <canvas class="ac-zoom" aria-label="L'élément choisi : glisser pour poser ses bornes"></canvas>
           <div class="ac-bar"><span data-ac-info></span>
             <span class="ac-zoomer">Zoom <button type="button" data-ac-zoom="-1" aria-label="Moins de zoom">−</button><button type="button" data-ac-zoom="1" aria-label="Plus de zoom">＋</button></span></div>`;
         this.overview = root.querySelector('.ac-overview');
@@ -248,13 +250,19 @@ class AudioCutter {
         return [start, start + span];
     }
 
-    fit(canvas) {
-        const w = Math.max(200, canvas.clientWidth || 600), ratio = globalThis.devicePixelRatio || 1;
-        if (canvas.width !== Math.round(w * ratio)) canvas.width = Math.round(w * ratio);
-        canvas.height = Math.round(Number(canvas.getAttribute('height')) * ratio);
+    /** Le canvas à la taille de l'écran, `h` pixels CSS de haut. La hauteur
+     *  est donnée, jamais relue : canvas.height et l'attribut « height » sont
+     *  la même valeur, la relire la multipliait par la densité de l'écran à
+     *  chaque dessin (×3 sur un téléphone, jusqu'à faire planter la page). */
+    fit(canvas, h) {
+        const w = Math.max(200, canvas.clientWidth || 600), ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+        const pw = Math.round(w * ratio), ph = Math.round(h * ratio);
+        if (canvas.width !== pw) canvas.width = pw;
+        if (canvas.height !== ph) canvas.height = ph;
+        canvas.style.height = `${h}px`;
         const g = canvas.getContext('2d');
         g.setTransform(ratio, 0, 0, ratio, 0, 0);
-        return [g, w, Number(canvas.getAttribute('height'))];
+        return [g, w, h];
     }
 
     wave(g, w, h, from, to, color) {
@@ -284,7 +292,7 @@ class AudioCutter {
         const wave = color('--ac-wave', '#64748b'), region = color('--ac-region', 'rgba(37,99,235,.16)'),
               active = color('--ac-active', 'rgba(234,88,12,.28)'), edge = color('--ac-edge', '#ea580c'), text = color('--ac-text', '#1e293b');
         // Vue d'ensemble.
-        let [g, w, h] = this.fit(this.overview);
+        let [g, w, h] = this.fit(this.overview, AudioCutter.OVERVIEW_H);
         g.clearRect(0, 0, w, h);
         const ox = (t) => (t / this.duration) * w;
         this.cuts.forEach((c, i) => {
@@ -298,7 +306,7 @@ class AudioCutter {
         g.strokeRect(ox(zs) + 0.5, 0.5, Math.max(2, ox(ze) - ox(zs)) - 1, h - 1);
         if (this.cursor != null) { g.fillStyle = text; g.fillRect(ox(this.cursor), 0, 1, h); }
         // Zoom.
-        [g, w, h] = this.fit(this.zoom);
+        [g, w, h] = this.fit(this.zoom, AudioCutter.ZOOM_H);
         g.clearRect(0, 0, w, h);
         const zx = (t) => ((t - zs) / (ze - zs)) * w;
         g.font = '11px system-ui, sans-serif';
