@@ -837,6 +837,13 @@ class RecordedItem(models.Model):
     session = models.ForeignKey(RecordingSession, related_name="items", on_delete=models.SET_NULL, null=True, blank=True)
     # Sa place dans la prise (0, 1, …) : l'ordre de l'audio, réordonnable.
     position = models.PositiveIntegerField(default=0)
+    # Sa découpe dans l'enregistrement de la prise (secondes), faite en ligne
+    # (✂ Découper) : l'audio entier reste, on n'en garde que les bornes.
+    cut_start = models.FloatField(null=True, blank=True)
+    cut_end = models.FloatField(null=True, blank=True)
+    # Le moment du « ✓ Lu » en mode série (secondes depuis le début), pour
+    # aider la découpe à retrouver le mot dans l'audio.
+    mark = models.FloatField(null=True, blank=True)
     # Ses versions audio (RecordedAudio) : une par personne au plus.
 
     class Meta:

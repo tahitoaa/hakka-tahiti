@@ -884,8 +884,11 @@ class RecordBoard {
         const button = form.querySelector('[type="submit"]');
         button.disabled = true;
         try {
+            // Les instants des « ✓ Lu » (enregistrée ici) guident la découpe en ligne.
+            const marks = {};
+            if (sr.clip) sr.keys.forEach((k, n) => { if (sr.marks[n]?.t) marks[k] = sr.marks[n].t; });
             const { session } = await this.post('/api/a-enregistrer/prises', { recorded_on: form.elements.recorded_on.value,
-                label: form.elements.label.value, notes: form.elements.notes.value, items: sr.keys });
+                label: form.elements.label.value, notes: form.elements.notes.value, items: sr.keys, marks });
             sr.declared = session;
             this.sessions = [session, ...this.sessions];
             if (sr.clip) {
@@ -898,8 +901,9 @@ class RecordBoard {
                         if (el) el.textContent = `${Math.round(p * 100)} %`;
                     });
                     const name = `prise-${session.recorded_on}${session.label ? `-${session.label}` : ''}.wav`;
-                    await this.post(`/api/a-enregistrer/prises/${session.id}`,
+                    const done = await this.post(`/api/a-enregistrer/prises/${session.id}`,
                         { audio: { path: upload.path, name, size: sr.clip.blob.size, seconds: sr.clip.seconds } });
+                    if (done.session) this.sessions = this.sessions.map((x) => (x.id === session.id ? done.session : x));
                     sr.sending = 'ok';
                 } catch (err) {
                     sr.sending = `raté : ${err.message}`;

@@ -1,5 +1,5 @@
 /* RecordingSessions -- les prises déclarées (RecordingSession), à découper
- * dans Audacity puis traitées : leur liste dans l'ordre de la prise (les noms
+ * en ligne (✂ Découper, AudioCutter.js) ou dans Audacity, puis traitées : leur liste dans l'ordre de la prise (les noms
  * des étiquettes), l'export des noms, les .wav joints (un par élément, ou
  * l'enregistrement de la séance), le zip, l'ordre, insérer / retirer un
  * élément, « Marquer traitée », supprimer la déclaration.
@@ -46,6 +46,178 @@ class RecordingSessions {
     static pinyin(p) {
         const shown = typeof Romanization !== 'undefined' && Romanization.display ? Romanization.display(p) : p;
         return String(shown ?? '').replace(/[1-8]/g, (d) => '¹²³⁴⁵⁶⁷⁸'[d - 1]);
+    }
+
+    /** ✂ Découper : la prise x dans une fenêtre plein écran (AudioCutter). La
+     *  découpe se propose toute seule (silences, et les « ✓ Lu » du mode
+     *  série), s'ajuste à la souris ou au clavier, s'enregistre (des bornes :
+     *  l'audio entier reste), puis fabrique un .wav par élément, envoyé comme
+     *  la version de la personne qui découpe. */
+    static async cutter(x, store) {
+        const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+        const key = (it) => `${it.kind}|${it.filename}`;
+        const dlg = document.createElement('dialog');
+        dlg.className = 'ac-dialog';
+        dlg.innerHTML = `<header class="ac-head"><b>✂ Découper · Prise du ${esc(new Date(`${x.recorded_on}T12:00:00`).toLocaleDateString('fr-FR'))}${x.label ? ` · ${esc(x.label)}` : ''}</b>
+            <span class="ac-state" data-ac-state></span><button type="button" class="rec-undo" data-ac-close aria-label="Fermer">✕ Fermer</button></header>
+          <div class="ac-tools">
+            <label title="Plus bas : les mots doux sont trouvés, mais le bruit aussi. Plus haut : seulement les passages forts.">Sensibilité
+              <input type="range" min="5" max="80" value="30" data-ac-sens></label>
+            <button type="button" class="rec-export-btn" data-ac-redo title="Retrouver les mots dans l'audio avec cette sensibilité (remplace la découpe affichée)">↻ Redécouper</button>
+            <button type="button" class="rec-export-btn" data-ac-play title="Écouter l'élément choisi (Espace)">▶ Écouter</button>
+            <button type="button" class="rec-export-btn" data-ac-save>💾 Enregistrer la découpe</button>
+            <button type="button" class="rec-declare-btn" data-ac-files title="Un .wav par élément découpé, envoyé comme votre version (remplace votre version précédente)">✂ Créer les fichiers des mots</button>
+          </div>
+          <div class="ac-main"><ol class="ac-list" data-ac-list></ol><div class="ac-view" data-ac-view><p class="ac-loading">Chargement de l'audio…</p></div></div>
+          <p class="ac-help">Choisir un élément dans la liste ou sur l'onde ·
+            <kbd>Espace</kbd> écouter · <kbd>↑</kbd><kbd>↓</kbd> élément précédent / suivant ·
+            <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin ±20 ms · <kbd>Suppr</kbd> pas dans l'audio ·
+            glisser une borne orange pour l'ajuster, ou ailleurs dans le zoom pour en poser de nouvelles.</p>`;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        const $ = (sel) => dlg.querySelector(sel);
+        const list = $('[data-ac-list]'), view = $('[data-ac-view]'), state = $('[data-ac-state]');
+        let cutter = null, dirty = false;
+        const close = () => { cutter?.destroy(); dlg.close(); dlg.remove(); };
+        const leave = () => (!dirty || confirm('La découpe a changé et n’est pas enregistrée. Fermer quand même ?'));
+        $('[data-ac-close]').addEventListener('click', () => { if (leave()) close(); });
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (leave()) close(); });
+        const setState = (text) => { state.textContent = text; };
+        const time = (c) => (c ? `${AudioCutter.time(c.start)} · ${(c.end - c.start).toFixed(2)} s` : '— pas trouvé');
+        const row = (it, n, c) => `<li data-ac-i="${n}" class="${c ? '' : 'is-empty'}">
+            <span class="rec-n">${n + 1}</span><span class="hanzi">${esc(it.hanzi)}</span>
+            <span class="ac-py">${esc(RecordingSessions.pinyin(it.pinyin))}</span><span class="rec-file">${esc(it.filename)}</span>
+            <span class="ac-time" data-ac-time>${time(c)}</span>${it.audio ? '<span class="ac-has" title="A déjà un fichier">✓</span>' : ''}</li>`;
+        const paint = () => {
+            list.innerHTML = x.items.map((it, n) => row(it, n, cutter.cuts[n])).join('');
+            const done = cutter.cuts.filter(Boolean).length;
+            $('[data-ac-files]').textContent = `✂ Créer les fichiers des mots (${done})`;
+            $('[data-ac-files]').disabled = !done;
+            select(cutter.current);
+        };
+        const select = (n) => {
+            list.querySelectorAll('[data-ac-i]').forEach((li) => li.classList.toggle('is-current', Number(li.dataset.acI) === n));
+            list.querySelector(`[data-ac-i="${n}"]`)?.scrollIntoView?.({ block: 'nearest' });
+        };
+        // L'audio de la séance, en entier.
+        let audio;
+        try {
+            const url = (await store.audioUrls([`prise|${x.id}`]))[`prise|${x.id}`];
+            if (!url) throw new Error('pas d’audio pour cette prise');
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`stockage : ${res.status}`);
+            const total = Number(res.headers.get('content-length')) || x.audio?.size || 0;
+            const reader = res.body?.getReader?.();
+            let buffer;
+            if (reader) {
+                const parts = [];
+                let got = 0;
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    parts.push(value);
+                    got += value.length;
+                    view.querySelector('.ac-loading').textContent = `Chargement de l'audio… ${total ? `${Math.round((got / total) * 100)} %` : `${Math.round(got / 1e6)} Mo`}`;
+                }
+                const all = new Uint8Array(got);
+                let o = 0;
+                parts.forEach((p) => { all.set(p, o); o += p.length; });
+                buffer = all.buffer;
+            } else buffer = await res.arrayBuffer();
+            view.querySelector('.ac-loading').textContent = 'Analyse de l’audio…';
+            await new Promise((r) => setTimeout(r, 30));
+            audio = AudioCutter.decodeWav(buffer) || await AudioCutter.decode(buffer);
+        } catch (err) {
+            view.innerHTML = `<p class="ac-loading">Audio illisible : ${esc(err.message)}</p>`;
+            return;
+        }
+        const env = AudioCutter.envelope(audio.samples, audio.rate);
+        const auto = () => AudioCutter.align(AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 }),
+                                             x.items.length, x.items.map((it) => it.mark));
+        const saved = x.items.some((it) => it.cut);
+        const cuts = saved ? x.items.map((it) => (it.cut ? { start: it.cut[0], end: it.cut[1] } : null)) : auto();
+        view.innerHTML = '';
+        cutter = new AudioCutter(view, {
+            audio, cuts, items: x.items.map((it) => ({ label: it.hanzi || it.filename })),
+            onSelect: select,
+            onChange: (n, c) => {
+                dirty = true;
+                setState('Découpe modifiée, pas encore enregistrée');
+                const li = list.querySelector(`[data-ac-i="${n}"]`);
+                if (li) { li.querySelector('[data-ac-time]').textContent = time(c); li.classList.toggle('is-empty', !c); }
+                const done = cutter.cuts.filter(Boolean).length;
+                $('[data-ac-files]').textContent = `✂ Créer les fichiers des mots (${done})`;
+                $('[data-ac-files]').disabled = !done;
+            },
+        });
+        paint();
+        setState(saved ? 'Découpe enregistrée' : `Découpe automatique${x.items.some((it) => it.mark) ? ' (avec les « ✓ Lu »)' : ''} : à vérifier`);
+        dirty = !saved;
+        view.focus();
+        dlg.addEventListener('keydown', (e) => {
+            if (view.contains(e.target) || e.target.closest('input, select, textarea, button')) return;
+            cutter.key(e);
+        });
+        list.addEventListener('click', (e) => {
+            const li = e.target.closest('[data-ac-i]');
+            if (!li) return;
+            cutter.select(Number(li.dataset.acI));
+            cutter.play();
+            view.focus();
+        });
+        $('[data-ac-play]').addEventListener('click', () => { cutter.play(); view.focus(); });
+        $('[data-ac-redo]').addEventListener('click', () => {
+            if ((saved || dirty) && !confirm('Remplacer la découpe affichée par une nouvelle découpe automatique ?')) return;
+            cutter.setCuts(auto());
+            paint();
+            dirty = true;
+            setState('Nouvelle découpe automatique : à vérifier');
+        });
+        const save = async () => {
+            const payload = {};
+            x.items.forEach((it, n) => { const c = cutter.cuts[n]; payload[key(it)] = c ? [c.start, c.end] : null; });
+            const session = await store.updateSession(x.id, { cuts: payload });
+            if (session) x = session;
+            dirty = false;
+            setState('Découpe enregistrée');
+        };
+        $('[data-ac-save]').addEventListener('click', async (e) => {
+            e.target.disabled = true;
+            try { await save(); } catch (err) { alert(`Échec : ${err.message}`); } finally { e.target.disabled = false; }
+        });
+        $('[data-ac-files]').addEventListener('click', async (e) => {
+            const b = e.target;
+            const todo = x.items.map((it, n) => ({ it, c: cutter.cuts[n] })).filter(({ c }) => c);
+            const missing = x.items.length - todo.length;
+            if (!confirm(`${todo.length} fichier${todo.length > 1 ? 's' : ''} .wav ${todo.length > 1 ? 'seront créés' : 'sera créé'} et ${todo.length > 1 ? 'envoyés' : 'envoyé'} comme votre version${
+              missing ? ` (${missing} élément${missing > 1 ? 's' : ''} sans découpe : pas de fichier)` : ''}. L'enregistrement entier reste joint à la prise. Continuer ?`)) return;
+            b.disabled = true;
+            const failed = [];
+            try {
+                await save();
+                for (const [n, { it, c }] of todo.entries()) {
+                    b.textContent = `⤒ ${n + 1} / ${todo.length}…`;
+                    const samples = AudioCutter.clip(audio, c);
+                    const blob = new Blob([WavRecorder.encodeWav([samples], audio.rate)], { type: 'audio/wav' });
+                    try {
+                        await store.saveItemAudio({ kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french },
+                                                  blob, samples.length / audio.rate,
+                                                  (p) => { b.textContent = `⤒ ${n + 1} / ${todo.length} · ${Math.round(p * 100)} %`; });
+                        it.audio = true;
+                    } catch (err) { failed.push(`${it.filename} : ${err.message}`); }
+                }
+            } catch (err) {
+                failed.push(err.message);
+            } finally {
+                b.disabled = false;
+                paint();
+            }
+            if (failed.length) { alert(`Envoi raté :\n${failed.join('\n')}`); return; }
+            setState(`${todo.length} fichier${todo.length > 1 ? 's' : ''} créé${todo.length > 1 ? 's' : ''}`);
+            if (x.status !== 'processed' && !missing && confirm('Tous les fichiers sont créés. Marquer la prise « traitée » ?')) {
+                try { await store.updateSession(x.id, { status: 'processed' }); close(); } catch (err) { alert(`Échec : ${err.message}`); }
+            }
+        });
     }
 
     static mount(root, store) {
@@ -119,6 +291,8 @@ class RecordingSessions {
       ${x.audio ? `<p class="rec-session-audio">🎧 Enregistrement de la séance : <b>${esc(x.audio.name || 'audio.wav')}</b>${
         x.audio.seconds ? ` · ${esc(duration(x.audio.seconds))}` : ''}${x.audio.size ? ` · ${esc(bytes(x.audio.size))}` : ''}
         ${RecordingSessions.play(`prise|${x.id}`, 0)}
+        ${typeof AudioCutter !== 'undefined' && x.items.length ? `<button type="button" class="rec-declare-btn" data-cut title="Découper l'enregistrement en ligne : un fichier par élément, sans Audacity">✂ Découper${
+          x.items.some((it) => it.cut) ? ` · ${x.items.filter((it) => it.cut).length} / ${x.items.length}` : ''}</button>` : ''}
         <button type="button" class="rec-undo" data-get-audio title="Télécharger le .wav de la séance">⤓ Télécharger</button>
         <button type="button" class="rec-undo" data-drop-audio title="Retirer l'enregistrement de la prise (supprimé du stockage)">Retirer</button></p>` : ''}
       <div class="rec-session-tools">
@@ -166,6 +340,7 @@ class RecordingSessions {
     const id = Number(d.dataset.session);
     const x = store.sessions().find((s) => s.id === id);
     if (b.hasAttribute('data-attach')) { d.querySelector('[data-attach-input]').click(); return; }
+    if (b.hasAttribute('data-cut')) { RecordingSessions.cutter(x, store); return; }
     if (b.hasAttribute('data-get-audio')) {
       try {
         const url = (await store.audioUrls([`prise|${id}`]))[`prise|${id}`];
