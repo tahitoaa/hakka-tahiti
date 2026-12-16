@@ -50,21 +50,24 @@ const Visas = (() => {
                 + (mine === opinion ? '\n(cliquez pour retirer votre visa)' : '');
             return `<button type="button" class="vz-btn vz-${opinion}" data-vz="${opinion}" aria-pressed="${mine === opinion}" title="${esc(title)}">${icon}${who.length ? ` <b>${who.length}</b>` : ''}</button>`;
         };
-        const commented = list.filter((v) => v.comment);
+        // La raison d'un 👎 se lit sans survol (tablette) ; 💬 compte les autres commentaires.
+        const warnings = list.filter((v) => v.opinion === 'ko' && v.comment)
+            .map((v) => `<span class="vz-warn">⚠ <b>${esc(v.name)}</b> : ${esc(v.comment)}</span>`).join('');
+        const commented = list.filter((v) => v.comment && v.opinion !== 'ko');
         return `<span class="vz" data-vz-type="${esc(type)}" data-vz-key="${esc(key)}">${button('ok', '👍', 'Visa favorable')}${button('ko', '👎', 'Visa défavorable')}${
-            commented.length ? `<span class="vz-notes" title="${esc(commented.map((v) => `${v.name} : ${v.comment}`).join('\n'))}">💬 ${commented.length}</span>` : ''}</span>`;
+            commented.length ? `<span class="vz-notes" title="${esc(commented.map((v) => `${v.name} : ${v.comment}`).join('\n'))}">💬 ${commented.length}</span>` : ''}${warnings}</span>`;
     }
 
     async function give(type, key, opinion, button) {
         const list = state.visas.get(target(type, key)) || [];
         const mine = list.find((v) => v.user === state.me);
-        let comment = mine?.comment || '';
+        let comment = '';          // la raison d'un 👎 ne suit pas s'il devient 👍
         if (mine?.opinion === opinion) {
             opinion = '';          // the same button again: withdrawn
         } else if (opinion === 'ko') {
-            const asked = prompt('Visa défavorable : pourquoi ? (facultatif)', comment);
+            const asked = prompt('Visa défavorable : quelle est l’erreur ? (facultatif, affiché en avertissement sur l’ajout)', mine?.comment || '');
             if (asked === null) return;
-            comment = asked;
+            comment = asked.trim();
         }
         await AdditionList.whileBusy(button, '…', async () => {
             try {
