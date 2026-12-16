@@ -17,6 +17,18 @@ class RecordingSessions {
         return names.map((n) => n.replace(/\.wav$/i, '')).join('\r\n') + '\r\n';
     }
 
+    /** {prises, items} : combien de prises à cet état ('' : toutes), et combien
+     *  d'éléments elles contiennent. */
+    static totals(sessions, status = '') {
+        const of = sessions.filter((x) => !status || x.status === status);
+        return { prises: of.length, items: of.reduce((n, x) => n + (x.items || []).length, 0) };
+    }
+
+    /** « 2 prises · 35 éléments ». */
+    static totalsText({ prises, items }) {
+        return `${prises} prise${prises > 1 ? 's' : ''} · ${items} élément${items > 1 ? 's' : ''}`;
+    }
+
     /** ▶ 1,4 s : écouter un .wav (clé « word|wuk5ka1.wav » ou « prise|3 »). */
     static play(k, seconds) {
         return `<button type="button" class="rec-play" data-play="${k.replace(/"/g, '&quot;')}" title="Écouter">▶${
@@ -38,9 +50,10 @@ class RecordingSessions {
 
     static mount(root, store) {
   root.innerHTML = `<div class="rec-done-tools" role="group" aria-label="Quelles prises">
-      <button type="button" class="rec-pick" data-sessions="to_process" aria-pressed="true">À traiter</button>
-      <button type="button" class="rec-pick" data-sessions="processed" aria-pressed="false">Traitées</button>
-      <button type="button" class="rec-pick" data-sessions="" aria-pressed="false">Toutes</button>
+      <button type="button" class="rec-pick" data-sessions="to_process" aria-pressed="true">À traiter <small data-sessions-n></small></button>
+      <button type="button" class="rec-pick" data-sessions="processed" aria-pressed="false">Traitées <small data-sessions-n></small></button>
+      <button type="button" class="rec-pick" data-sessions="" aria-pressed="false">Toutes <small data-sessions-n></small></button>
+      <b data-sessions-total aria-live="polite"></b>
     </div><div data-sessions-box></div>`;
   const box = root.querySelector('[data-sessions-box]');
   root.addEventListener('click', (e) => {
@@ -130,7 +143,11 @@ class RecordingSessions {
   }
   function render() {
     const all = store.sessions();
-    root.querySelectorAll('[data-sessions]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sessions === pick)));
+    root.querySelectorAll('[data-sessions]').forEach((b) => {
+      b.setAttribute('aria-pressed', String(b.dataset.sessions === pick));
+      b.querySelector('[data-sessions-n]').textContent = RecordingSessions.totals(all, b.dataset.sessions).prises;
+    });
+    root.querySelector('[data-sessions-total]').textContent = RecordingSessions.totalsText(RecordingSessions.totals(all, pick));
     const shown = all.filter((x) => !pick || x.status === pick);
     box.innerHTML = shown.length ? shown.map(card).join('')
       : `<p class="rec-empty">${pick === 'to_process' ? 'Aucune prise à traiter.' : pick === 'processed' ? 'Aucune prise traitée.' : 'Aucune prise déclarée.'}
