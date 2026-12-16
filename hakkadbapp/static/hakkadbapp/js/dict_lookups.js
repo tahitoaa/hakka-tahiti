@@ -223,16 +223,52 @@
         }).join('');
     }
 
+    /** « poi5 » -> « poi⁵ » inside the dictionary's Chinese text. */
+    const hdTones = (t) => esc(t).replace(/([a-zü'])([1-8])/g, (_m, l, d) => l + '¹²³⁴⁵⁶⁷⁸'[d - 1]);
+
+    /** A word the dictionary quotes: 〈spoken〉 (a button: searched here) or 〔literary〕. */
+    function hdWord(w) {
+        const label = hdTones(w.label);
+        if (!w.spoken) return `<span class="hd-w is-lit" title="Mot littéraire (〔…〕) : non repris dans les suggestions">${label}</span>`;
+        if (w.rare || !w.hanzi) return `<span class="hd-w is-spoken" title="${w.rare ? 'Un caractère rare, affiché en image par le site' : 'Mot sans caractère'}">${label}</span>`;
+        return `<button type="button" class="hd-w is-spoken${w.known ? ' is-known' : ''}" data-qk-search="${esc(w.hanzi)}"
+            title="${w.known ? 'Déjà dans le lexique' : 'Absent du lexique'} · chercher ce mot">${label}${w.known ? '<small>✓</small>' : ''}</button>`;
+    }
+
+    const HD_SHOWN = 12;  // words shown per sense; the rest folded
+    const hdItems = (items) => (items.length ? `<ul class="hd-items">${items.map((it) => `<li class="${it.words.some((w) => w.spoken) ? 'is-spoken' : 'is-lit'}">
+        <span class="hd-words">${it.words.map(hdWord).join('<span class="hd-eq">=</span>')}</span>
+        ${it.text ? `<span class="hd-def" lang="zh">${hdTones(it.text)}</span>` : ''}</li>`).join('')}</ul>` : '');
+
     function hdCard(d) {
         const words = d.words.filter((w) => w.hanzi.length > 1 || w.trad.length > 1);
-        return `${d.entries.map((e) => `<div class="hd-entry"><b>${esc(sup(e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`).join('')
-                || '<p class="qk-note">Aucune entrée.</p>'}
-            ${words.length ? `<details class="mt-2"${words.length <= 12 ? ' open' : ''}><summary class="text-sm">${words.length} mots parlés cités
-                (${words.filter((w) => !w.known).length} absents du lexique)</summary>
+        const senses = d.entries.reduce((n, e) => n + (e.detail?.senses || []).length, 0);
+        const entry = (e, i) => {
+            const t = e.detail;
+            if (!t) return `<div class="hd-entry"><b>${esc(sup(e.reading))}</b> ${esc((e.senses || []).join(' ; ') || e.text)}</div>`;
+            return `<article class="hd-rec">
+                <header class="hd-rec-head"><span class="hd-num">${i + 1}</span><b class="hd-pron">${hdTones(t.reading)}</b>
+                  ${t.hint ? `<span class="hd-hint" lang="zh" title="Homophone ou indication de lecture donnés par le dictionnaire">≈ ${esc(t.hint)}</span>` : ''}
+                  ${t.maciver ? `<span class="hd-mac" title="Romanisation MacIver">MacIver : ${esc(t.maciver)}</span>` : ''}</header>
+                <ol class="hd-senses">${t.senses.map((s) => `<li${t.senses.length > 1 ? ` value="${s.n}"` : ' class="is-single"'}>
+                  ${s.gloss ? `<p class="hd-gloss" lang="zh">${hdTones(s.gloss)}</p>` : ''}
+                  ${hdItems(s.items.slice(0, HD_SHOWN))}
+                  ${s.items.length > HD_SHOWN + 2 ? `<details class="hd-rest"><summary>+ ${s.items.length - HD_SHOWN} autres mots</summary>${hdItems(s.items.slice(HD_SHOWN))}</details>`
+                    : hdItems(s.items.slice(HD_SHOWN))}</li>`).join('')}</ol>
+              </article>`;
+        };
+        return `${d.entries.length ? `<p class="hd-summary">${d.entries.length} lecture${d.entries.length > 1 ? 's' : ''}
+                · ${senses} sens · ${words.length} mot${words.length > 1 ? 's' : ''} parlé${words.length > 1 ? 's' : ''} cité${words.length > 1 ? 's' : ''}
+                · <span class="hd-w is-spoken hd-legend">mot parlé</span> <span class="hd-w is-lit hd-legend">littéraire</span>
+                · <span class="hd-w is-spoken is-known hd-legend">dans le lexique<small>✓</small></span>
+                ${d.page ? ` · <a class="underline" href="${esc(d.page)}" target="_blank" rel="noopener">voir sur le site ↗</a>` : ''}</p>` : ''}
+            <div class="hd-recs">${d.entries.map(entry).join('') || '<p class="qk-note">Aucune entrée.</p>'}</div>
+            ${words.length ? `<details class="hd-more"><summary>Lectures déduites (Wenfa) des ${words.length} mots parlés
+                · ${words.filter((w) => !w.known).length} absents du lexique</summary>
               <div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Pinyin (déduit)</th><th>Sens</th><th>Lexique</th></tr></thead>
               <tbody>${words.map((w) => `<tr><td class="sx-char"><span class="hanzi">${esc(w.hanzi)}</span>${w.trad !== w.hanzi ? `<small class="hanzi">${esc(w.trad)}</small>` : ''}</td>
-                <td>${esc((typeof Romanization !== 'undefined' ? Romanization.display(w.pinyin) : w.pinyin)) || '<span class="sx-none">—</span>'}</td>
-                <td class="sx-en" lang="zh">${esc(w.definition)}</td><td>${w.known ? '✓' : 'nouveau'}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
+                <td>${esc((typeof Romanization !== 'undefined' ? Romanization.display(w.pinyin) : w.pinyin)) || '<span class="sx-none">—</span>'}${w.note ? `<div class="hd-note">${esc(w.note)}</div>` : ''}</td>
+                <td class="sx-en" lang="zh">${hdTones(w.definition)}</td><td>${w.known ? '✓' : 'nouveau'}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`;
     }
 
     function renderWord() {
@@ -270,10 +306,10 @@
               ${canEdit() ? `<button type="button" class="sx-chip" data-sources="${esc(qk.word || simp)}" title="Documents importés, puis recherche en ligne (IA) sur demande">🌐 Sources en ligne${qk.word ? ` : <span class="hanzi">${esc(qk.word)}</span>` : ''}</button>` : ''}</div>
             <div class="qk-grid mt-3">
               <section class="qk-card qk-wide"><h3>📖 Lectures dans les sources</h3>${sourcesCard(ch, row)}</section>
-              <section class="qk-card" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
-                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
-              <section class="qk-card" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
+              <section class="qk-card qk-wide" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher sur hakkadictionary.com.</p>'}</section>
+              <section class="qk-card qk-wide" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
+                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
             </div>`;
         if (!canEdit()) return;
         const put = (id, html) => {
@@ -344,6 +380,12 @@
         e.preventDefault();
         history.replaceState(null, '', a.getAttribute('href'));
         quick(a.dataset.qkChar, a.dataset.qkR, Number(a.dataset.qkI));
+    });
+    $('qk-result')?.addEventListener('click', (e) => {
+        const w = e.target.closest('[data-qk-search]');
+        if (!w) return;
+        search(w.dataset.qkSearch);
+        $('qk-q').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('qk-result')?.addEventListener('click', async (e) => {
         const scan = e.target.closest('[data-qk-scan]');

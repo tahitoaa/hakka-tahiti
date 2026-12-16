@@ -113,6 +113,43 @@
   .sx-src-card dl { display: grid; grid-template-columns: 6.5rem 1fr; gap: 0.25rem 0.5rem; margin-top: 0.35rem; }
   .sx-src-card dt { color: #8C8478; font-size: 0.75rem; } .sx-src-card dd { margin: 0; }
   .sx-src-tag { display: inline-block; padding: 0 0.4rem; border-radius: 9999px; background: #fff7ed; color: #9a3412; font-size: 0.65rem; font-weight: 700; vertical-align: middle; }
+  /* hakkadictionary.com: one card per reading, its senses, the words quoted */
+  .hd-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; font-size: 0.8rem; color: #6E655C; margin-bottom: 0.6rem; }
+  .hd-legend { font-size: 0.75rem !important; padding: 0 0.4rem !important; cursor: default; }
+  .hd-recs { display: grid; gap: 0.7rem; }
+  .hd-rec { border: 1px solid var(--sx-line); border-radius: 0.7rem; overflow: hidden; }
+  .hd-rec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.7rem; padding: 0.45rem 0.75rem; background: #FBF0E6; border-bottom: 1px solid var(--sx-line); }
+  .hd-num { align-self: center; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 999px; background: #9B1C1C; color: #fff; font-size: 0.72rem; font-weight: 700; }
+  .hd-pron { font-size: 1.35rem; color: #9B1C1C; letter-spacing: 0.01em; }
+  .hd-hint { font-size: 1rem; color: #544D45; }
+  .hd-mac { font-size: 0.75rem; color: #8C8478; }
+  .hd-senses { list-style: none; counter-reset: none; margin: 0; padding: 0.35rem 0.75rem 0.6rem; }
+  .hd-senses > li { position: relative; padding: 0.4rem 0 0.4rem 2rem; border-top: 1px dashed #EDE6DC; }
+  .hd-senses > li:first-child { border-top: 0; }
+  .hd-senses > li.is-single { padding-left: 0; }
+  .hd-senses > li:not(.is-single)::before { content: "[" attr(value) "]"; position: absolute; left: 0; top: 0.45rem; font-size: 0.78rem; font-weight: 700; color: #B45309; }
+  .hd-gloss { margin: 0; font-size: 1rem; color: #261F1C; line-height: 1.55; }
+  .hd-items { list-style: none; margin: 0.3rem 0 0; padding: 0; display: grid; gap: 0.2rem 1.2rem; }
+  @media (min-width: 1100px) { .hd-items { grid-template-columns: repeat(auto-fill, minmax(32rem, 1fr)); } }
+  .hd-items > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.5rem; padding: 0.15rem 0; line-height: 1.5; }
+  .hd-items > li.is-lit { opacity: 0.8; }
+  .hd-words { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem; }
+  .hd-eq { color: #A39A8E; font-size: 0.8rem; }
+  .hd-w { display: inline-flex; align-items: baseline; gap: 0.2rem; font-size: 1.05rem; line-height: 1.3; border-radius: 0.4rem; padding: 0.05rem 0.4rem; }
+  .hd-w.is-spoken { background: #FEF3C7; border: 1px solid #FCD34D; color: #3A3430; }
+  .hd-w.is-spoken::before { content: "〈"; color: #B45309; } .hd-w.is-spoken::after { content: "〉"; color: #B45309; }
+  .hd-w.is-lit { color: #6E655C; font-size: 0.95rem; padding: 0 0.15rem; }
+  .hd-w.is-lit::before { content: "〔"; } .hd-w.is-lit::after { content: "〕"; }
+  button.hd-w { cursor: pointer; font: inherit; font-size: 1.05rem; }
+  button.hd-w:hover, button.hd-w:focus-visible { border-color: #9B1C1C; background: #FDE68A; outline: none; }
+  .hd-w.is-known { background: #ECFDF5; border-color: #6EE7B7; }
+  .hd-w small { font-size: 0.7rem; color: #047857; font-weight: 700; }
+  .hd-def { color: #544D45; font-size: 0.95rem; }
+  .hd-rest > summary { cursor: pointer; display: inline-block; margin-top: 0.3rem; font-size: 0.8rem; font-weight: 600; color: #9B1C1C; }
+  .hd-more { margin-top: 0.7rem; }
+  .hd-more > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #544D45; margin-bottom: 0.4rem; }
+  .hd-note { font-size: 0.72rem; color: #b45309; }
+  .qk-card .hd-more .sx-wrap { max-height: 24rem; }
   /* Rey / hakkadictionary lookups */
   .lk-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.5rem; }
   .lk-chips small { opacity: 0.7; }

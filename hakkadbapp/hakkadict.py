@@ -91,6 +91,84 @@ def _words(record):
     return out
 
 
+def _tight(text):
+    """« poi 5 » (the dictionary's nested <sup>) -> « poi5 »."""
+    return re.sub(r"([a-zü'])\s+(\d)\s?", r"\1\2", text)
+
+
+def _split_item(fragment):
+    """[(kind, text)] of one quoted item, in order: « 〈番人〉=外族人。 » ->
+    [("spoken", "番人"), ("text", "=外族人。")]. Brackets may nest
+    (〈番鹼(kan3、或鹻、梘〔kan3〕)〉): only the outer ones cut the item."""
+    text = _tight(_text(fragment))
+    out, buf, depth, kind = [], "", 0, ""
+    for ch in text:
+        if ch in "〈〔":
+            if depth == 0:
+                if buf:
+                    out.append(("text", buf))
+                buf, kind = "", "spoken" if ch == "〈" else "literary"
+            else:
+                buf += ch
+            depth += 1
+        elif ch in "〉〕" and depth:
+            depth -= 1
+            if depth == 0:
+                out.append((kind, buf))
+                buf = ""
+            else:
+                buf += ch
+        else:
+            buf += ch
+    if buf:
+        out.append(("text" if depth == 0 else kind, buf))
+    return out
+
+
+def _pron(record):
+    """« fan<sup>1</sup> (藩) » -> ("fan1", "藩") ; « hang3 (桁上聲)<br>(有些地區用去聲) »
+    -> ("hang3", "桁上聲 · 有些地區用去聲")."""
+    pron = _text(str(record.get("pronunciation") or "").replace("<br>", " "))
+    m = re.match(r"\s*([a-zü']+\s*\d)\s*(.*)$", pron)
+    if not m:
+        return pron, ""
+    hints = [h.strip() for h in re.findall(r"\(([^()]*)\)", m.group(2)) if h.strip()]
+    return m.group(1).replace(" ", ""), " · ".join(hints) or m.group(2).strip()
+
+
+def _detail(record, char, known):
+    """One record, laid out: its senses, each with its quoted words.
+    {"reading", "hint", "maciver", "senses": [{"n", "gloss", "items": [{"words":
+    [{"label", "hanzi", "spoken", "known", "rare"}], "text"}]}]}"""
+    reading, hint = _pron(record)
+    senses = []
+    for n, (heading, items) in enumerate(_senses(record), 1):
+        gloss = _tight(heading)
+        rows = []
+        if not re.search(r"<li", str(record.get("data") or "")):
+            # No list: the words sit in the heading itself (« 〔…〕、〔…〕 »).
+            items = []
+        for item in items:
+            parts = _split_item(item)
+            words = []
+            text = ""
+            for kind, value in parts:
+                if kind == "text":
+                    text += value
+                    continue
+                plain = re.sub(r"\(.*?\)", "", value)
+                han = "".join(HAN.findall(plain))
+                key = _norm(han) if han else ""
+                words.append({"label": value, "hanzi": key, "spoken": kind == "spoken", "rare": "□" in plain,
+                              "known": bool(key) and key in known, "self": key == _norm(char)})
+            text = re.sub(r"^[\s=、。，,]+", "", text).strip(" =、；;，,")
+            # A sense without a list: the split gives its heading back.
+            if words or (text and text.strip("。") != gloss.strip(" 、。").strip("。")):
+                rows.append({"words": words, "text": text})
+        senses.append({"n": n, "gloss": gloss, "items": rows})
+    return {"reading": reading, "hint": hint, "maciver": record.get("maciver") or "", "senses": senses}
+
+
 def _reading(word, char, char_syllable, readings, deduced):
     """(Wenfa reading, note) for a quoted word, character by character:
     a reading the dictionary writes after a character -- 番背(poi 5),
@@ -138,7 +216,7 @@ def lookup(char):
         m = re.match(r"([a-zü']+)\s*(\d)", pron)
         syllable = (m.group(1), m.group(2)) if m else None
         entries.append({"reading": pron, "maciver": r.get("maciver") or "", "text": _text(r.get("data")),
-                        "senses": [h for h, _items in _senses(r) if h]})
+                        "senses": [h for h, _items in _senses(r) if h], "detail": _detail(r, char, known)})
         for names, definition in _words(r):
             for name in names:
                 plain = re.sub(r"\(.*?\)", "", name)
@@ -162,7 +240,9 @@ def lookup(char):
         senses = " ; ".join(entries[0]["senses"]) or entries[0]["text"]
         words.insert(0, {"hanzi": one, "trad": _s2t.convert(char), "pinyin": pinyin, "definition": senses[:300],
                          "note": note, "dict_reading": pron, "known": False})
-    return {"char": char, "source": f"{SITE}", "entries": entries, "words": words}
+    trad = _s2t.convert(char)
+    return {"char": char, "trad": trad, "source": f"{SITE}", "page": f"{SITE}{urllib.parse.quote(trad)}",
+            "entries": entries, "words": words}
 
 
 @editor_required
