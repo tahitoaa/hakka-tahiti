@@ -512,6 +512,18 @@
   .vs-author b { color: #3A3430; }
   .vs-hanzi { font-size: clamp(3.5rem, 16vmin, 9rem) !important; line-height: 1.1; color: #9B1C1C; }
   .vs-pinyin { font-size: clamp(1.6rem, 5vmin, 2.6rem); font-weight: 700; color: #3A3430; }
+  /* An expression cut into its words (as Sentence.js): the reading above each word. */
+  .vs-cut { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 0.6rem clamp(0.5rem, 2vmin, 1.3rem); }
+  .vs-wg { display: inline-flex; align-items: flex-end; white-space: nowrap; }
+  .vs-w { display: inline-flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.3rem 0.55rem 0.2rem;
+    border-radius: 0.8rem; background: #FBF0E6; border: 1px solid #EBD9C6; }
+  .vs-w.is-punct { background: none; border-color: transparent; padding-left: 0.1rem; padding-right: 0; }
+  .vs-w.is-text { background: #F3F0EB; border-style: dashed; }
+  .vs-w-py { font-size: clamp(1.05rem, 3.4vmin, 1.8rem); font-weight: 700; color: #3A3430; white-space: nowrap; line-height: 1.1; }
+  .vs-w-hz { font-size: clamp(2.6rem, 10vmin, 5.6rem) !important; line-height: 1.1; color: #9B1C1C; white-space: nowrap; }
+  .vs-w.is-punct .vs-w-hz { color: #6E655C; }
+  .vs-w-txt { font-size: clamp(1.2rem, 4vmin, 2.1rem); line-height: 1.3; padding-bottom: 0.25em; color: #3A3430; font-style: italic; }
+  .vs-cut .vt-wtype { align-self: center; }
   .vs-french { font-size: clamp(1.3rem, 3.6vmin, 2rem); max-width: 48rem; }
   .vs-english { font-size: clamp(1rem, 2.6vmin, 1.4rem); font-style: italic; color: #544D45; max-width: 48rem; }
   .vs-obs { font-size: 0.9rem; color: #6E655C; max-width: 40rem; }

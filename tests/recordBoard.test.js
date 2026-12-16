@@ -62,3 +62,12 @@ test("labels: étiquettes Audacity d'une prise en série (début, fin, nom sans 
   assert.equal(R.labels([]), "");
   assert.equal(R.clock(125.7), "02:05");
 });
+
+test("cut: l'expression mot par mot, sinon d'un seul bloc", () => {
+  const R = load();
+  const plain = (groups) => [...groups].map((g) => [...g].map((p) => [...p]));
+  assert.deepEqual(plain(R.cut("我 爱 屋家", "ngai2 oi4 wuk5ka1")), [[["我", "ngai2"]], [["爱", "oi4"]], [["屋", "wuk5"], ["家", "ka1"]]]);
+  // Les mots ne s'alignent pas : un seul groupe, caractère par caractère.
+  assert.deepEqual(plain(R.cut("我爱 屋家", "ngai2 oi4 wuk5ka1")), [[["我", "ngai2"], ["爱", "oi4"], ["屋", "wuk5"], ["家", "ka1"]]]);
+  assert.match(R.cutHtml({ hanzi: "我 屋家", pinyin: "ngai2 wuk5ka1" }), /<span class="rec-word"><ruby class="hanzi">我.*<\/span><span class="rec-word"><ruby class="hanzi">屋/);
+});

@@ -63,6 +63,27 @@ class RecordBoard {
         return chars.map((c, i) => [c, syl[i]]);
     }
 
+    /** L'expression mot par mot (comme Sentence.js) : [[[caractère, syllabe]…]…],
+     *  un groupe par mot ; un seul groupe quand les mots ne s'alignent pas. */
+    static cut(hanzi, pinyin) {
+        const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean);
+        const hs = words(hanzi);
+        const ps = words(pinyin);
+        if (hs.length > 1 && hs.length === ps.length) {
+            const groups = hs.map((h, i) => RecordBoard.furigana(h, ps[i]));
+            // Chaque mot s'aligne caractère par caractère (sinon : le tout).
+            if (groups.every((g, i) => g.length > 1 || [...hs[i]].filter((c) => /\p{Script=Han}/u.test(c)).length <= 1)) return groups;
+        }
+        return [RecordBoard.furigana(hanzi, pinyin)];
+    }
+
+    /** Le HTML d'une expression, mot par mot. */
+    static cutHtml(it, cls = 'rec-furigana', tag = 'div') {
+        const e = RecordBoard.escape;
+        return `<${tag} class="${cls}">${RecordBoard.cut(it.hanzi, it.pinyin).map((g) => `<span class="rec-word">${g
+            .map(([c, y]) => `<ruby class="hanzi">${e(c)}<rt>${e(RecordBoard.tones(y))}</rt></ruby>`).join('')}</span>`).join('')}</${tag}>`;
+    }
+
     /** La valeur d'un filtre parmi les éléments : [[valeur, nombre]], triées. */
     static values(items, pick) {
         const n = new Map();
@@ -275,7 +296,7 @@ class RecordBoard {
         const done = st === 'covered' ? '' : `<input type="checkbox" data-done ${r ? 'checked' : ''} ${inSession ? 'disabled' : ''}
             aria-label="${e(it.hanzi)} enregistré" title="${inSession ? `Dans la prise${inSession.on ? ` du ${new Date(`${inSession.on}T12:00:00`).toLocaleDateString('fr-FR')}` : ''}` : 'Enregistré sur un enregistreur : à déclarer dans une prise'}">`;
         const hz = it.kind === 'expression'
-            ? `<span class="rec-furigana">${RecordBoard.furigana(it.hanzi, it.pinyin).map(([c, s]) => `<ruby class="hanzi">${e(c)}<rt>${e(RecordBoard.tones(s))}</rt></ruby>`).join('')}</span>`
+            ? RecordBoard.cutHtml(it, 'rec-furigana', 'span')
             : `<span class="hanzi">${e(it.hanzi)}</span>`;
         const ex = it.example ? `${e(RecordBoard.tones(it.example.target))}<small>${e(it.example.french || '')}</small>` : '<span class="text-gray-400">—</span>';
         const audio = st === 'covered'
@@ -717,7 +738,7 @@ class RecordBoard {
         const it = this.studioItem();
         const main = it.kind === 'word'
             ? `<div class="hanzi rec-show-hanzi">${e(it.hanzi)}</div><div class="rec-show-pinyin">${e(RecordBoard.tones(it.pinyin))}</div>`
-            : `<div class="rec-furigana">${RecordBoard.furigana(it.hanzi, it.pinyin).map(([c, y]) => `<ruby class="hanzi">${e(c)}<rt>${e(RecordBoard.tones(y))}</rt></ruby>`).join('')}</div>`;
+            : RecordBoard.cutHtml(it);
         const example = it.kind === 'word' && it.example
             ? `<div class="rec-show-example">${e(RecordBoard.tones(it.example.target))}<small>${e(it.example.french || '')}</small></div>` : '';
         const others = (it.rec?.versions || []).filter((v) => !v.mine);

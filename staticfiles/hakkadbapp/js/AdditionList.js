@@ -118,6 +118,29 @@ class AdditionList {
         return String(text || '').match(/«[^»]*»?\S*|\S+/gu) || [];
     }
 
+    /** An expression cut into its words, like Sentence.renderFurigana (the
+     *  reading of each word above its characters): [{hanzi, pinyin, punct,
+     *  text}]; null for a single word, or when the two lines don't pair up. */
+    static wordColumns(hanzi, pinyin) {
+        const tail = /[\uFF0C\u3002\u3001\uFF1B\uFF1A\uFF1F\uFF01\u2026,.;:?!]+$/u;
+        // « 好， » / « ho3, »: the mark is a column of its own.
+        const cut = (tokens) => tokens.flatMap((t) => {
+            if (AdditionList.PUNCT_TOKEN.test(t) || AdditionList.textBlock(t)) return [t];
+            const m = t.match(tail);
+            return m ? [t.slice(0, -m[0].length), m[0]] : [t];
+        });
+        const hs = cut(AdditionList.words(hanzi));
+        const ps = cut(AdditionList.words(pinyin));
+        if (hs.length < 2 || hs.length !== ps.length) return null;
+        const chinese = (t) => t.replace(/\.\.\./g, '…').replace(/[,.;:?!()[\]{}]/g, (c) => AdditionList.PUNCT_TO_CHINESE[c]);
+        return hs.map((h, i) => {
+            if (AdditionList.PUNCT_TOKEN.test(h)) return { punct: true, hanzi: chinese(h), pinyin: '' };
+            const block = AdditionList.textBlock(h);
+            if (block) return { text: true, hanzi: block[0], pinyin: '' };
+            return { hanzi: h.split(':')[0].replace(/\([^()]*\)/g, ''), pinyin: ps[i] };
+        });
+    }
+
     /** «ma'a», -> ["ma'a", ","]; null for any other word. */
     static textBlock(token) {
         const m = String(token || '').match(/^«([^»]*)»?(\S*)$/u);
@@ -1540,6 +1563,14 @@ class ValidationShow {
         const author = a.by_ai ? '🤖 IA' : esc(a.created_by || '?');
         const edited = a.updated_by && a.updated_by !== a.created_by ? `, modifié par ${esc(a.updated_by)}` : '';
         const remarks = this.table.openRemarks(a.id);
+        // An expression: its words side by side, each reading above its characters.
+        const cols = a.kind === 'word' ? null : AdditionList.wordColumns(a.hanzi, a.pinyin);
+        const marked = typeof CharReview !== 'undefined' && CharReview.ready();
+        // A mark stays with the word before it (never at the start of a line).
+        const colGroups = (cols || []).reduce((gs, w) => {
+            if (w.punct && gs.length) gs[gs.length - 1].push(w); else gs.push([w]);
+            return gs;
+        }, []);
         const field = (name, label, value) => `<label class="vs-field"><span>${label}</span>
             <input type="text" data-vs-field="${name}" value="${esc(value)}"></label>`;
         this.card.innerHTML = `
@@ -1547,9 +1578,12 @@ class ValidationShow {
               <span>${a.kind === 'word' ? 'Mot' : 'Expression'}${a.themes ? ` · ${esc(a.themes)}` : ''}</span>
               <span class="vs-author">par <b>${author}</b>${edited} · ${date}</span>
               ${typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('addition', a.id, a.created_by) : ''}</div>
-            <div class="hanzi vs-hanzi">${typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}${AdditionList.typeTag(a)}</div>
+            ${cols ? `<div class="vs-cut" lang="zh">${colGroups.map((g) => `<span class="vs-wg">${g.map((w) => `<span class="vs-w${w.punct ? ' is-punct' : ''}${w.text ? ' is-text' : ''}">
+                <span class="vs-w-py">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '&nbsp;'}</span>
+                <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span></span>`).join('')}</span>`).join('')}${AdditionList.typeTag(a)}</div>`
+            : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}${AdditionList.typeTag(a)}</div>`}
             ${a.kind === 'word' ? '<div class="vs-occurrences" data-vs-occurrences></div>' : ''}
-            <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>
+            ${cols ? '' : `<div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>`}
             <div class="vs-quick">${AdditionList.quickLinks(a)}</div>
             ${typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : ''}
             ${typeof Duplicates !== 'undefined' && Duplicates.of(a.id) ? Duplicates.list(a) : ''}
