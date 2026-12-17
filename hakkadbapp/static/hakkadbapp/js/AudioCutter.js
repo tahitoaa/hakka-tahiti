@@ -149,6 +149,20 @@ class AudioCutter {
         return out;
     }
 
+    /** Reprendre la liste à la suite : à partir de l'élément `from`, chacun
+     *  prend le passage suivant (après la fin du dernier élément découpé
+     *  avant lui), sans ceux qui chevauchent un son ignoré. Ceux d'avant ne
+     *  bougent pas ; s'il manque des passages, les derniers restent vides. */
+    static reflow(found, cuts, from, ignored = []) {
+        const out = cuts.map((c) => (c ? { ...c } : null));
+        const before = out.slice(0, from).filter(Boolean).pop();
+        const after = before ? before.end : 0;
+        const pool = found.filter((f) => f.start >= after - 0.005
+            && !ignored.some((g) => f.start < g.end && f.end > g.start));
+        for (let i = from, k = 0; i < out.length; i++, k++) out[i] = pool[k] ? { start: pool[k].start, end: pool[k].end } : null;
+        return out;
+    }
+
     /** Le morceau [start, end] avec sa marge et ses fondus : Float32Array. */
     static clip(audio, cut, { pad = AudioCutter.PAD, fade = AudioCutter.FADE } = {}) {
         const { rate, samples } = audio;
@@ -171,11 +185,13 @@ class AudioCutter {
     // zoom autour de l'élément choisi, où l'on ajuste ses bornes.
     // -----------------------------------------------------------------------
 
-    constructor(root, { audio, items, cuts, onChange = null, onSelect = null }) {
+    constructor(root, { audio, items, cuts, found = [], onChange = null, onSelect = null }) {
         this.root = root;
         this.audio = audio;
         this.items = items;
         this.cuts = cuts.map((c) => (c ? { ...c } : null));
+        this.found = found;          // les passages trouvés, pour reprendre la suite
+        this.ignored = [];           // les sons ratés, que plus personne ne prend
         this.onChange = onChange;
         this.onSelect = onSelect;
         this.duration = audio.samples.length / audio.rate;
@@ -220,6 +236,41 @@ class AudioCutter {
     setCuts(cuts) {
         this.cuts = cuts.map((c) => (c ? { ...c } : null));
         this.select(this.current);
+    }
+
+    /** Tout a pu bouger : onChange(null). */
+    changedAll() {
+        this.select(this.current);
+        this.onChange?.(null, null);
+    }
+
+    /** Son raté : celui de l'élément choisi est ignoré, il prend le suivant
+     *  et toute la suite se décale. */
+    ignoreCurrent() {
+        const c = this.cuts[this.current];
+        if (!c) return false;
+        this.ignored.push({ ...c });
+        this.cuts = AudioCutter.reflow(this.found, this.cuts, this.current, this.ignored);
+        this.changedAll();
+        return true;
+    }
+
+    /** Reprendre la suite après l'élément choisi (ses bornes à lui restent). */
+    reflowAfter() {
+        this.cuts = AudioCutter.reflow(this.found, this.cuts, this.current + 1, this.ignored);
+        this.changedAll();
+    }
+
+    /** L'élément i sort de la liste. Son son raté (ignore) : il est ignoré et
+     *  les autres ne bougent pas ; pas lu : les suivants reprennent la suite. */
+    removeAt(i, { ignore }) {
+        const c = this.cuts[i];
+        if (ignore && c) this.ignored.push({ ...c });
+        this.items.splice(i, 1);
+        this.cuts.splice(i, 1);
+        if (!ignore) this.cuts = AudioCutter.reflow(this.found, this.cuts, i, this.ignored);
+        this.current = Math.min(i, this.items.length - 1);
+        this.changedAll();
     }
 
     select(i) {
@@ -292,6 +343,8 @@ class AudioCutter {
             g.fillStyle = i === this.current ? active : region;
             g.fillRect(ox(c.start), 0, Math.max(2, ox(c.end) - ox(c.start)), h);
         });
+        g.fillStyle = 'rgba(100,116,139,.22)';
+        this.ignored.forEach((c) => g.fillRect(ox(c.start), 0, Math.max(2, ox(c.end) - ox(c.start)), h));
         this.wave(g, w, h, 0, this.duration, wave);
         const [zs, ze] = this.zoomRange();
         g.strokeStyle = edge; g.lineWidth = 1;
@@ -308,6 +361,18 @@ class AudioCutter {
             g.fillRect(zx(c.start), 0, zx(c.end) - zx(c.start), h);
             g.fillStyle = text;
             g.fillText(`${i + 1}. ${this.items[i]?.label ?? ''}`, Math.max(2, zx(c.start) + 3), 12);
+        });
+        this.ignored.forEach((c) => {
+            if (c.end < zs || c.start > ze) return;
+            const a = zx(c.start), b = zx(c.end);
+            g.save();
+            g.beginPath(); g.rect(a, 0, b - a, h); g.clip();
+            g.fillStyle = 'rgba(100,116,139,.12)'; g.fillRect(a, 0, b - a, h);
+            g.strokeStyle = 'rgba(100,116,139,.45)'; g.lineWidth = 1;
+            for (let x = a - h; x < b; x += 8) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); }
+            g.restore();
+            g.fillStyle = text;
+            g.fillText('ignoré', Math.max(2, a + 3), 26);
         });
         this.wave(g, w, h, zs, ze, wave);
         const c = this.cuts[this.current];
