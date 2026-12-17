@@ -440,9 +440,12 @@ class CorpusTests(TestCase):
 class ExchangeTests(TestCase):
     databases = {"default"} if SQLITE else set()
 
-    def test_export(self):
-        from .grammar_exchange import export_grammar
+    def setUp(self):
         search_sources._cache.clear()
+
+    def make_grammar(self):
+        """Une petite grammaire : V › Vmvt, NÉG, GV ; « La négation › Au présent »,
+        deux exemples (un ajout, un segment disparu), une analyse."""
         v = GrammarTag.objects.create(kind="category", code="V", name="verbe", equivalent="VERB")
         GrammarTag.objects.create(kind="category", code="Vmvt", name="verbe de mouvement", parent=v)
         neg = GrammarTag.objects.create(kind="category", code="NÉG", name="négation")
@@ -457,6 +460,11 @@ class ExchangeTests(TestCase):
                                         tokens=[{"t": "唔", "p": "m2", "c": neg.id, "f": None, "g": ""},
                                                 {"t": "來", "p": "loi2", "c": v.id, "f": None, "g": "venir"}],
                                         groups=[{"s": 0, "e": 2, "c": gv.id, "f": None}])
+        return addition
+
+    def test_export(self):
+        from .grammar_exchange import export_grammar
+        addition = self.make_grammar()
         data = export_grammar()
         json.dumps(data)  # sérialisable tel quel
         self.assertEqual((data["format"], data["version"], data["language"]), ("tumu-kin/grammaire", 1, "hak"))
@@ -473,3 +481,109 @@ class ExchangeTests(TestCase):
         analysis = data["analyses"][0]
         self.assertEqual([t["c"] for t in analysis["tokens"]], ["NÉG", "V"])
         self.assertEqual(analysis["groups"], [{"s": 0, "e": 2, "c": "GV", "f": None}])
+
+    # ---- Import (grammar_exchange.validate, import_grammar) ----
+
+    def export(self):
+        from .grammar_exchange import export_grammar
+        return json.loads(json.dumps(export_grammar()))
+
+    def test_reimport_changes_nothing(self):
+        from .grammar_exchange import import_grammar
+        self.make_grammar()
+        data = self.export()
+        report = import_grammar(data, apply=True)
+        self.assertTrue(report.ok, report.errors)
+        for what, counts in report.counts.items():
+            self.assertEqual((counts["créées"], counts["modifiées"]), (0, 0), what)
+        self.assertEqual(self.export(), data)
+
+    def test_round_trip_into_empty_base(self):
+        from .grammar_exchange import import_grammar
+        self.make_grammar()
+        data = self.export()
+        GrammarRule.objects.all().delete()
+        GrammarTag.objects.all().delete()
+        SentenceAnalysis.objects.all().delete()
+        report = import_grammar(data, apply=True)
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.counts["étiquettes"]["créées"], 4)
+        self.assertEqual(report.counts["règles"]["créées"], 2)
+        self.assertEqual(report.counts["exemples"]["créées"], 2)
+        self.assertEqual(report.counts["analyses"]["créées"], 1)
+        again = self.export()
+        # Les règles ont de nouveaux numéros ; le reste est identique.
+        renumber = {old["id"]: new["id"] for old, new in zip(data["rules"], again["rules"])}
+        for r in data["rules"]:
+            r["id"] = renumber[r["id"]]
+            r["parent"] = renumber.get(r["parent"])
+        self.assertEqual(again, data)
+        # Importé une deuxième fois (sans les anciens numéros) : rien ne double.
+        report = import_grammar(data, apply=True)
+        self.assertEqual(GrammarRule.objects.count(), 2)
+        self.assertEqual(report.counts["règles"]["à jour"], 2)
+
+    def test_dry_run_writes_nothing(self):
+        from .grammar_exchange import import_grammar
+        self.make_grammar()
+        data = self.export()
+        data["tags"][0]["name"] = "autre nom"
+        data["rules"].append({"id": "nouvelle", "parent": data["rules"][0]["id"], "title": "Au passé",
+                              "pattern": "\"冇\" + V", "status": "draft", "examples": []})
+        report = import_grammar(data)
+        self.assertTrue(report.ok, report.errors)
+        self.assertEqual(report.counts["étiquettes"]["modifiées"], 1)
+        self.assertEqual(report.counts["règles"]["créées"], 1)
+        self.assertEqual(GrammarRule.objects.count(), 2)
+        self.assertFalse(GrammarTag.objects.filter(name="autre nom").exists())
+        report = import_grammar(data, apply=True)
+        self.assertEqual(self.titles(GrammarRule.objects.get(title="La négation").id), ["Au présent", "Au passé"])
+        self.assertTrue(GrammarTag.objects.filter(name="autre nom").exists())
+
+    def titles(self, parent):
+        return list(GrammarRule.objects.filter(parent_id=parent).order_by("position").values_list("title", flat=True))
+
+    def test_validate_errors(self):
+        from .grammar_exchange import import_grammar, validate
+        self.make_grammar()
+        data = self.export()
+        self.assertTrue(validate(data).ok)
+        self.assertIn("tumu-kin/grammaire", validate({"format": "autre"}).errors[0])
+
+        def errors(change):
+            broken = json.loads(json.dumps(data))
+            change(broken)
+            return " ".join(validate(broken).errors)
+        self.assertIn("étiquette inconnue « ADJ »", errors(lambda d: d["analyses"][0]["tokens"][1].update(c="ADJ")))
+        self.assertIn("étiquette inconnue « V » (phrase)", errors(lambda d: d["analyses"][0]["groups"][0].update(c="V")))
+        self.assertIn("chevauchent", errors(lambda d: d["analyses"][0].update(tokens=d["analyses"][0]["tokens"] * 2,
+                                                                                groups=[{"s": 0, "e": 2}, {"s": 1, "e": 3}])))
+        self.assertIn("boucle", errors(lambda d: d["rules"][0].update(parent=d["rules"][1]["id"])))
+        self.assertIn("pas dans « sentences »", errors(lambda d: d["rules"][1]["examples"].append({"sentence": "expression:x"})))
+        self.assertIn("parent « W » introuvable", errors(lambda d: d["tags"][0].update(parent="W")))
+        self.assertIn("en double", errors(lambda d: d["tags"].append(dict(d["tags"][0]))))
+        # Refusé : rien n'est écrit.
+        broken = json.loads(json.dumps(data))
+        broken["tags"][0]["name"] = "changé"
+        broken["analyses"][0]["tokens"][1]["c"] = "ADJ"
+        self.assertFalse(import_grammar(broken, apply=True).ok)
+        self.assertFalse(GrammarTag.objects.filter(name="changé").exists())
+
+    def test_other_language_is_only_checked(self):
+        from .grammar_exchange import import_grammar, validate
+        tahitien = {
+            "format": "tumu-kin/grammaire", "version": 1, "language": "ty",
+            "tags": [{"kind": "category", "code": "ASP", "name": "aspect"},
+                     {"kind": "category", "code": "V", "name": "verbe"},
+                     {"kind": "phrase", "code": "GV", "name": "groupe verbal"}],
+            "rules": [{"id": "aspect", "parent": None, "title": "L'aspect", "pattern": "\"'ua\" + V",
+                       "examples": [{"sentence": "corpus:1", "focus": "'ua", "note": ""}]}],
+            "sentences": [{"id": "corpus:1", "text": "'ua himene.", "input": "'ua himene."}],
+            "analyses": [{"sentence": "corpus:1", "text": "'ua himene.", "source": "parser",
+                          "tokens": [{"t": "'ua", "c": "ASP"}, {"t": "himene", "c": "V"}],
+                          "groups": [{"s": 0, "e": 2, "c": "GV", "f": None}]}],
+        }
+        self.assertTrue(validate(tahitien).ok, validate(tahitien).errors)
+        report = import_grammar(tahitien, apply=True)
+        self.assertIn("Le fichier est valide", report.errors[0])
+        self.assertEqual(GrammarTag.objects.count(), 0)
