@@ -274,11 +274,17 @@ class RecordingsPackageTest(TestCase):
         self.assertEqual([i["cut"] for i in r["items"]], [[1.25, 2.4], [3.0, 4.5]])
         r = post(url, {"cuts": {"word|b.wav": None}}).json()["session"]
         self.assertEqual([i["cut"] for i in r["items"]], [[1.25, 2.4], None])
+        # Les sons ratés, ignorés : gardés avec la prise.
+        self.assertEqual(r["ignored"], [])
+        self.assertEqual(post(url, {"ignored": [[3, 2]]}).status_code, 400)
+        self.assertEqual(post(url, {"ignored": "x"}).status_code, 400)
+        self.assertEqual(post(url, {"ignored": [[5, 6.25], [0.5, 0.9]]}).json()["session"]["ignored"], [[0.5, 0.9], [5.0, 6.25]])
         with mock.patch.object(transcripts, "delete_objects"):
             post(url, {"audio": {"path": f"a-enregistrer/prises/{s['id']}/" + "0" * 32 + ".wav"}})
             self.assertEqual([i["cut"] for i in post(url, {}).json()["session"]["items"]], [[1.25, 2.4], None])   # premier audio
             post(url, {"audio": {"path": f"a-enregistrer/prises/{s['id']}/" + "1" * 32 + ".wav"}})
         self.assertEqual([i["cut"] for i in post(url, {}).json()["session"]["items"]], [None, None])
+        self.assertEqual(post(url, {}).json()["session"]["ignored"], [])     # nouvel audio : plus rien d'ignoré
         post(url, {"cuts": {"word|a.wav": [1, 2]}})
         post(url, {"remove": "word|a.wav"})
         from .models import RecordedItem

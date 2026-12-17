@@ -166,6 +166,8 @@ class RecordingSessions {
         paint();
         if (saved) found = AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 });
         cutter.found = found;
+        cutter.ignored = (x.ignored || []).map(([start, end]) => ({ start, end }));     // gardés avec la prise
+        cutter.draw();
         setState(saved ? 'Découpe enregistrée' : `Découpe automatique${items.some((it) => it.mark) ? ' (avec les « ✓ Lu »)' : ''} : à vérifier`);
         dirty = !saved;
         view.focus();
@@ -219,7 +221,8 @@ class RecordingSessions {
         const save = async () => {
             const payload = {};
             items.forEach((it, n) => { const c = cutter.cuts[n]; payload[key(it)] = c ? [c.start, c.end] : null; });
-            const session = await store.updateSession(x.id, { cuts: payload });
+            const ignored = cutter.ignored.map((g) => [g.start, g.end]);
+            const session = await store.updateSession(x.id, { cuts: payload, ignored });
             if (session) {
                 x = session;
                 const byKey = new Map(x.items.map((it) => [key(it), it]));

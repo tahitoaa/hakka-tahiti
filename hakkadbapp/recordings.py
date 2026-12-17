@@ -184,6 +184,7 @@ def _session_json(x, user=None):
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
+            "ignored": x.cut_ignored or [],
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
                        "french": r.french, "at": r.recorded_at.isoformat(),
@@ -345,6 +346,19 @@ def api_session(request, session_id):
         if previous and previous != path:
             _drop_audio(previous)
             session.items.update(cut_start=None, cut_end=None)     # la découpe valait pour l'ancien audio
+            session.cut_ignored = []
+    if "ignored" in data:
+        # {ignored: [[début, fin], …]} : les sons ratés, ignorés à la découpe.
+        ranges = data["ignored"] if isinstance(data["ignored"], list) else None
+        if ranges is None or len(ranges) > 2000:
+            return JsonResponse({"error": "Sons ignorés invalides."}, status=400)
+        kept = []
+        for r in ranges:
+            start, end = (_number(r[0], float), _number(r[1], float)) if isinstance(r, (list, tuple)) and len(r) == 2 else (None, None)
+            if start is None or end is None or end <= start:
+                return JsonResponse({"error": "Sons ignorés invalides."}, status=400)
+            kept.append([round(start, 3), round(end, 3)])
+        session.cut_ignored = sorted(kept)
     if "cuts" in data:
         # {cuts: {"word|x.wav": [début, fin] | null}} : la découpe faite en
         # ligne, en secondes dans l'enregistrement de la séance.

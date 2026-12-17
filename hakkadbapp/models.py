@@ -807,6 +807,9 @@ class RecordingSession(models.Model):
     audio_name = models.CharField(max_length=255, blank=True, default="")
     audio_size = models.BigIntegerField(null=True, blank=True)
     audio_seconds = models.FloatField(null=True, blank=True)
+    # ✂ Découper : les sons ratés de cet audio, ignorés ([[début, fin], …] en
+    # secondes), pour qu'aucun mot ne les reprenne plus tard.
+    cut_ignored = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-recorded_on", "-id"]
