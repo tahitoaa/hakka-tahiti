@@ -183,7 +183,8 @@ class AdditionList {
             return `<td class="hanzi vt-hanzi">${cell('hanzi', hanziHtml, miss('hanzi'))}${AdditionList.typeTag(e)}</td>
             <td class="vt-pinyin">${cell('pinyin', pinyin, miss('pinyin'))}</td>
             <td class="vt-french">${cell('french', esc(e.french), miss('french'))}<span class="vt-sub italic" lang="en"> · ${cell('english', esc(e.english), miss('english'))}</span>
-                ${e.observations ? `<div class="vt-sub vt-obs" title="${esc(e.observations)}">${esc(e.observations)}</div>` : ''}</td>
+                ${e.observations ? `<div class="vt-sub vt-obs" title="${esc(e.observations)}">${esc(e.observations)}</div>` : ''}
+                ${e.licence ? `<div class="vt-warn vt-licence">⚖ ${esc(e.licence)}</div>` : ''}</td>
             <td class="vt-meta vt-type">${cell('themes', esc(e.themes || ''))}</td>`;
         }
         return `<td class="hanzi vt-hanzi">${hanziHtml}${AdditionList.typeTag(e)}${opts.docHanzi && opts.docHanzi.replace(/\s+/g, '') !== hanzi
@@ -191,7 +192,8 @@ class AdditionList {
             <td class="vt-pinyin">${pinyin}${opts.warn ? `<div class="vt-warn">⚠ ${esc(opts.warn)}</div>` : ''}</td>
             <td class="vt-french">${esc(e.french) || '<span class="vt-missing-tag">français ?</span>'}${opts.aiFrench ? ai : ''}${e.english
                 ? `<span class="vt-sub italic" lang="en"> · ${esc(e.english)}${opts.aiEnglish ? ai : ''}</span>` : (opts.import ? '' : ' <span class="vt-missing-tag">anglais ?</span>')}
-                ${e.observations ? `<div class="vt-sub vt-obs" title="${esc(e.observations)}">${esc(e.observations)}</div>` : ''}</td>
+                ${e.observations ? `<div class="vt-sub vt-obs" title="${esc(e.observations)}">${esc(e.observations)}</div>` : ''}
+                ${e.licence ? `<div class="vt-warn vt-licence">⚖ ${esc(e.licence)}</div>` : ''}</td>
             <td class="vt-meta vt-type">${esc(e.themes || '')}</td>`;
     }
 

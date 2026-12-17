@@ -169,12 +169,52 @@ class MeihuiTest(TestCase):
         self.assertEqual(self.client.get("/api/meihui?q=屋下").status_code, 403)
         self.client.force_login(User.objects.create_user("m", password="x"))
         d = self.client.get("/api/meihui?q=屋下").json()
-        self.assertEqual(d["words"][0]["forms"][0], "屋下")
+        self.assertEqual(d["words"][0]["forms"][0]["simp"], "屋下")
         self.assertIn("梅惠客家話詞表", d["credit"])
         d = self.client.get("/api/meihui?q=wuk5 ha1").json()
-        self.assertEqual(d["words"][0]["forms"][0], "屋下")
+        self.assertEqual(d["words"][0]["forms"][0]["simp"], "屋下")
 
     def test_index_private(self):
         from . import pronunciation_sources as ps
         self.assertTrue((ps.PRIVATE_DIR / "meihui_prons.json").exists())
         self.assertIn("meihui", ps.RESTRICTED)
+
+
+class LicenceTest(TestCase):
+    """A definition that repeats a licensed source's is flagged; a short gloss isn't."""
+
+    def setUp(self):
+        from . import licence
+        from .models import SourceTranslation
+        from . import meihui
+        row = next(w for w in meihui.words() if w["h"][0] == "屋下")["row"]
+        SourceTranslation.objects.create(source="meihui", key=str(row), french="la maison familiale, le foyer d'origine")
+        licence.forget()
+
+    def tearDown(self):
+        from . import licence
+        licence.forget()
+
+    def test_too_close(self):
+        from . import licence
+        self.assertTrue(licence.warning("屋下", "La maison familiale ; le foyer d'origine."))
+        self.assertEqual(licence.warning("屋下", "maison"), "")
+        self.assertEqual(licence.warning("屋下", "chez soi, là où l'on habite avec les siens"), "")
+        self.assertEqual(licence.warning("番", "la maison familiale, le foyer d'origine"), "")
+
+    def test_addition_json_carries_it(self):
+        from .additions import _addition_json
+        from .models import LexiconAddition
+        a = LexiconAddition.objects.create(kind=LexiconAddition.KIND_WORD, hanzi="屋下", pinyin="wuk5 ha1",
+                                           french="la maison familiale, le foyer d'origine")
+        self.assertIn("trop proche", _addition_json(a)["licence"])
+
+    def test_meihui_payload(self):
+        from . import meihui
+        d = meihui.payload("屋下")
+        w = d["words"][0]
+        self.assertEqual(w["forms"][0], {"simp": "屋下", "trad": ""})
+        self.assertEqual(w["fr"], "la maison familiale, le foyer d'origine")
+        self.assertEqual(w["mandarin"], ["家", "老家"])
+        self.assertEqual(w["kinds"][0], {"zh": "名詞", "fr": "nom"})
+        self.assertIn("梅惠客家話詞表", d["credit"])

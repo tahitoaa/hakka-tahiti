@@ -54,6 +54,15 @@ def _additions_json(additions):
     return [_addition_json(a, on) for a in additions]
 
 
+def _licence_warning(a):
+    from . import licence
+
+    try:
+        return licence.warning(a.hanzi, a.french)
+    except Exception:   # a help, never a reason to fail
+        return ""
+
+
 def _addition_json(a, on_platform=None):
     if on_platform is None:
         on_platform = on_platform_ids([a.platform_id])
@@ -76,6 +85,8 @@ def _addition_json(a, on_platform=None):
         "created_by": a.created_by.username if a.created_by else "",
         "by_ai": bool(a.created_by and a.created_by.username == AI_USERNAME),
         "ai_pending": a.ai_pending,
+        # ⚠ French too close to a licensed source's definition of this word (licence.py).
+        "licence": _licence_warning(a),
         "updated_by": a.updated_by.username if a.updated_by else "",
         "created_at": a.created_at.isoformat(),
         "updated_at": a.updated_at.isoformat(),

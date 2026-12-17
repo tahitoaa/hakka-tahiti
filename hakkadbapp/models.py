@@ -581,6 +581,25 @@ class HakkadictTranslation(models.Model):
         return f"{self.char} ({len(self.texts)} textes, {len(self.words)} mots)"
 
 
+class SourceTranslation(models.Model):
+    """A licensed source's entry put into French by the AI, on demand and once
+    (meihui.py: one row of the 梅惠客家話詞表, `key` = its row number). Shown
+    with the source and its credit; also what licence.py compares the
+    lexicon's definitions with (too close = a copy to reword)."""
+    source = models.CharField(max_length=20)
+    key = models.CharField(max_length=40)
+    french = models.TextField(blank=True, default="")
+    note = models.TextField(blank=True, default="")   # the source's note, in French
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("source", "key")]
+
+    def __str__(self):
+        return f"{self.source} {self.key} : {self.french[:40]}"
+
+
 class ReyPage(models.Model):
     """One page of Charles Rey's Dictionnaire chinois-français, dialecte
     hac-ka (1926), read by the AI once (rey.py): its entries, kept so the

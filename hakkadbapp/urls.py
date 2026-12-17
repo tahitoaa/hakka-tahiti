@@ -113,6 +113,7 @@ urlpatterns = [
     path("brouillons/", additions.drafts, name="drafts"),
     path("api/hakkadict", hakkadict.api_lookup, name="hakkadict_lookup"),
     path("api/meihui", meihui.api_lookup, name="meihui_lookup"),
+    path("api/meihui/traduction", meihui.api_translate, name="meihui_translate"),
     path("api/rey", rey.api_search, name="rey_search"),
     path("api/rey/page/<int:image>", rey.api_page, name="rey_page"),
     path("api/rey/caractere", rey.api_char, name="rey_char"),
