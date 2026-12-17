@@ -2233,7 +2233,11 @@ function mountAiGenerator(root, table) {
               <td class="vt-pinyin">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '<i>—</i>'}${w.note ? `<div class="vt-warn">${esc(w.note)}</div>` : ''}</td>
               <td class="vt-french" lang="zh">${esc(w.definition)}</td>
               <td class="vt-st">${w.known ? 'dans le lexique' : 'nouveau'}</td></tr>`).join('')}
-            </tbody></table></div></div>`;
+            </tbody></table></div>
+            <p class="vt-sub hd-credit">Source : <span lang="zh">客家話大辭典（寶安腔）</span>, 陳志明 —
+              <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>${d.page
+                ? ` (<a class="underline" href="${esc(d.page)}" target="_blank" rel="noopener">page de ce caractère ↗</a>)` : ''}.
+              Cité à titre de référence ; les suggestions créées gardent cette source.</p></div>`;
         const picked = d.words.filter((w) => w.picked).length;
         $('hd-create').textContent = `🤖 Créer ${picked} suggestion${picked > 1 ? 's' : ''} (traduites par l’IA)`;
         $('hd-create').disabled = !picked;

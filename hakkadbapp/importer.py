@@ -375,7 +375,7 @@ class DocumentRules:
         if best[1] and best[0] >= self.MIN_PAIRS:
             self.source = best[1]
             self.initials = maps["initials"][best[1]["id"]]
-            self.label = best[1]["label"]
+            self.label = sr.credited(best[1])
             self.rate = round(100 * best[0] / len(pairs))
 
     def _split(self, source, syl, tone, initials):

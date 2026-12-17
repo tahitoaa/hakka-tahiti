@@ -20,11 +20,37 @@ from opencc import OpenCC
 from . import romanization
 
 DATA_DIR = Path(__file__).with_name("static") / "hakkadbapp" / "data"
+# Data that must not be public (not collected into /static/): served to
+# signed-in members only (views.api_private_index).
+PRIVATE_DIR = Path(__file__).with_name("private_data")
+
+# hakkadictionary.com (客家話大辭典, 陳志明, accent de Bao'an): its readings and
+# texts are quoted with this credit, to signed-in members only.
+HAKKADICT = {
+    "name": "客家話大辭典", "author": "陳志明", "site": "hakkadictionary.com",
+    "url": "https://www.hakkadictionary.com/zh-tw/hakkadict/",
+    "credit": "Source : 客家話大辭典 (陳志明, accent de Bao'an), hakkadictionary.com — cité à titre de référence, "
+              "tous droits à ses auteurs.",
+}
+# Sources taken from hakkadictionary.com: hidden from visitors who are not signed in.
+RESTRICTED = {"baoan"}
+
+
+def data_path(file):
+    """A data file: private_data/<file> if there, else static/hakkadbapp/data/<file>."""
+    private = PRIVATE_DIR / file
+    return private if private.exists() else DATA_DIR / file
+
+
+def allowed(source_id, user):
+    """May `user` see this source's data? (hakkadictionary.com: members only.)"""
+    return source_id not in RESTRICTED or bool(user and user.is_authenticated)
 
 # Same dictionaries as the converter's buttons (converter.html).
 SOURCES = [
-    {"id": "baoan", "label": "Bao'an", "title": "客家話大辭典（寶安腔）, 陳志明",
-     "file": "hakka_dict_prons.json", "system": "baoan"},
+    {"id": "baoan", "label": "Bao'an", "title": "客家話大辭典（寶安腔）, 陳志明 — hakkadictionary.com",
+     "file": "hakka_dict_prons.json", "system": "baoan",
+     "credit": "hakkadictionary.com", "url": "https://www.hakkadictionary.com/zh-tw/hakkadict/"},
     {"id": "mciver", "label": "McIver", "title": "McIver, A Chinese-English Dictionary, Hakka-Dialect (Hakka Index)",
      "file": "mciver_prons.json", "system": "mciver"},
 ]
@@ -60,7 +86,7 @@ def unihan(char):
 def _readings_by_char(source):
     """{hanzi: [(syllable, tone)]} for one dictionary, keyed by both its
     traditional and simplified forms; reloaded when the file changes."""
-    path = DATA_DIR / source["file"]
+    path = data_path(source["file"])
     if not path.exists():
         return {}
     mtime = path.stat().st_mtime_ns
@@ -90,7 +116,7 @@ def wenfa_text(initial, final, tone):
     return f"{initial}{final}{str(tone or '').translate(_SUPERSCRIPT)}"
 
 
-def compare_char(char, wenfa_readings):
+def compare_char(char, wenfa_readings, user=None):
     """Comparison of one character: `wenfa_readings` is [(initial, final,
     tone)] from the lexicon. Returns {"wenfa": [...], "sources": [...]} ready
     for components/source_comparison.html."""
@@ -101,6 +127,8 @@ def compare_char(char, wenfa_readings):
         "sources": [],
     }
     for source in SOURCES:
+        if not allowed(source["id"], user):
+            continue
         readings = source_readings(source, char)
         entry = {**source, "readings": [], "per_wenfa": [], "expected": []}
         # What the mapping predicts for each Wenfa reading, in the source's spelling.
@@ -138,9 +166,9 @@ def compare_char(char, wenfa_readings):
     return result
 
 
-def compare_pronunciations(char, pronunciations):
-    """compare_char() for Pronunciation model instances."""
-    return compare_char(char, [
+def compare_pronunciations(char, pronunciations, user=None):
+    """compare_char() for Pronunciation model instances (the sources `user` may see)."""
+    return compare_char(char, user=user, wenfa_readings=[
         (p.initial.initial if p.initial else "", p.final.final if p.final else "", p.tone.tone_number if p.tone else "")
         for p in pronunciations
     ])

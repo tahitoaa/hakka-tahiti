@@ -102,6 +102,8 @@ SOURCES = {
     "baoan": {
         "file": "hakkaDictIndex.json",
         "target": "hakka_dict_prons.json",
+        # hakkadictionary.com: kept out of /static/, served to members only.
+        "private": True,
         "readings": baoan_readings,
     },
     "mciver": {
@@ -170,7 +172,7 @@ class Command(BaseCommand):
             "pages": pages,
             "low": low,
         }
-        target = TARGET_DIR / spec["target"]
+        target = (APP_DIR / "private_data" if spec.get("private") else TARGET_DIR) / spec["target"]
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         size_kb = target.stat().st_size // 1024

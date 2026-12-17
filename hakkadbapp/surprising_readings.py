@@ -139,7 +139,7 @@ def candidates(limit=MAX_CHARS, skip_read=True):
                 "char": char, "reading": sr.wenfa_text(reading), "kind": kind, "votes": n,
                 "alternative": sr.wenfa_text(alternative), "pron_id": pron_id,
                 "lexicon": [sr.wenfa_text(r) for r in wenfa],
-                "sources": {next(s["label"] for s in sr.HAKKA if s["id"] == sid):
+                "sources": {next(sr.credited(s) for s in sr.HAKKA if s["id"] == sid):
                             [f"{raw} (→ {sr.wenfa_text(p)}, {c} %)" if p else raw for raw, p, c in gs]
                             for sid, gs in guesses.items()},
                 "mandarin": " ".join(info.get("mandarin", [])), "cantonese": " ".join(info.get("cantonese", [])),

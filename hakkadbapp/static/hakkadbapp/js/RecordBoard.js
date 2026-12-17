@@ -112,7 +112,7 @@ class RecordBoard {
 
     /** search : le champ de recherche de la page hôte (sinon le sien) ;
      *  embedded : la page hôte affiche ses propres étapes (show(view)) ;
-     *  onCounts({a_enregistrer, prises}) ; onView(view). */
+     *  onCounts({a_enregistrer, prises}) (prises : éléments dans les prises à traiter) ; onView(view). */
     constructor(root, { search = null, embedded = false, onCounts = null, onView = null } = {}) {
         this.root = root;
         this.$ = (sel) => root.querySelector(sel) || document.querySelector(sel);
@@ -209,7 +209,8 @@ class RecordBoard {
 
     counts() {
         return { a_enregistrer: RecordBoard.filter(this.items, { state: 'todo' }).length,
-            prises: this.sessions.filter((x) => x.status === 'to_process').length };
+            // Le nombre d'éléments dans les prises à traiter (pas le nombre de prises).
+            prises: this.sessions.filter((x) => x.status === 'to_process').reduce((n, x) => n + (x.items || []).length, 0) };
     }
 
     renderCounts() {

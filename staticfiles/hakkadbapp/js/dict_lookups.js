@@ -163,6 +163,13 @@
     const qk = { char: null, reading: '', word: '', seq: 0 };
     const sup = (t) => (typeof Romanization !== 'undefined' ? Romanization.superscript(t) : t);
     const canEdit = () => $('qk-result')?.dataset.canEdit === '1';
+    const signedIn = () => $('qk-result')?.dataset.signedIn === '1';
+    // hakkadictionary.com: quoted with its source, for signed-in members only.
+    const HD_SITE = 'https://www.hakkadictionary.com/zh-tw/hakkadict/';
+    const hdCredit = (page) => `<p class="hd-credit">Source : <b lang="zh">客家話大辭典（寶安腔）</b>, 陳志明 —
+        <a class="underline" href="${esc(HD_SITE)}" target="_blank" rel="noopener">hakkadictionary.com</a>${page
+            ? ` (<a class="underline" href="${esc(page)}" target="_blank" rel="noopener">page de ce caractère ↗</a>)` : ''}.
+        Contenu cité à titre de référence ; tous droits à l’auteur et au site. Les traductions françaises sont de l’IA, non relues.</p>`;
     const rowOf = (ch) => rows().find((r) => r[0] === ch) || rows().find((r) => r[1] === ch);
 
     function sourcesCard(ch, row) {
@@ -172,7 +179,8 @@
         const readings = (list) => list.map(([reading, pages, flag]) => `<span class="sx-r${flag === 'd' ? ' sx-r-doubt' : flag === 'l' ? ' sx-r-low' : ''}"
             ${flag === 'd' ? 'title="Ne concorde avec aucune autre source hakka : erreur de lecture possible"' : ''}>${flag === 'd' ? '⚠ ' : ''}${esc(sup(reading))}${pages ? `<small class="sx-p">p.${esc(pages)}</small>` : ''}</span>`).join('');
         const plain = (t) => String(t || '').split(' ').filter(Boolean).map((r) => `<span class="sx-r">${esc(sup(r))}</span>`).join('');
-        const box = (label, html, sub = '') => `<div class="qk-src${html ? '' : ' is-empty'}"><span>${esc(label)}${sub ? ` <small>${esc(sub)}</small>` : ''}</span>
+        const box = (label, html, sub = '', url = '') => `<div class="qk-src${html ? '' : ' is-empty'}"><span>${esc(label)}${sub ? ` <small>${esc(sub)}</small>` : ''}${url
+                ? ` <a class="qk-credit" href="${esc(url)}" target="_blank" rel="noopener" title="Source de ces lectures">${esc(new URL(url).hostname.replace(/^www\./, ''))} ↗</a>` : ''}</span>
             <div>${html || '<span class="sx-none">—</span>'}</div></div>`;
         let lex = plain(wenfa);
         if (!lex && guess) {
@@ -180,7 +188,7 @@
             lex = `<span class="sx-guess" title="Déduite des règles ${esc(source)} (confiance ${esc(confidence)} %)">≈ ${esc(sup(reading))}<small class="sx-p">${esc(source)} ${esc(confidence)} %</small></span>`;
         }
         return `<div class="qk-srcs">${box('Lexique', lex, 'Wenfa')}
-            ${(window.sxData?.hakka || []).map((id) => box(info(id).short, readings(hakka[id] || []), info(id).sub)).join('')}
+            ${(window.sxData?.hakka || []).map((id) => box(info(id).short, readings(hakka[id] || []), info(id).sub, info(id).url)).join('')}
             ${box('Cantonais', plain(cantonese))}${box('Mandarin', plain(mandarin))}
             ${english ? box('Anglais', `<span class="sx-en" lang="en">${esc(english)}</span>`) : ''}</div>`;
     }
@@ -330,13 +338,15 @@
               ${canEdit() ? `<button type="button" class="sx-chip" data-sources="${esc(qk.word || simp)}" title="Documents importés, puis recherche en ligne (IA) sur demande">🌐 Sources en ligne${qk.word ? ` : <span class="hanzi">${esc(qk.word)}</span>` : ''}</button>` : ''}</div>
             <div class="qk-grid mt-3">
               <section class="qk-card qk-wide"><h3>📖 Lectures dans les sources</h3>${sourcesCard(ch, row)}</section>
-              <section class="qk-card qk-wide" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
-                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher sur hakkadictionary.com.</p>'}</section>
+              ${signedIn() ? `<section class="qk-card qk-wide" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
+                ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Recherche sur hakkadictionary.com réservée aux éditeurs.</p>'}
+                ${hdCredit('')}</section>` : ''}
               <section class="qk-card qk-wide" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
             </div>`;
         if (!canEdit()) return;
         const put = (id, html) => {
+            if (!$(id)) return;
             if (seq !== qk.seq) return;
             const card = $(id);
             card.querySelector('h3 + .qk-note')?.remove();
@@ -346,7 +356,12 @@
             .then((d) => { qk.rey = d; put('qk-rey', reyCard(d)); })
             .catch((err) => put('qk-rey', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
         request(`/api/hakkadict?q=${encodeURIComponent(trad)}`)
-            .then((d) => { qk.hd = d; put('qk-hd', hdCard(d)); })
+            .then((d) => {
+                qk.hd = d;
+                put('qk-hd', hdCard(d));
+                const credit = seq === qk.seq && $('qk-hd')?.querySelector('.hd-credit');
+                if (credit) credit.outerHTML = hdCredit(d.page);
+            })
             .catch((err) => put('qk-hd', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
     }
 

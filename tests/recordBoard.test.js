@@ -80,3 +80,15 @@ test("cut: l'expression mot par mot, sinon d'un seul bloc", () => {
   assert.deepEqual(plain(R.cut("我爱 屋家", "ngai2 oi4 wuk5ka1")), [[["我", "ngai2"], ["爱", "oi4"], ["屋", "wuk5"], ["家", "ka1"]]]);
   assert.match(R.cutHtml({ hanzi: "我 屋家", pinyin: "ngai2 wuk5ka1" }), /<span class="rec-word"><ruby class="hanzi">我.*<\/span><span class="rec-word"><ruby class="hanzi">屋/);
 });
+
+test("counts: Prises = les éléments des prises à traiter, pas le nombre de prises", () => {
+  const R = load();
+  const board = Object.create(R.prototype);
+  board.items = items;
+  board.sessions = [
+    { id: 1, status: "to_process", items: [{}, {}, {}] },
+    { id: 2, status: "to_process", items: [{}, {}] },
+    { id: 3, status: "processed", items: [{}, {}, {}, {}] },
+  ];
+  assert.equal(board.counts().prises, 5);
+});

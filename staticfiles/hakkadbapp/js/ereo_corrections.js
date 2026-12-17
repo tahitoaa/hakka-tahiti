@@ -7,11 +7,13 @@ const EreoCorrections = (() => {
     const SAID = { todo: '📌 Passée à « À faire ».', done: '✓ Marquée faite sur e-reo.', wait: '🕓 Remise en attente.', dismiss: '✕ Rejetée.' };
     let box = null;
     let step = null;
+    let seems = false;   // « ✓ Semble corrigé » : seulement celles déjà corrigées sur e-reo, semble-t-il
     let onCount = () => {};
 
     const q = (sel) => box.querySelector(sel);
     const items = () => [...box.querySelectorAll('.pc-item')];
-    const shown = () => items().filter((el) => el.dataset.status === step);
+    const inStep = () => items().filter((el) => el.dataset.status === step);
+    const shown = () => inStep().filter((el) => !seems || el.dataset.seemsDone === '1');
     const say = (text) => { const s = q('[data-pc-status]'); if (s) s.textContent = text; };
 
     function render() {
@@ -20,8 +22,14 @@ const EreoCorrections = (() => {
             b.setAttribute('aria-pressed', String(b.dataset.step === step));
             b.querySelector('[data-count]').textContent = items().filter((el) => el.dataset.status === b.dataset.step).length;
         });
+        const visible = new Set(shown());
+        const seemsBtn = q('[data-pc-seems]');
+        if (seemsBtn) {
+            seemsBtn.setAttribute('aria-pressed', String(seems));
+            seemsBtn.querySelector('[data-seems-n]').textContent = inStep().filter((el) => el.dataset.seemsDone === '1').length;
+        }
         items().forEach((el) => {
-            el.hidden = el.dataset.status !== step;
+            el.hidden = !visible.has(el);
             el.querySelectorAll('[data-on]').forEach((x) => { x.hidden = !x.dataset.on.split(' ').includes(el.dataset.status); });
         });
         q('[data-pc-empty]').hidden = shown().length > 0;
@@ -46,8 +54,9 @@ const EreoCorrections = (() => {
     async function onClick(e) {
         const stepBtn = e.target.closest('[data-step]');
         if (stepBtn) { step = stepBtn.dataset.step; say(''); render(); return; }
+        if (e.target.closest('[data-pc-seems]')) { seems = !seems; say(''); render(); return; }
         if (e.target.closest('[data-pc-copy]')) {
-            const label = q(`[data-step="${step}"] .st-name`).textContent;
+            const label = q(`[data-step="${step}"] .st-name`).textContent + (seems ? ' · semble corrigé' : '');
             const text = shown().map((el, k) => `${k + 1}. ${el.dataset.instruction}`).join('\n');
             AdditionList.copy(`Corrections e-reo — ${label} (${shown().length})\n\n${text}`, e.target.closest('[data-pc-copy]'));
             return;

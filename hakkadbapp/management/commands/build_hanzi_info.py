@@ -72,7 +72,8 @@ class Command(BaseCommand):
 
         chars = set()
         for name in DICTIONARIES:
-            path = DATA_DIR / name
+            from hakkadbapp.pronunciation_sources import data_path
+            path = data_path(name)
             if path.exists():
                 for row in json.loads(path.read_text(encoding="utf-8"))["prons"]:
                     chars.update(v for v in row[:1] + row[3:4] if isinstance(v, str))

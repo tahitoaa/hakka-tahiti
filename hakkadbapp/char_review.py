@@ -113,7 +113,7 @@ def dictionary_readings(chars):
     except Exception:  # the dictionaries are a help, never a reason to fail
         return {}
     rows = {r[0]: r for r in payload["rows"]}
-    labels = {s["id"]: s["label"] for s in sr.SOURCES}
+    labels = {s["id"]: sr.credited(s) for s in sr.SOURCES}
     out = {}
     for char in chars:
         row = rows.get(to_simp(char)) or rows.get(char)

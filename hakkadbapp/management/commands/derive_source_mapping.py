@@ -195,7 +195,8 @@ class Command(BaseCommand):
             from hakkadbapp.source_rules import _load_rey
             return {c: sorted({(s, t) for s, t, _p, low in r if not low and t})
                     for c, r in _load_rey().items() if any(not low and t for _s, t, _p, low in r)}
-        data = json.loads((DATA_DIR / self.spec["file"]).read_text(encoding="utf-8"))
+        from hakkadbapp.pronunciation_sources import data_path
+        data = json.loads(data_path(self.spec["file"]).read_text(encoding="utf-8"))
         readings = defaultdict(set)
         for row in data["prons"]:
             trad, syllable, tone = row[0], row[1], str(row[2])

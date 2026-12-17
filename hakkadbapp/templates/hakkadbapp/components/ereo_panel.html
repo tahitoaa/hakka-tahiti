@@ -22,6 +22,7 @@
   .pc-badge-correction { background: #ede9fe; color: #5b21b6; }
   .pc-badge-comment { background: #fdf6e3; color: #8a6d1f; }
   .pc-badge-done { background: #d1fae5; color: #065f46; }
+  .pc-seems[aria-pressed="true"] { border-color: #10b981; background: #d1fae5; color: #065f46; }
   .pc-note { font-size: 0.8rem; color: #6E655C; background: #FAF7F2; border: 1px dashed #E8DFD2; border-radius: 0.6rem; padding: 0.4rem 0.6rem; }
   /* The remark's own steps, smaller than the journey above. */
   .pc-sub.st-steps { display: flex; flex-wrap: wrap; gap: 0.3rem; }
@@ -59,7 +60,9 @@
     {% if ai_enabled %}<b class="text-sm">🤖 Faire relire par l'IA :</b>
     <button type="button" class="saisie-btn saisie-btn-ai" data-pc-review="word">10 mots du lexique</button>
     <button type="button" class="saisie-btn saisie-btn-ai" data-pc-review="expression">10 expressions</button>{% endif %}
-    <button type="button" class="saisie-btn saisie-btn-neutral" data-pc-copy>📋 Copier cette liste</button>
+    <button type="button" class="saisie-btn saisie-btn-neutral pc-seems" data-pc-seems aria-pressed="false"
+            title="N'afficher que les remarques dont la valeur proposée est déjà celle de la plateforme (dernier import e-reo) : probablement déjà corrigées, à marquer « Fait »">✓ Semble corrigé <span data-seems-n></span></button>
+        <button type="button" class="saisie-btn saisie-btn-neutral" data-pc-copy>📋 Copier cette liste</button>
     <a class="saisie-btn saisie-btn-neutral" href="{% url 'api_platform_corrections' %}?statut=todo" target="_blank" rel="noopener">{ } JSON « À faire » (agent)</a>
     <span class="text-sm" role="status" data-pc-status></span>
   </div>
@@ -67,7 +70,8 @@
   <div class="pc-list" data-pc-list>
     {% for i in items %}
     <article class="pc-item {% if i.kind != 'correction' %}is-comment{% endif %}" data-id="{{ i.id }}" data-status="{{ i.status }}"
-             data-instruction="{{ i.instruction }}" data-target-type="{{ i.target_type }}" data-target-id="{{ i.target_id }}">
+             data-instruction="{{ i.instruction }}" data-target-type="{{ i.target_type }}" data-target-id="{{ i.target_id }}"
+             data-seems-done="{% if i.seems_done and i.status != 'fait' %}1{% endif %}">
       <div class="pc-head">
         <span class="pc-badge {% if i.kind == 'correction' %}pc-badge-correction{% else %}pc-badge-comment{% endif %}">{{ i.kind|capfirst }}</span>
         <span class="pc-target">{% if i.target %}{{ i.target }}{% else %}{{ i.label }}{% endif %}</span>

@@ -24,7 +24,10 @@
         1, 2, 3, 5, 7, 8 ; l'aspiration s'écrit <code>k'</code> en Bao'an, <code>kh</code> en McIver.</p>
       <p><b>Lectures</b> : d'où viennent les prononciations proposées — le lexique (avec ses mots et
         traductions), un dictionnaire, ou <b>Toutes</b> les sources ensemble (les suggestions indiquent leur
-        origine : L lexique, B Bao'an, M McIver). Le choix vaut aussi pour la page Transcrire.</p>
+        origine : L lexique, B Bao'an, M McIver). Le choix vaut aussi pour la page Transcrire.
+        {% if user.is_authenticated %}Les lectures Bao'an viennent du 客家話大辭典 de 陳志明, publié sur
+        <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>
+        (citées à titre de référence).{% else %}Le dictionnaire Bao'an (hakkadictionary.com) est réservé aux membres connectés.{% endif %}</p>
       <p data-source-hint="dict" hidden>Avec un dictionnaire seul (Bao'an, McIver), seules ses prononciations
         sont utilisées, sans mots ni traductions. Tapé en Wenfa, chaque lecture est retrouvée via son
         équivalent Wenfa, avec des tons approchés (un ton 4 Wenfa trouve les tons ³ et ⁵ du dictionnaire

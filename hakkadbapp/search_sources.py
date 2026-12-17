@@ -28,6 +28,9 @@ from django.views.decorators.http import require_GET
 from .models import (Expression, ExpressionWord, ImportedDocument, LexiconAddition, Pronunciation, ReyPage,
                      SharedTranscript, Word, WordPronunciation, to_simp, to_trad)
 from .permissions import is_editor
+from .pronunciation_sources import HAKKADICT
+
+HAKKADICT_NOTE = "Lectures « Bao'an » : " + HAKKADICT["credit"].removeprefix("Source : ")
 
 LIMIT = 30          # résultats affichés par source
 MAX_QUERY = 40
@@ -193,16 +196,17 @@ def search_additions(query, editor):
     return _ranked(found)
 
 
-def search_characters(query):
+def search_characters(query, user=None):
     """Les caractères des dictionnaires (le tableau de « Dictionnaires ») :
     chaque caractère tapé, ou ceux dont le sens anglais contient le mot."""
     from . import source_rules
 
     try:
-        payload = source_rules.cached_payload()
+        payload = source_rules.payload_for(user)
     except Exception:  # les dictionnaires aident, ils ne font jamais échouer la recherche
         return []
-    labels = {s["id"]: s["label"] for s in source_rules.SOURCES}
+    # Les lectures de hakkadictionary.com portent leur source, en clair.
+    labels = {s["id"]: source_rules.credited(s) for s in source_rules.SOURCES}
     rows = {r[0]: r for r in payload["rows"]}
     if query["han"]:
         chosen = [rows[c] for c in dict.fromkeys(query["han"]) if c in rows]
@@ -318,8 +322,10 @@ def search(text, user):
         ("expressions", "Lexique : expressions", expressions, ""),
         ("ajouts", "Ajouts" if editor else "Ajouts validés", search_additions(query, editor),
          "" if editor else "Les ajouts en cours ne sont visibles que des éditeurs."),
-        ("caracteres", "Caractères des dictionnaires", search_characters(query),
-         "" if query["han"] else "Sens anglais des caractères (mot entier)."),
+        ("caracteres", "Caractères des dictionnaires", search_characters(query, user),
+         " ".join(x for x in ("" if query["han"] else "Sens anglais des caractères (mot entier).",
+                              HAKKADICT_NOTE if user.is_authenticated else
+                              "Les lectures du dictionnaire Bao'an (hakkadictionary.com) sont réservées aux membres connectés.") if x)),
         ("rey", "Rey 1926 (pages lues)", search_rey(query), ""),
     ]
     if user.is_authenticated:
