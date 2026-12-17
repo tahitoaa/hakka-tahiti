@@ -14,8 +14,9 @@ npm test
 
 That's it. No dependencies to install first.
 
-Under the hood this just runs `node --test tests/`, so you can also run a
-single file directly while working on it:
+Under the hood this just runs `node --test`, which finds every `*.test.js`
+(outside `node_modules`). Passing a folder (`node --test tests/`) fails on
+Node 22. You can also run a single file directly while working on it:
 
 ```bash
 node --test tests/sentence.test.js
