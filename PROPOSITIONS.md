@@ -147,3 +147,34 @@ seulement) ? Les règles sont-elles publiques ? Faut-il pouvoir exporter vers
 8. **Dossier `ws/hakka` encombré.** Il contient six `platform_sheet_*.xlsx`
    (des doublons à quelques secondes d'écart) et un `full (2) (2).eaf`. → Les
    ranger dans un dossier `exports/` ou les supprimer, si ce sont des copies.
+
+## D. Lecteur commun « Livres anciens » : Rey 1926 et McIver (17/12/2026, validé « complet »)
+
+Objectif : un seul lecteur de page pour Rey et McIver.
+- **A. Le lecteur.** Scan avec zoom, page précédente/suivante, numéro de page modifiable.
+  À côté, les entrées lues par l'IA ; le caractère cherché mis en avant.
+  Un seul bouton « ✨ Lire et traduire » : une lecture IA par page, puis gardée.
+- **B. Une table commune.** `BookPage(book, image, page, entries, read_by…)` ; les pages de `ReyPage` y sont recopiées.
+- **C. Une lecture plus fiable.** La page est découpée en ses deux colonnes (Pillow est déjà installé).
+  L'IA reçoit les caractères et syllabes attendus.
+- **Ensuite :** D (relecture et correction par un éditeur, page « relue »), puis E (cocher des mots → suggestions).
+
+### McIver sur Wikisource : ce qui est établi
+- **Scan** : PDF sur Commons, `File:A_Chinese-English_Dictionary_Hakka-dialect.pdf`.
+  Image d'une page : `https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/A_Chinese-English_Dictionary_Hakka-dialect.pdf/page{N}-{W}px-A_Chinese-English_Dictionary_Hakka-dialect.pdf.jpg`.
+  Seules les largeurs standard sont acceptées (250, 500, 1280, 1920…) ; les autres renvoient 400.
+- **Transcription Wikisource** : 15 pages seulement, de mauvaise qualité (sans les caractères chinois). Il faut donc une lecture de l'image par l'IA.
+- **Ce scan n'est pas l'édition de notre index McIver.**
+  - Il est classé par syllabe, avec un en-tête de page « CHHON. ».
+  - Page 62 du PDF = page imprimée 47 (décalage de 15) ; on y trouve 轉 chon puis 穿 chhon.
+  - Notre index (`mciver_prons.json`) place ces caractères aux pages 117 et 119 : c'est l'édition de 1926, classée par radical.
+  - Conséquence : on ne peut pas ouvrir la page depuis notre index. Il faut un index **syllabe → page du PDF**.
+- **Ordre des syllabes** : la syllabe aspirée suit la non aspirée de même finale (chon puis chhon).
+- **Limites de Wikimedia** : le PDF complet est refusé (429).
+  Les vignettes passent, mais trop d'appels rapprochés renvoient 429 ; il faut un vrai User-Agent et espacer les appels.
+  Nombre de pages : au moins 2 453 d'après les sondages, mais ce chiffre est faussé par les 429.
+- **Prochaine étape (à reprendre la nuit, quand les limites sont moins serrées) :**
+  1. Relever lentement les en-têtes de page, par OCR ou par lecture visuelle d'un échantillon.
+  2. Construire l'index syllabe → pages.
+  3. Le compléter avec les en-têtes renvoyés par chaque lecture IA.
+  4. Entre deux repères connus, estimer la page d'une syllabe par interpolation, au prorata du nombre de caractères par syllabe de l'index McIver.
