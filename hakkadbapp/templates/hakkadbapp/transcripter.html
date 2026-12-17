@@ -67,6 +67,7 @@
             title="Réglages de saisie" aria-label="Réglages de saisie">⚙</button>
     {% include "hakkadbapp/components/reading_settings.html" %}
     <div class="eaf-actions">
+      <button id="eaf-segment-open" type="button" class="eaf-btn eaf-btn-light" disabled title="Découper l'audio en segments (tours de parole) ici, sans ELAN : pour un enregistrement qui n'a encore que son audio">✂ Segmenter l'audio</button>
       <button id="eaf-pdf" type="button" class="eaf-btn eaf-btn-light" disabled title="Le texte segment par segment (hanzi, pinyin, français), à enregistrer en PDF">PDF</button>
       <button id="eaf-share-open" type="button" class="eaf-btn eaf-btn-light" disabled title="Publier pour le groupe : texte et audio, à écouter sur téléphone">Partager</button>
     </div>
@@ -76,7 +77,7 @@
   <section id="eaf-new" class="eaf-new no-print" aria-label="Nouveau fichier" hidden>
     <div class="eaf-new-head">
       <b>Nouveau fichier .eaf</b>
-      <span class="text-gray-500">— un tier par participant, avec ses tiers Traduction, Pinyin, Mixed et Hanzi ; la segmentation se fait ensuite dans ELAN.</span>
+      <span class="text-gray-500">— un tier par participant, avec ses tiers Traduction, Pinyin, Mixed et Hanzi ; on le découpe ensuite en segments avec « ✂ Segmenter l'audio » (ou dans ELAN).</span>
       <span class="grow"></span>
       <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-new="close" title="Fermer">✕</button>
     </div>
@@ -387,6 +388,52 @@
     .eaf-field { grid-template-columns: 1fr; }
     .eaf-field > span { padding-top: 0; }
   }
+
+  /* ✂ Segmenter l'audio (Segmenter, AudioCutter.js) */
+  .seg-dialog { width: min(76rem, 100vw); max-width: 100vw; height: min(50rem, 100dvh); max-height: 100dvh; padding: 0; border: 0;
+                border-radius: 0.75rem; background: #fff; color: #1e293b; }
+  .seg-dialog[open] { display: flex; flex-direction: column; }
+  .seg-dialog::backdrop { background: rgba(15, 23, 42, 0.55); }
+  .seg-head, .seg-tools, .seg-speakers { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.75rem; padding: 0.55rem 1rem;
+                                         border-bottom: 1px solid #e2e8f0; }
+  .seg-head b { flex: 1 1 auto; }
+  .seg-state { font-size: 0.8rem; color: #64748b; }
+  .seg-tools label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: #334155; }
+  .seg-tools select { border: 1px solid #cbd5e1; border-radius: 0.35rem; padding: 0.1rem 0.3rem; }
+  .seg-speakers { background: #f8fafc; font-size: 0.85rem; }
+  .seg-speakers > span:first-child { font-weight: 700; color: #334155; }
+  .seg-speaker { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 2rem; padding: 0 0.7rem; border-radius: 9999px;
+                 border: 2px solid var(--c); background: #fff; color: #1e293b; font-weight: 600; }
+  .seg-speaker[aria-pressed="true"] { background: var(--c); color: #fff; }
+  .seg-speaker kbd { font-size: 0.7rem; opacity: 0.8; }
+  .seg-ops { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-left: auto; }
+  .seg-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(13rem, 18rem) 1fr; }
+  .seg-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; border-right: 1px solid #e2e8f0; }
+  .seg-list li { display: grid; grid-template-columns: 2.2rem 1fr; gap: 0 0.4rem; padding: 0.35rem 0.6rem; border-bottom: 1px solid #f1f5f9;
+                 box-shadow: inset 3px 0 0 var(--c, transparent); cursor: pointer; font-size: 0.85rem; }
+  .seg-list li:hover { background: #f8fafc; }
+  .seg-list li.is-current { background: #fff7ed; box-shadow: inset 6px 0 0 var(--c, #ea580c); }
+  .seg-n { color: #94a3b8; text-align: right; font-variant-numeric: tabular-nums; }
+  .seg-who { font-weight: 600; }
+  .seg-time { grid-column: 2; font-size: 0.75rem; color: #475569; font-variant-numeric: tabular-nums; }
+  .seg-none, .seg-loading { padding: 1.5rem; text-align: center; color: #64748b; cursor: default !important; box-shadow: none !important; }
+  .seg-view { min-width: 0; padding: 0.75rem; outline: none; display: flex; flex-direction: column; gap: 0.5rem; }
+  .seg-view:focus-visible { box-shadow: inset 0 0 0 2px #ea580c; }
+  .seg-help { margin: 0; padding: 0.45rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.75rem; color: #64748b; }
+  .seg-help kbd, .seg-speaker kbd { padding: 0 0.25rem; border: 1px solid #cbd5e1; border-radius: 0.25rem; background: #fff; color: #334155; }
+  .ac { --ac-wave: #64748b; --ac-region: rgba(37, 99, 235, 0.14); --ac-active: rgba(234, 88, 12, 0.25); --ac-edge: #ea580c; --ac-text: #1e293b; }
+  .ac canvas { display: block; width: 100%; border: 1px solid #e2e8f0; border-radius: 0.4rem; background: #fff; touch-action: none; }
+  .ac-zoom { cursor: crosshair; }
+  .ac-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  .ac-zoomer button { min-width: 2rem; min-height: 2rem; margin-left: 0.25rem; border: 1px solid #cbd5e1; border-radius: 0.4rem; background: #fff; font-weight: 700; }
+  @media (max-width: 700px) {
+    .seg-dialog { height: 100dvh; border-radius: 0; }
+    .seg-main { grid-template-columns: 1fr; grid-template-rows: auto minmax(8rem, 1fr); }
+    .seg-view { order: -1; }
+    .seg-list { border-right: 0; border-top: 1px solid #e2e8f0; }
+    .seg-help { display: none; }
+    .seg-ops { margin-left: 0; }
+  }
 </style>
 
 {% include  "hakkadbapp/components/data.html" with pronunciations=pronunciations words=words%}
@@ -399,6 +446,7 @@
     <script src="{% static 'hakkadbapp/js/WordBoxes.js' %}"></script>
     <script src="{% static 'hakkadbapp/js/HakkaText.js' %}"></script>
     <script src="{% static 'hakkadbapp/js/EafDocument.js' %}"></script>
+    <script src="{% static 'hakkadbapp/js/AudioCutter.js' %}"></script>
     <script src="{% static 'hakkadbapp/js/TranscriptDocument.js' %}"></script>
     <script src="{% static 'hakkadbapp/js/TranscriptLines.js' %}"></script>
     <script>

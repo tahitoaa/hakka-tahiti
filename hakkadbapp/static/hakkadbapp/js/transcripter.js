@@ -596,7 +596,7 @@ class NewFileForm {
             this.app.download();
             this.app.setAudio(audioFile);
             this.box.hidden = true;
-            this.app.message(`${fileName} a été téléchargé : placez-le dans le dossier de « ${audioFile.name} », puis segmentez-le dans ELAN.`);
+            this.app.message(`${fileName} a été téléchargé : placez-le dans le dossier de « ${audioFile.name} ». Découpez maintenant l'audio en segments avec « ✂ Segmenter l'audio ».`);
             return;
         }
         try {
@@ -614,10 +614,183 @@ class NewFileForm {
             this.app.dirty = false;
             await this.app.openHandle(this.dir, handle);
             this.box.hidden = true;
-            this.app.message(`${fileName} créé dans « ${this.dir.name} » (${participants.length} participant${participants.length > 1 ? 's' : ''}). Ouvrez-le dans ELAN pour découper les segments, puis rouvrez-le ici pour les transcrire.`);
+            this.app.message(`${fileName} créé dans « ${this.dir.name} » (${participants.length} participant${participants.length > 1 ? 's' : ''}). Découpez maintenant l'audio en segments avec « ✂ Segmenter l'audio » (ou dans ELAN).`);
         } catch (err) {
             $('eaf-new-error').textContent = `Création impossible : ${err.message}`;
         }
+    }
+}
+
+/* -------------------------------------------------------------------------
+   ✂ Segmenter l'audio, sans ELAN: the whole recording is read here (a
+   long one at 16 kHz), cut into speech turns between silences
+   (AudioCutter), each turn given to a speaker; then the segments are added
+   to the .eaf (EafDocument.addSegments), empty, ready to transcribe. The
+   segments already in the file are shown, locked; new ones go around them.
+   ------------------------------------------------------------------------- */
+
+const SEGMENT_RATE = 16000;
+
+class Segmenter {
+    constructor(app) {
+        this.app = app;
+        $('eaf-segment-open').addEventListener('click', () => this.open());
+    }
+
+    async open() {
+        const app = this.app;
+        if (!app.eaf) return;
+        if (!app.audioFile) { app.message("Ouvrez d'abord l'enregistrement audio du fichier (dossier, ou « Fichiers… »)."); return; }
+        const speakers = app.eaf.speakers;
+        const dlg = document.createElement('dialog');
+        dlg.className = 'seg-dialog';
+        dlg.innerHTML = `<header class="seg-head"><b>✂ Segmenter l'audio · ${escapeHtml(app.audioName)}</b>
+            <span class="seg-state" data-seg-state></span>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-close>✕ Fermer</button></header>
+          <div class="seg-tools">
+            <label title="Plus bas : les voix douces sont trouvées, mais le bruit aussi">Sensibilité <input type="range" min="5" max="80" value="25" data-seg-sens></label>
+            <label title="Un silence plus court ne sépare pas deux segments">Silence <select data-seg-gap><option value="0.4">0,4 s</option><option value="0.7" selected>0,7 s</option><option value="1.2">1,2 s</option></select></label>
+            <label title="Un passage plus long est coupé à son endroit le plus calme">Segment max <select data-seg-max><option value="8">8 s</option><option value="12" selected>12 s</option><option value="20">20 s</option><option value="600">sans limite</option></select></label>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-redo>↻ Redécouper</button>
+            <button type="button" class="eaf-btn eaf-btn-primary eaf-btn-sm" data-seg-apply disabled>✓ Ajouter les segments au fichier</button>
+          </div>
+          <div class="seg-speakers" data-seg-speakers><span>Locuteur du segment :</span>${speakers.map((sp) =>
+            `<button type="button" class="seg-speaker" data-seg-speaker="${sp.index}" style="--c:${speakerColor(sp)}">
+               <kbd>${sp.index + 1}</kbd> ${escapeHtml(sp.participant)}</button>`).join('')}
+            <span class="seg-ops">
+              <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-op="split" title="Couper au repère ▼ (clic dans le zoom), sinon au plus calme (S)">✂ Couper</button>
+              <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-op="merge" title="Fusionner avec le segment suivant (M)">⇥ Fusionner avec le suivant</button>
+              <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-op="remove" title="Pas de parole à garder (Suppr)">🗑 Supprimer</button>
+            </span></div>
+          <div class="seg-main"><ol class="seg-list" data-seg-list></ol><div class="seg-view" data-seg-view><p class="seg-loading">Lecture de l'audio…</p></div></div>
+          <p class="seg-help"><kbd>Espace</kbd> écouter · <kbd>↑</kbd><kbd>↓</kbd> segment · <kbd>1</kbd>…<kbd>9</kbd> locuteur ·
+            <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin · <kbd>S</kbd> couper · <kbd>M</kbd> fusionner ·
+            <kbd>Suppr</kbd> supprimer · glisser dans le vide du zoom : un nouveau segment ; cliquer : un repère ▼ pour couper.
+            Les segments 🔒 sont déjà dans le fichier.</p>`;
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        const q = (sel) => dlg.querySelector(sel);
+        const list = q('[data-seg-list]'), view = q('[data-seg-view]');
+        let cutter = null, dirty = false;
+        const close = () => { cutter?.destroy(); dlg.close(); dlg.remove(); };
+        const leave = () => !dirty || confirm('Les segments ne sont pas encore ajoutés au fichier. Fermer quand même ?');
+        q('[data-seg-close]').addEventListener('click', () => { if (leave()) close(); });
+        dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (leave()) close(); });
+
+        let audio;
+        try {
+            const buffer = await app.audioFile.arrayBuffer();
+            q('.seg-loading').textContent = `Décodage de l'audio (${formatBytes(buffer.byteLength)})…`;
+            await new Promise((r) => setTimeout(r, 30));
+            audio = await AudioCutter.decode(buffer, SEGMENT_RATE);
+        } catch (err) {
+            view.innerHTML = `<p class="seg-loading">Audio illisible ici : ${escapeHtml(err.message || err)}</p>`;
+            return;
+        }
+        const env = AudioCutter.envelope(audio.samples, audio.rate);
+        const locked = app.eaf.segments.map((sg) => ({ start: sg.start / 1000, end: sg.end / 1000, label: sg.speaker.id }));
+        const item = (speaker) => ({ speaker, label: speakers[speaker].participant, color: speakerColor(speakers[speaker]) });
+        const auto = () => {
+            const found = AudioCutter.detect(env, { sensitivity: Number(q('[data-seg-sens]').value) / 100,
+                                                    minSilence: Number(q('[data-seg-gap]').value), minSound: 0.25 });
+            return AudioCutter.splitLong(found, env, { maxLength: Number(q('[data-seg-max]').value) })
+                .filter((c) => !locked.some((l) => c.start < l.end && c.end > l.start));
+        };
+        const first = auto();
+        view.innerHTML = '';
+        const time = (c) => (c ? `${AudioCutter.time(c.start)} → ${AudioCutter.time(c.end)} · ${(c.end - c.start).toFixed(1)} s` : '');
+        const state = () => {
+            const n = cutter.cuts.filter(Boolean).length;
+            q('[data-seg-apply]').textContent = `✓ Ajouter ${n} segment${n > 1 ? 's' : ''} au fichier`;
+            q('[data-seg-apply]').disabled = !n;
+            q('[data-seg-state]').textContent = `${n} nouveau${n > 1 ? 'x' : ''} · ${locked.length} déjà dans le fichier${dirty ? ' · pas encore ajoutés' : ''}`;
+        };
+        const paint = () => {
+            list.innerHTML = cutter.items.length ? cutter.items.map((it, n) => `<li data-seg-i="${n}" style="--c:${it.color}">
+                <span class="seg-n">${n + 1}</span><span class="seg-who">${escapeHtml(it.label)}</span>
+                <span class="seg-time" data-seg-time>${time(cutter.cuts[n])}</span></li>`).join('')
+                : '<li class="seg-none">Aucun segment : glissez dans le zoom pour en créer un, ou baissez la sensibilité.</li>';
+            select(cutter.current);
+            state();
+        };
+        const select = (n) => {
+            if (!cutter) return;
+            list.querySelectorAll('[data-seg-i]').forEach((li) => li.classList.toggle('is-current', Number(li.dataset.segI) === n));
+            list.querySelector(`[data-seg-i="${n}"]`)?.scrollIntoView?.({ block: 'nearest' });
+            const sp = cutter?.items[n]?.speaker;
+            dlg.querySelectorAll('[data-seg-speaker]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.segSpeaker) === sp)));
+        };
+        cutter = new AudioCutter(view, {
+            audio, free: true, locked, cuts: first, items: first.map(() => item(0)),
+            makeItem: (i) => item(cutter?.items[i - 1]?.speaker ?? 0),
+            onSelect: (n) => select(n),
+            onChange: (n, c) => {
+                dirty = true;
+                if (n == null) { paint(); return; }
+                const li = list.querySelector(`[data-seg-i="${n}"]`);
+                if (li) li.querySelector('[data-seg-time]').textContent = time(c);
+                state();
+            },
+        });
+        const setSpeaker = (sp) => {
+            const it = cutter.items[cutter.current];
+            if (!it || !speakers[sp]) return;
+            Object.assign(it, item(sp));
+            dirty = true;
+            paint();
+            cutter.draw();
+        };
+        paint();
+        dirty = first.length > 0;
+        state();
+        view.focus();
+        list.addEventListener('click', (e) => {
+            const li = e.target.closest('[data-seg-i]');
+            if (!li) return;
+            cutter.select(Number(li.dataset.segI));
+            cutter.play();
+            view.focus();
+        });
+        dlg.querySelectorAll('[data-seg-speaker]').forEach((b) => b.addEventListener('click', () => { setSpeaker(Number(b.dataset.segSpeaker)); view.focus(); }));
+        const op = (what) => {
+            if (what === 'split') cutter.split(env);
+            else if (what === 'merge') cutter.mergeNext();
+            else if (what === 'remove') cutter.remove();
+            view.focus();
+        };
+        dlg.querySelectorAll('[data-seg-op]').forEach((b) => b.addEventListener('click', () => op(b.dataset.segOp)));
+        q('[data-seg-redo]').addEventListener('click', () => {
+            if (dirty && !confirm('Remplacer les segments affichés par un nouveau découpage automatique ?')) return;
+            const cuts = auto();
+            cutter.items.splice(0, cutter.items.length, ...cuts.map(() => item(0)));
+            cutter.setCuts(cuts);
+            dirty = cuts.length > 0;
+            paint();
+        });
+        // The page's own shortcuts (Ctrl+Espace, flèches…) stay out of the dialog.
+        dlg.addEventListener('keydown', (e) => {
+            e.stopPropagation();
+            if (e.target.closest('input, select, textarea')) return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (/^[1-9]$/.test(e.key)) { e.preventDefault(); setSpeaker(Number(e.key) - 1); return; }
+            if (e.key === 's' || e.key === 'S') { e.preventDefault(); op('split'); return; }
+            if (e.key === 'm' || e.key === 'M') { e.preventDefault(); op('merge'); return; }
+            if (view.contains(e.target) || !e.target.closest('button')) cutter.key(e);
+        });
+        q('[data-seg-apply]').addEventListener('click', () => {
+            const segments = cutter.cuts.map((c, i) => (c ? { start: c.start * 1000, end: c.end * 1000, speaker: cutter.items[i].speaker } : null)).filter(Boolean);
+            if (!segments.length) return;
+            const added = app.eaf.addSegments(segments);
+            app.dirty = true;
+            app.close();
+            app.render();
+            app.updateInfo();
+            app.scheduleDraft();
+            dirty = false;
+            close();
+            app.message(`${added} segment${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} au fichier, vides : enregistrez (Ctrl+S), puis transcrivez-les un par un.`);
+            requestAnimationFrame(() => app.updateView());
+        });
     }
 }
 
@@ -853,6 +1026,7 @@ class TranscriberApp {
         this.audio = $('eaf-audio');
         this.overview = new Overview(this, $('eaf-overview'), $('eaf-overview-tip'));
         this.newFile = new NewFileForm(this);
+        this.segmenter = new Segmenter(this);
         this.share = new SharePanel(this);
         $('eaf-pdf').addEventListener('click', () => this.exportPdf());
         this.bindFiles();
@@ -1072,7 +1246,7 @@ class TranscriberApp {
         if (!fromDraft) this.offerDraft(fileName);
         else $('eaf-draft').hidden = true;
         this.render();
-        ['eaf-save', 'eaf-pdf', 'eaf-share-open'].forEach((id) => { $(id).disabled = false; });
+        ['eaf-save', 'eaf-pdf', 'eaf-share-open', 'eaf-segment-open'].forEach((id) => { $(id).disabled = false; });
         $('eaf-share').hidden = true;
         $('eaf-audio-bar').hidden = false;
         this.updateInfo();

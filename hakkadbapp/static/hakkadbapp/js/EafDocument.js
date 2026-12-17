@@ -257,6 +257,62 @@ class EafDocument {
         return moved;
     }
 
+    /** New, empty segments (✂ Segmenter l'audio) : [{ start, end, speaker }]
+     *  in milliseconds, speaker = index in this.speakers. Each gets its two
+     *  time slots and an alignable annotation in its speaker's tier, in time
+     *  order among the ones already there; the child tiers get theirs when
+     *  something is written. Returns how many were added. */
+    addSegments(list) {
+        let timeOrder = this.elements('TIME_ORDER')[0];
+        if (!timeOrder) {
+            timeOrder = this.doc.createElement('TIME_ORDER');
+            this.insertWithIndent(this.root, timeOrder, this.elements('TIER')[0] || null);
+        }
+        let slot = 0;
+        this.elements('TIME_SLOT', timeOrder).forEach((el) => {
+            const m = /^ts(\d+)$/.exec(el.getAttribute('TIME_SLOT_ID') || '');
+            if (m) slot = Math.max(slot, Number(m[1]));
+        });
+        const newSlot = (ms) => {
+            const el = this.doc.createElement('TIME_SLOT');
+            const id = `ts${++slot}`;
+            el.setAttribute('TIME_SLOT_ID', id);
+            el.setAttribute('TIME_VALUE', String(Math.max(0, Math.round(ms))));
+            this.insertWithIndent(timeOrder, el, null);
+            return id;
+        };
+        const startOf = (wrapper) => this.times[wrapper.firstElementChild?.getAttribute('TIME_SLOT_REF1')] ?? 0;
+        let added = 0;
+        [...list].sort((a, b) => a.start - b.start).forEach(({ start, end, speaker }) => {
+            const sp = this.speakers[speaker];
+            if (!sp || !(end > start)) return;
+            const wrapper = this.doc.createElement('ANNOTATION');
+            const al = this.doc.createElement('ALIGNABLE_ANNOTATION');
+            al.setAttribute('ANNOTATION_ID', this.nextAnnotationId());
+            const ref1 = newSlot(start), ref2 = newSlot(end);
+            this.times[ref1] = Math.round(start);
+            this.times[ref2] = Math.round(end);
+            al.setAttribute('TIME_SLOT_REF1', ref1);
+            al.setAttribute('TIME_SLOT_REF2', ref2);
+            al.appendChild(this.doc.createElement('ANNOTATION_VALUE'));
+            wrapper.appendChild(al);
+            const before = this.elements('ANNOTATION', sp.tier).find((a) => startOf(a) > start);
+            this.insertWithIndent(sp.tier, wrapper, before || null);
+            added++;
+        });
+        // ELAN lists the slots in time order: sorted again when all are aligned.
+        const slots = this.elements('TIME_SLOT', timeOrder);
+        if (slots.every((el) => el.getAttribute('TIME_VALUE') !== null)) {
+            const sorted = [...slots].sort((a, b) => Number(a.getAttribute('TIME_VALUE')) - Number(b.getAttribute('TIME_VALUE')));
+            if (sorted.some((el, i) => el !== slots[i])) {
+                slots.forEach((el) => { if (el.previousSibling?.nodeType === 3) el.previousSibling.remove(); el.remove(); });
+                sorted.forEach((el) => this.insertWithIndent(timeOrder, el, null));
+            }
+        }
+        this.index();
+        return added;
+    }
+
     setValue(annotation, value) {
         let el = annotation.getElementsByTagName('ANNOTATION_VALUE')[0];
         if (!el) el = annotation.appendChild(this.doc.createElement('ANNOTATION_VALUE'));
@@ -389,6 +445,16 @@ class EafDocument {
     /** Inserts `node` before `before` (or appends), copying the indentation
      *  of the surrounding text so the file stays readable. */
     insertWithIndent(parent, node, before) {
+        if (!parent.firstElementChild) {
+            // An empty element (<TIER …/>, <TIME_ORDER/>): one level deeper
+            // than itself, and its closing tag back on its own line.
+            const own = parent.previousSibling?.nodeType === 3 ? parent.previousSibling.nodeValue.replace(/^[^]*\n/, '') : '';
+            while (parent.firstChild) parent.firstChild.remove();
+            parent.appendChild(this.doc.createTextNode(`\n${own}    `));
+            parent.appendChild(node);
+            parent.appendChild(this.doc.createTextNode(`\n${own}`));
+            return;
+        }
         const first = parent.firstElementChild?.previousSibling;
         const indent = first?.nodeType === 3 ? first.nodeValue : '\n';
         if (before && before.parentNode !== parent) before = null;

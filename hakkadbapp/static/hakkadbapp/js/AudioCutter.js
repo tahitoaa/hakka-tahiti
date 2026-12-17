@@ -66,10 +66,12 @@ class AudioCutter {
         return null;
     }
 
-    /** Tout autre format (MP3, M4A…) : décodé par le navigateur. */
-    static async decode(buffer) {
+    /** Tout autre format (MP3, M4A…) : décodé par le navigateur, à `rate`
+     *  Hz (le navigateur rééchantillonne : 16 kHz suffisent pour découper un
+     *  long enregistrement, et une heure tient alors en 230 Mo, pas 1,3 Go). */
+    static async decode(buffer, rate = 44100) {
         const Context = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-        const ctx = new Context(1, 1, 44100);
+        const ctx = new Context(1, 1, rate);
         const b = await ctx.decodeAudioData(buffer.slice(0));
         const samples = new Float32Array(b.length);
         for (let c = 0; c < b.numberOfChannels; c++) {
@@ -151,6 +153,23 @@ class AudioCutter {
         return out;
     }
 
+    /** Les passages trop longs pour être transcrits d'un coup, coupés au
+     *  plus calme de leur milieu jusqu'à `maxLength` s au plus. */
+    static splitLong(found, env, { maxLength = 12, hop = AudioCutter.HOP } = {}) {
+        const out = [];
+        const cut = (s) => {
+            if (s.end - s.start <= maxLength) { out.push(s); return; }
+            const len = s.end - s.start, a = Math.floor((s.start + len * 0.25) / hop), b = Math.ceil((s.start + len * 0.75) / hop);
+            let best = a;
+            for (let f = a; f < b && f < env.length; f++) if (env[f] < env[best]) best = f;
+            const t = +(best * hop).toFixed(3);
+            cut({ start: s.start, end: t });
+            cut({ start: t, end: s.end });
+        };
+        found.forEach((s) => cut({ start: s.start, end: s.end }));
+        return out;
+    }
+
     /** Reprendre la liste à la suite : à partir de l'élément `from`, chacun
      *  prend le passage suivant (après la fin du dernier élément découpé
      *  avant lui), sans ceux qui chevauchent un son ignoré. Ceux d'avant ne
@@ -187,7 +206,15 @@ class AudioCutter {
     // zoom autour de l'élément choisi, où l'on ajuste ses bornes.
     // -----------------------------------------------------------------------
 
-    constructor(root, { audio, items, cuts, found = [], onChange = null, onSelect = null }) {
+    constructor(root, { audio, items, cuts, found = [], free = false, locked = [], makeItem = null, onChange = null, onSelect = null }) {
+        // free : des segments libres (une transcription) -- glisser dans le
+        // vide en crée un, Suppr le supprime, M le fusionne avec le suivant,
+        // S le coupe au repère (clic) ; locked : des plages déjà prises
+        // (segments existants), montrées mais pas modifiables.
+        this.free = free;
+        this.locked = locked;
+        this.makeItem = makeItem;
+        this.pin = null;
         this.root = root;
         this.audio = audio;
         this.items = items;
@@ -238,6 +265,68 @@ class AudioCutter {
     setCuts(cuts) {
         this.cuts = cuts.map((c) => (c ? { ...c } : null));
         this.select(this.current);
+    }
+
+    // ---- segments libres (free) ----------------------------------------
+
+    /** Un nouveau segment, à sa place dans l'ordre du temps ; son index. */
+    insert(cut) {
+        let i = this.cuts.findIndex((c) => c && c.start > cut.start);
+        if (i < 0) i = this.cuts.length;
+        this.cuts.splice(i, 0, { start: cut.start, end: cut.end });
+        this.items.splice(i, 0, this.makeItem ? this.makeItem(i) : { label: '' });
+        this.current = i;
+        return i;
+    }
+
+    /** Remet les segments dans l'ordre du temps (après une borne déplacée). */
+    sortSegments() {
+        const cur = this.cuts[this.current];
+        const pairs = this.cuts.map((c, i) => ({ c, it: this.items[i] })).sort((a, b) => (a.c?.start ?? Infinity) - (b.c?.start ?? Infinity));
+        this.cuts = pairs.map((p) => p.c);
+        this.items.splice(0, this.items.length, ...pairs.map((p) => p.it));
+        this.current = Math.max(0, this.cuts.indexOf(cur));
+    }
+
+    remove(i = this.current) {
+        if (!this.items.length) return;
+        this.items.splice(i, 1);
+        this.cuts.splice(i, 1);
+        this.current = Math.max(0, Math.min(i, this.items.length - 1));
+        this.changedAll();
+    }
+
+    /** Fusionner le segment choisi avec le suivant (il garde son locuteur). */
+    mergeNext() {
+        const i = this.current, a = this.cuts[i], b = this.cuts[i + 1];
+        if (!a || !b) return false;
+        a.end = Math.max(a.end, b.end);
+        this.items.splice(i + 1, 1);
+        this.cuts.splice(i + 1, 1);
+        this.changedAll();
+        return true;
+    }
+
+    /** Couper le segment choisi au repère (clic dans le zoom), sinon au plus
+     *  calme de son milieu ; la seconde moitié garde le locuteur. */
+    split(env = null) {
+        const i = this.current, c = this.cuts[i];
+        if (!c || c.end - c.start < 0.2) return false;
+        let t = this.pin != null && this.pin > c.start + 0.05 && this.pin < c.end - 0.05 ? this.pin : null;
+        if (t == null && env) {
+            const len = c.end - c.start, a = Math.floor((c.start + len * 0.25) / AudioCutter.HOP), b = Math.ceil((c.start + len * 0.75) / AudioCutter.HOP);
+            let best = a;
+            for (let f = a; f < b && f < env.length; f++) if (env[f] < env[best]) best = f;
+            t = best * AudioCutter.HOP;
+        }
+        if (t == null) t = (c.start + c.end) / 2;
+        t = +t.toFixed(3);
+        this.cuts.splice(i + 1, 0, { start: t, end: c.end });
+        this.items.splice(i + 1, 0, { ...this.items[i] });
+        c.end = t;
+        this.pin = null;
+        this.changedAll();
+        return true;
     }
 
     /** Tout a pu bouger : onChange(null). */
@@ -346,9 +435,12 @@ class AudioCutter {
         let [g, w, h] = this.fit(this.overview, AudioCutter.OVERVIEW_H);
         g.clearRect(0, 0, w, h);
         const ox = (t) => (t / this.duration) * w;
+        g.fillStyle = 'rgba(100,116,139,.18)';
+        this.locked.forEach((c) => g.fillRect(ox(c.start), 0, Math.max(1, ox(c.end) - ox(c.start)), h));
         this.cuts.forEach((c, i) => {
             if (!c) return;
-            g.fillStyle = i === this.current ? active : region;
+            const tint = this.items[i]?.color;
+            g.fillStyle = tint ? `${tint}${i === this.current ? '88' : '40'}` : (i === this.current ? active : region);
             g.fillRect(ox(c.start), 0, Math.max(2, ox(c.end) - ox(c.start)), h);
         });
         g.fillStyle = 'rgba(100,116,139,.22)';
@@ -363,13 +455,27 @@ class AudioCutter {
         g.clearRect(0, 0, w, h);
         const zx = (t) => ((t - zs) / (ze - zs)) * w;
         g.font = '11px system-ui, sans-serif';
+        this.locked.forEach((c) => {
+            if (c.end < zs || c.start > ze) return;
+            g.fillStyle = 'rgba(100,116,139,.18)';
+            g.fillRect(zx(c.start), 0, zx(c.end) - zx(c.start), h);
+            g.fillStyle = text;
+            g.fillText(`🔒 ${c.label ?? ''}`, Math.max(2, zx(c.start) + 3), h - 18);
+        });
         this.cuts.forEach((c, i) => {
             if (!c || c.end < zs || c.start > ze) return;
-            g.fillStyle = i === this.current ? active : region;
+            const tint = this.items[i]?.color;
+            g.fillStyle = tint ? `${tint}${i === this.current ? '66' : '2e'}` : (i === this.current ? active : region);
             g.fillRect(zx(c.start), 0, zx(c.end) - zx(c.start), h);
+            if (tint && i === this.current) { g.fillStyle = tint; g.fillRect(zx(c.start), 0, zx(c.end) - zx(c.start), 3); }
             g.fillStyle = text;
             g.fillText(`${i + 1}. ${this.items[i]?.label ?? ''}`, Math.max(2, zx(c.start) + 3), 12);
         });
+        if (this.pin != null && this.pin >= zs && this.pin <= ze) {
+            g.fillStyle = edge;
+            g.fillRect(zx(this.pin), 0, 1, h);
+            g.fillText('▼', zx(this.pin) - 4, 22);
+        }
         this.ignored.forEach((c) => {
             if (c.end < zs || c.start > ze) return;
             const a = zx(c.start), b = zx(c.end);
@@ -428,7 +534,8 @@ class AudioCutter {
             else {
                 const other = this.cuts.findIndex((x, i) => x && i !== this.current && t >= x.start && t <= x.end);
                 if (other >= 0 && !e.shiftKey) { this.select(other); return; }
-                drag = { edge: 'new', from: t };
+                const inside = c && t >= c.start && t <= c.end;
+                drag = { edge: 'new', from: t, create: this.free && !inside, inside };
             }
             e.preventDefault();
         });
@@ -442,16 +549,32 @@ class AudioCutter {
                 return;
             }
             if (drag.edge === 'new') {
-                if (Math.abs(t - drag.from) < 0.02) return;
+                if (Math.abs(t - drag.from) < 0.02 || (this.free && drag.inside)) return;
+                if (drag.create) { this.insert({ start: drag.from, end: t }); drag.create = false; drag.made = true; }
                 this.cuts[this.current] = { start: Math.min(drag.from, t), end: Math.max(drag.from, t) };
             } else if (drag.edge === 'start') c.start = Math.min(t, c.end - 0.02);
             else c.end = Math.max(t, c.start + 0.02);
             this.draw();
         });
-        const up = () => {
+        const up = (e) => {
             if (!drag) return;
-            const moved = drag.edge !== 'new' || this.cuts[this.current];
+            const d = drag;
             drag = null;
+            if (this.free) {
+                // Un simple clic : le repère (où couper, d'où écouter).
+                if (d.edge === 'new' && !d.made) {
+                    const [zs, ze] = this.zoomRange();
+                    this.pin = e?.clientX != null ? +Math.max(0, Math.min(this.duration, at(this.zoom, e, zs, ze))).toFixed(3) : null;
+                    this.draw();
+                    return;
+                }
+                this.round();
+                this.sortSegments();
+                if (d.made) { this.changedAll(); return; }
+                this.changed();
+                return;
+            }
+            const moved = d.edge !== 'new' || this.cuts[this.current];
             if (moved) { this.round(); this.changed(); }
         };
         this.zoom.addEventListener('pointerup', up);
@@ -488,6 +611,7 @@ class AudioCutter {
             this.changed();
         } else if ((e.key === 'Delete' || e.key === 'Backspace') && c) {
             e.preventDefault();
+            if (this.free) { this.remove(); return; }
             this.cuts[this.current] = null;
             this.changed();
         }

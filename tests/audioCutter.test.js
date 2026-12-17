@@ -142,3 +142,11 @@ test("reflow: from an item on, each takes the next passage, skipping ignored sou
   // Plus assez de sons : les derniers restent vides.
   assert.deepEqual(pairs(AudioCutter.reflow(found.slice(0, 3), cuts, 2, [{ start: 5, end: 6 }])), [[1, 2], [3, 4], null, null]);
 });
+
+test("splitLong: a passage too long to transcribe at once is cut at its quietest point", () => {
+  const { AudioCutter } = load();
+  const env = new Float32Array(3000).fill(0.5);
+  env[1200] = 0.01;                      // a dip at 12 s
+  const out = [...AudioCutter.splitLong([{ start: 2, end: 25 }, { start: 26, end: 28 }], env, { maxLength: 15 })];
+  assert.deepEqual(out.map((s) => [s.start, s.end]).map((p) => [...p]), [[2, 12], [12, 25], [26, 28]]);
+});
