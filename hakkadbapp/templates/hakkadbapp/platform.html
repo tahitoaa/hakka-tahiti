@@ -84,7 +84,9 @@
     <h3>⤓ Préparer un zip pour e-reo</h3>
     <p class="plat-hint">
       Au format de la plateforme, à importer sur e-reo, en deux étapes : 1. les ajouts validés ({{ n_additions }}),
-      2. les corrections « À faire » ({{ n_corrections }}) ; pour chacune, un dossier d'audios et les éléments à cocher.
+      2. les corrections « À faire » ({{ n_corrections }}) ; pour chacune, les éléments à cocher.
+      Les <b>enregistrements en ligne</b> (« À enregistrer », studio, découpe des prises) partent directement :
+      plus besoin de dossier pour eux.
       <b>Chaque correction et chaque ajout part avec son audio</b> : sans audio, il ne peut pas aller dans le zip.
     </p>
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
@@ -144,10 +146,16 @@
     <section class="plat-step">
       <h4><span class="plat-step-n">1</span> Ajouts validés <small class="plat-hint">{{ n_additions }} pas encore sur la plateforme</small></h4>
       <div class="plat-row">
-        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">📁 Choisir le dossier des enregistrements…</button>
-        <small class="plat-hint" data-pack="folder-status">aucun dossier choisi</small>
+        <label class="plat-hint"><input type="checkbox" data-pack="stored" checked> ☁ Enregistrements en ligne</label>
+        <small class="plat-hint" data-pack="stored-status"></small>
       </div>
-      <p class="plat-hint">Un dossier de dossiers d'enregistrements : <span class="plat-mono">pinyin.wav</span> ou
+      <p class="plat-hint">La version retenue (★) de chaque élément, sinon la plus récente, prise directement dans le stockage.</p>
+      <div class="plat-row">
+        <button type="button" class="plat-btn plat-btn-light" data-pack="folder">📁 Et/ou un dossier d'enregistrements…</button>
+        <small class="plat-hint" data-pack="folder-status">facultatif : aucun dossier choisi</small>
+      </div>
+      <p class="plat-hint">Facultatif, pour les .wav qui ne sont pas en ligne ; un fichier du dossier passe devant l'enregistrement en ligne du même nom.
+        Un dossier de dossiers d'enregistrements : <span class="plat-mono">pinyin.wav</span> ou
         <span class="plat-mono">caractères.wav</span> (ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>).
         Les sous-dossiers sont lus du plus récent au plus vieux : un nom enregistré plusieurs fois prend sa version la plus récente.</p>
       <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>

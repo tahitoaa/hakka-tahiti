@@ -102,7 +102,7 @@
     const exp = document.querySelector('[data-diff="export"]');
     lazy(exp, async () => {
         const res = await json(await fetch('/api/plateforme/paquet', {
-            method: 'POST', body: JSON.stringify({ additions: true, corrections: true }),
+            method: 'POST', body: JSON.stringify({ additions: true, corrections: true, stored: false }),
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
         }));
         exp.querySelector('[data-diff="body"]').innerHTML = renderExport(res);

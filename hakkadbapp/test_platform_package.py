@@ -38,6 +38,26 @@ class RecordingsPackageTest(TestCase):
         # Le JSON de la plateforme, tel quel.
         self.assertEqual(next(i for i in r["items"] if i["id"] == "w1")["payload"], PLATFORM["words"]["w1"])
 
+    def test_online_recordings_export_without_a_folder(self):
+        """Les enregistrements en ligne comptent comme des fichiers déjà
+        choisis : l'élément part avec (« stored »), sans dossier local ; un
+        .wav local du même nom passe devant."""
+        from .models import RecordedAudio, RecordedItem
+
+        u = User.objects.create_user("enregistreur", first_name="Ana")
+        item = RecordedItem.objects.create(kind="word", filename="wuk5ka1.wav", hanzi="屋家", pinyin="wuk5ka1")
+        RecordedAudio.objects.create(item=item, user=u, path="a-enregistrer/word/" + "0" * 32 + ".wav", seconds=1.2)
+        RecordedItem.objects.create(kind="word", filename="ngai2.wav")          # cochée, sans audio : rien
+        r = build(stored=True)
+        found = {i["id"]: i for i in r["items"]}
+        self.assertEqual(set(found), {"w1"})
+        self.assertEqual((found["w1"]["file"], found["w1"]["exportable"]), ("wuk5ka1.wav", True))
+        self.assertEqual(found["w1"]["stored"], {"key": "word|wuk5ka1.wav", "seconds": 1.2, "by": "Ana"})
+        self.assertEqual((r["stored"], r["stored_used"], r["unmatched"]), (1, 1, []))
+        local = {i["id"]: i for i in build(["wuk5ka1.wav"], stored=True)["items"]}
+        self.assertNotIn("stored", local["w1"])
+        self.assertEqual(build(stored=False)["items"], [])
+
     def test_validated_additions_as_new_items(self):
         word = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1",
                                               french="à la maison", themes="Maison")

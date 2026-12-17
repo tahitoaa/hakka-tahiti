@@ -1,9 +1,11 @@
 /* PlatformPackage.js — page « Plateforme » → « Préparer un zip pour e-reo ».
 
-   Deux étapes, chacune avec son dossier de dossiers d'audios et sa liste à
-   cocher (chargée à l'ouverture, rechargée à chaque dossier choisi) :
-   1. les ajouts validés : les enregistrements pinyin.wav ou caractères.wav
-      (comme dans « À enregistrer »), sous-dossiers du plus récent au plus vieux ;
+   Deux étapes, chacune avec sa liste à cocher (chargée à l'ouverture,
+   rechargée à chaque dossier choisi) :
+   1. les ajouts validés : les enregistrements en ligne (☁, « À enregistrer »,
+      pris dans le stockage au moment du zip) et/ou un dossier de .wav
+      pinyin.wav ou caractères.wav, sous-dossiers du plus récent au plus
+      vieux (un fichier du dossier passe devant l'enregistrement en ligne) ;
    2. les corrections « À faire » : les audios de la plateforme, nommés
       d'après le champ « audio » de l'élément.
    Les noms seuls partent au serveur (/api/plateforme/paquet), qui renvoie
@@ -87,6 +89,7 @@
         dialog.showModal();
         if (!result && !loading) refresh();
     });
+    $('stored').addEventListener('change', () => refresh());
     $('close').addEventListener('click', () => dialog.close());
 
     const dirOf = (path) => String(path || '').split('/').slice(0, -1).join('/');
@@ -217,7 +220,7 @@
         loading = (async () => {
             go.disabled = true;
             status.textContent = 'Recherche des éléments…';
-            const body = { additions: true, corrections: true, names: [...files.keys()] };
+            const body = { additions: true, corrections: true, names: [...files.keys()], stored: $('stored').checked };
             try {
                 let r = await ask(body);
                 // Puis les seuls audios de la plateforme qu'il faut : ceux des éléments retenus.
@@ -236,6 +239,8 @@
                     if (platformFiles.size) r = await ask({ ...body, platform_names: [...platformFiles.keys()] });
                 }
                 if (shadowed.length) r.warnings.unshift(...shadowed.map((s) => `Plusieurs versions : ${s}`));
+                $('stored-status').textContent = $('stored').checked
+                    ? `${plural(r.stored || 0, 'enregistrement')} en ligne, ${r.stored_used || 0} pour ces éléments` : 'non utilisés';
                 result = r;
                 render();
             } catch (err) {
@@ -264,6 +269,9 @@
             : homophone
                 ? ` <span class="plat-change" style="color:#5b21b6">♫ audio repris de l’homophone ${esc(item.homophone.label)}</span>
                     <small>🔊 ${esc(platformPaths.get(item.platform_file) || item.platform_file)}</small>`
+                : item.stored && !item.has_audio
+                    ? ` <small>☁ ${esc(item.file)} · en ligne${item.stored.by ? `, version de ${esc(item.stored.by)}` : ''}${
+                        item.stored.seconds ? ` · ${item.stored.seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</small>`
                 : ` <small>🔊 ${esc(item.has_audio ? (platformPaths.get(item.platform_file) || item.platform_file)
                     : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
         const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
@@ -291,8 +299,8 @@
             else { audio.push(row(item, i, true)); audioItems.push(item); }
         });
         lists.added.innerHTML = step(added, addedItems, 'Aucun ajout validé en attente.',
-            files.size ? 'pas d’enregistrement à leur nom dans ce dossier' : 'choisissez le dossier des enregistrements')
-            + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio : un enregistrement dans ce dossier, ou l’audio d’un homophone (${audio.length})</summary>
+            files.size ? 'pas d’enregistrement à leur nom, ni en ligne ni dans ce dossier' : 'pas d’enregistrement en ligne à leur nom (ou choisissez un dossier)')
+            + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio : un enregistrement (en ligne ou dans le dossier), ou l’audio d’un homophone (${audio.length})</summary>
                 ${step(audio, audioItems, '', '')}</details>` : '');
         lists.corrections.innerHTML = step(fixes, fixItems, 'Aucune correction « À faire ».',
             platformIndex ? 'audio introuvable dans ce dossier' : 'choisissez le dossier des audios de la plateforme');
@@ -369,7 +377,30 @@
             { name: 'themeCorpus.json', bytes: json(themes) },
         ];
         try {
-            for (const name of [...audio].sort()) entries.push({ name, bytes: new Uint8Array(await files.get(name).arrayBuffer()) });
+            // Les enregistrements en ligne : leurs adresses signées, par lots, puis chaque fichier.
+            const online = new Map(picked.filter((p) => p.audio && p.item.stored && !files.has(p.item.file)).map((p) => [p.item.file, p.item.stored.key]));
+            const urls = {};
+            const keys = [...new Set(online.values())];
+            for (let k = 0; k < keys.length; k += 100) {
+                status.textContent = `Adresses des enregistrements en ligne… ${Math.min(k + 100, keys.length)} / ${keys.length}`;
+                const r = await fetch('/api/a-enregistrer/audio/ecouter', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+                    body: JSON.stringify({ items: keys.slice(k, k + 100) }),
+                });
+                const data = await r.json();
+                if (!r.ok) throw new Error(data.error || r.status);
+                Object.assign(urls, data.urls);
+            }
+            let n = 0;
+            for (const name of [...audio].sort()) {
+                if (files.has(name)) { entries.push({ name, bytes: new Uint8Array(await files.get(name).arrayBuffer()) }); continue; }
+                const url = urls[online.get(name)];
+                if (!url) throw new Error(`${name} : introuvable dans le stockage`);
+                status.textContent = `Téléchargement des enregistrements en ligne… ${++n} / ${online.size}`;
+                const res = await fetch(url);
+                if (!res.ok) throw new Error(`${name} : ${res.status}`);
+                entries.push({ name, bytes: new Uint8Array(await res.arrayBuffer()) });
+            }
             // L'audio actuel d'un élément de la plateforme, sous son nom (son champ « audio » ne change pas).
             for (const name of [...current].sort()) {
                 if (!audio.has(name)) entries.push({ name, bytes: new Uint8Array(await platformFiles.get(name).arrayBuffer()) });

@@ -26,11 +26,19 @@ plateforme) : il n'est pas à enregistrer (page « À enregistrer », section
 « Couverts par un homophone »). Chacun est signalé dans les avertissements
 (et donc dans warnings.txt du zip).
 
+**Les enregistrements en ligne** (page « À enregistrer », studio, découpe des
+prises : RecordedItem et sa version retenue, sinon la plus récente) comptent
+comme un dossier d'enregistrements déjà choisi : chacun porte le nom de
+fichier attendu. Un .wav du dossier local du même nom passe devant. Un
+élément ainsi exporté porte « stored » : {key: "word|on1lok6.wav", by,
+seconds}, et le navigateur va chercher son fichier dans le stockage
+(/api/a-enregistrer/audio/ecouter).
+
 Seuls les noms des .wav voyagent : le navigateur garde les fichiers et
 fabrique lui-même le zip (les requêtes vers Vercel sont limitées en taille).
 
 POST /api/plateforme/paquet  {"additions": bool, "corrections": bool, "names": ["on1lok6.wav", ...],
-                              "platform_names": ["f47ec58a-….wav", ...]}
+                              "platform_names": ["f47ec58a-….wav", ...], "stored": bool (vrai par défaut)}
 → {"items": [{id, kind, origin, label, payload, file, platform_file, has_audio, exportable, changes,
                homophone: {id, label, audio} (s'il y a lieu)}],
    "themes": {id: payload}, "unmatched": [noms], "warnings": [...]}
@@ -46,7 +54,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
 from .audio_names import HAN_RE, audio_key, homophone_label, homophones_with_audio, safe_stem
-from .models import LexiconAddition
+from .models import LexiconAddition, RecordedItem
 from .permissions import owner_required
 
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".ogg", ".webm", ".aac", ".flac")
@@ -231,7 +239,20 @@ def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
     return flagged
 
 
-def build(names=(), additions=False, corrections=False, platform_names=()):
+def stored_recordings():
+    """Les enregistrements en ligne : nom de fichier → {key, by, seconds}
+    (la version retenue, sinon la plus récente)."""
+    out = {}
+    for r in RecordedItem.objects.filter(audios__isnull=False).distinct().prefetch_related("audios__user"):
+        kept = r.retained()
+        if kept and r.filename not in out:
+            user = kept.user
+            out[r.filename] = {"key": f"{r.kind}|{r.filename}", "seconds": kept.seconds,
+                               "by": (user.get_full_name() or user.username) if user else ""}
+    return out
+
+
+def build(names=(), additions=False, corrections=False, platform_names=(), stored=False):
     from . import expression_mesh
     from .views import split_target
 
@@ -241,6 +262,11 @@ def build(names=(), additions=False, corrections=False, platform_names=()):
 
     files_by_key = {}
     for name in names:
+        files_by_key.setdefault(_key(name), name)
+    # Puis les enregistrements en ligne (un fichier local du même nom passe devant).
+    online = stored_recordings() if stored else {}
+    local_keys = set(files_by_key)
+    for name in online:
         files_by_key.setdefault(_key(name), name)
     platform_files = {}
     for name in platform_names:
@@ -330,11 +356,15 @@ def build(names=(), additions=False, corrections=False, platform_names=()):
                             + ("." if it["platform_file"] or not platform_names
                                else ", introuvable dans le dossier de la plateforme."))
         # (Seulement quand des audios ont été donnés : le résumé « À envoyer » n'en donne pas.)
-        elif (names or platform_names) and not it["exportable"] and (it["changes"] or it["origin"] == "addition"):
+        elif (names or platform_names or online) and not it["exportable"] and (it["changes"] or it["origin"] == "addition"):
             what = "correction" if it["changes"] else "ajout"
             where = ("son audio (« " + it["payload"].get("audio") + " ») n'est pas dans le dossier de la plateforme"
                      if it["has_audio"] else "aucun enregistrement à son nom")
             warnings.append(f"{it['label']} : {what} non exportable, {where}.")
+
+    for it in items.values():
+        if it["file"] and _key(it["file"]) not in local_keys and it["file"] in online:
+            it["stored"] = online[it["file"]]
 
     # Plusieurs éléments pour un même fichier (homophones) : tous gardés, signalés.
     count = {}
@@ -353,7 +383,8 @@ def build(names=(), additions=False, corrections=False, platform_names=()):
     out = sorted(items.values(), key=lambda r: (r["origin"] != "platform", r["kind"] != "word", r["label"]))
     return {"items": out, "themes": themes,
             "unmatched": sorted(n for n in names if n not in matched),
-            "platform_files_used": len(used_platform), "warnings": warnings}
+            "platform_files_used": len(used_platform), "warnings": warnings,
+            "stored": len(online), "stored_used": len({it["file"] for it in items.values() if it.get("stored")})}
 
 
 def relink_additions(words, expressions):
@@ -399,4 +430,4 @@ def package(request):
     platform_names = [str(n) for n in data.get("platform_names") or []
                       if str(n).lower().endswith(AUDIO_EXTENSIONS) or "." not in str(n)][:20000]
     return JsonResponse(build(names, additions=bool(data.get("additions")), corrections=bool(data.get("corrections")),
-                              platform_names=platform_names))
+                              platform_names=platform_names, stored=data.get("stored", True) is not False))
