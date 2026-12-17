@@ -155,6 +155,9 @@
   .hd-more > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #544D45; margin-bottom: 0.4rem; }
   .hd-note { font-size: 0.72rem; color: #b45309; }
   .qk-card .hd-more .sx-wrap { max-height: 24rem; }
+  /* hakkadictionary.com: its source, always shown with its content */
+  .hd-credit { margin: 0.6rem 0 0; padding-top: 0.45rem; border-top: 1px dashed #E8DFD2; font-size: 0.75rem; color: #6E655C; }
+  .qk-credit { font-size: 0.68rem; font-weight: 400; color: #6E655C; text-decoration: underline; white-space: nowrap; }
   /* Rey / hakkadictionary lookups */
   .lk-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.5rem; }
   .lk-chips small { opacity: 0.7; }
@@ -224,7 +227,8 @@
     <a href="#lectures" role="tab" data-sxtab="lectures">📖 Table</a>
     <a href="#correspondances" role="tab" data-sxtab="correspondances">🔀 Correspondances</a>
   </nav>
-  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, 5 sources hakka (avec leurs pages), en cantonais et en mandarin.
+  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, {% if user.is_authenticated %}5{% else %}4{% endif %} sources hakka (avec leurs pages), en cantonais et en mandarin.
+    {% if user.is_authenticated %}Colonne « Bao'an » : 客家話大辭典 de 陳志明, source <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>.{% else %}Les lectures Bao'an (hakkadictionary.com) sont réservées aux membres connectés.{% endif %}
     Hors lexique : lecture Wenfa déduite des <a class="underline font-semibold" href="#correspondances">correspondances</a>.</p>
   <!-- 🔎 Rechercher (dict_lookups.js): one box for everything -- a character (its readings in every
        source, Rey, hakkadictionary.com), a word (its characters, the sources online), a reading or an
@@ -237,7 +241,7 @@
              placeholder="屋, 屋家, fan1, yok ou house">
       <button type="submit" class="sx-chip">Chercher</button>
       <details class="help-tip"><summary aria-label="Aide">ⓘ</summary><div>Un <b>caractère</b> : ses lectures dans toutes les sources,
-        Rey 1926 et hakkadictionary.com. Un <b>mot</b> : ses caractères un par un, et ses sources en ligne.
+        Rey 1926{% if user.is_authenticated %} et hakkadictionary.com{% endif %}. Un <b>mot</b> : ses caractères un par un, et ses sources en ligne.
         Une <b>lecture</b> (fan, fan1, yok, ngin…) ou un <b>sens anglais</b> : les caractères qui l'ont, et les pages de Rey pour la syllabe
         (Rey écrit en romanisation française : yoc = yok, tch = zh, gn = ng… : tapez comme vous voulez). Sans IA, sauf « ✨ Lire » une page de Rey.</div></details>
     </form>
@@ -247,7 +251,7 @@
         <p class="sx-count" id="rey-status" role="status"></p><div id="rey-result"></div></div>{% endif %}
     </div>
     <div id="qk-word" class="qk-word" hidden></div>
-    <div id="qk-result" class="qk-result" data-can-edit="{{ can_edit|yesno:'1,' }}">
+    <div id="qk-result" class="qk-result" data-can-edit="{{ can_edit|yesno:'1,' }}" data-signed-in="{{ user.is_authenticated|yesno:'1,' }}">
       <p class="qk-note">Tapez un caractère, un mot, une lecture ou un sens anglais.</p></div>
     <details class="qk-about">
       <summary>ℹ️ Les sources de ces dictionnaires</summary>
@@ -266,14 +270,19 @@
           (1 sans accent, puis ˆ ` ́ ˘ ̑), les 5ᵉ et 6ᵉ tons inversés par rapport à la tradition.</dd>
           <dt>Ici</dt><dd>une lecture tapée (yok, ngin) : ses pages ; un caractère : les pages de ses lectures</dd></dl>
       </article>
+      {% if user.is_authenticated %}{# hakkadictionary.com: members only #}
       <article class="sx-src-card">
         <h3>hakkadictionary.com <small>客家話大辭典</small></h3>
-        <p class="sx-src-full">客家話大辭典（寶安腔）, 陳志明 — version en ligne.</p>
+        <p class="sx-src-full">客家話大辭典（寶安腔）, 陳志明 — version en ligne :
+          <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">www.hakkadictionary.com</a>.</p>
         <dl><dt>Origine</dt><dd>Interrogé directement par le site (sans IA) : lectures, sens en chinois et mots cités. Seuls les mots parlés 〈…〉
           sont repris, pas les mots littéraires 〔…〕. Les caractères rares affichés en image par le site sont écartés.</dd>
           <dt>Notation</dt><dd>Romanisation du dictionnaire, accent de Bao'an (tons 1, 2, 3, 5, 7, 8).</dd>
-          <dt>Ici</dt><dd>chaque caractère cherché · suggestions : 🤖 IA</dd></dl>
+          <dt>Ici</dt><dd>chaque caractère cherché · suggestions : 🤖 IA · colonne « Bao'an » du tableau (index des caractères du même dictionnaire)</dd>
+          <dt>Droits</dt><dd>Contenu cité à titre de référence, avec sa source ; tous droits à l'auteur et à hakkadictionary.com.
+            Réservé aux membres connectés.</dd></dl>
       </article>
+      {% endif %}
     </div>
     </details>
   </section>

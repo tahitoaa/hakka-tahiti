@@ -87,6 +87,7 @@ urlpatterns = [
     path('comparaison-prononciations', views.pronunciation_comparison, name='pronunciation_comparison'),
     path('api/sources-table', views.api_sources_table, name='api_sources_table'),
     path('api/doubtful-readings', views.api_doubtful_readings, name='api_doubtful_readings'),
+    path('api/index-prive/<str:name>', views.api_private_index, name='api_private_index'),
     path('dictionnaire-caracteres', views.character_dictionary, name='character_dictionary'),
     path('pronunciation/', views.pronunciation, name='pronunciation'),
     path('expressions/', views.expressions, name='expressions'),

@@ -88,3 +88,68 @@ class TranslationTest(TestCase):
         self.assertEqual(r.status_code, 403)
         self.client.logout()
         self.assertEqual(self.client.post("/api/hakkadict/traduction", '{"q": "番"}', content_type="application/json").status_code, 403)
+
+
+class MembersOnlyTest(TestCase):
+    """hakkadictionary.com (and its Bao'an index): quoted with its source, to signed-in members only."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+        from . import source_rules
+        self.user = User.objects.create_user("membre", password="x")
+        # A tiny payload, so the test doesn't compute the whole table.
+        payload = {"rows": [["番", "", "fan1", "fan¹|Bao'an|80", "fan1", "foreign", "faan1",
+                             {"baoan": [["fan¹", "12", ""]], "mciver": [["fan¹", "3", ""]]}]],
+                   "rules": {"baoan": {}, "mciver": {}}, "order": ["baoan", "mciver"],
+                   "sources": [{"id": "baoan"}, {"id": "mciver"}], "hakka": ["baoan", "mciver"], "examples": {}}
+        source_rules._cache["payload"] = (1e18, payload)
+        source_rules._cache.pop("public", None)
+        source_rules._cache.pop("doubtful", None)
+
+    def tearDown(self):
+        from . import source_rules
+        for key in ("payload", "public", "doubtful"):
+            source_rules._cache.pop(key, None)
+
+    def test_private_index_needs_a_member(self):
+        url = "/api/index-prive/hakka_dict_prons.json"
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.user)
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'"prons"', b"".join(r.streaming_content))
+        self.assertEqual(self.client.get("/api/index-prive/..%2Fsettings.py").status_code, 404)
+
+    def test_not_in_static_any_more(self):
+        from . import pronunciation_sources as ps
+        self.assertFalse((ps.DATA_DIR / "hakka_dict_prons.json").exists())
+        self.assertTrue(ps.data_path("hakka_dict_prons.json").exists())
+
+    def test_sources_table_without_baoan_for_visitors(self):
+        d = self.client.get("/api/sources-table").json()
+        self.assertEqual(d["hakka"], ["mciver"])
+        self.assertEqual(d["rows"][0][7], {"mciver": [["fan¹", "3", ""]]})
+        self.assertEqual(d["rows"][0][3], "")
+        self.assertNotIn("baoan", [s["id"] for s in d["sources"]])
+        self.client.force_login(self.user)
+        d = self.client.get("/api/sources-table").json()
+        self.assertIn("baoan", d["hakka"])
+
+    def test_reading_settings_and_page(self):
+        r = self.client.get("/converter/")
+        self.assertNotContains(r, 'data-source="baoan"')
+        self.assertNotContains(r, "hakka_dict_prons.json")
+        self.client.force_login(self.user)
+        r = self.client.get("/converter/")
+        self.assertContains(r, "/api/index-prive/hakka_dict_prons.json")
+        self.assertContains(r, 'href="https://www.hakkadictionary.com/zh-tw/hakkadict/"')
+
+    def test_dictionary_page(self):
+        r = self.client.get("/dictionnaire-caracteres")
+        self.assertNotContains(r, "客家話大辭典（寶安腔）, 陳志明 — version en ligne")
+        self.client.force_login(self.user)
+        r = self.client.get("/dictionnaire-caracteres")
+        self.assertContains(r, "www.hakkadictionary.com</a>")
+
+    def test_lookup_needs_an_editor(self):
+        self.assertEqual(self.client.get("/api/hakkadict?q=番").status_code, 403)

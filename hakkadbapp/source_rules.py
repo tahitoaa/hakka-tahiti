@@ -48,7 +48,8 @@ BOOK_INITIALS = {
 # The Hakka sources, in column order. "file": data/<file> (build_dict_index);
 # "scan": transcribed from a scan or a manuscript, so misreadings are possible.
 SOURCES = [
-    {"id": "baoan", "label": "Bao'an", "system": "baoan", "file": "hakka_dict_prons.json", "scan": True},
+    {"id": "baoan", "label": "Bao'an", "system": "baoan", "file": "hakka_dict_prons.json", "scan": True,
+     "credit": "hakkadictionary.com"},
     {"id": "mciver", "label": "McIver", "system": "mciver", "file": "mciver_prons.json", "scan": True},
     {"id": "chappell", "label": "Chappell & Lamarre", "system": None, "file": "chappell_lamarre_prons.json", "scan": False},
     {"id": "hme", "label": "Hakka Made Easy", "system": None, "file": "hakka_made_easy_prons.json", "scan": True},
@@ -59,6 +60,11 @@ SOURCES = [
     {"id": "mandarin", "label": "Mandarin", "system": None},
 ]
 HAKKA = [s for s in SOURCES if s.get("file") or s.get("db")]
+
+
+def credited(source):
+    """A source's name with its origin when quoted from a website: « Bao'an (hakkadictionary.com) »."""
+    return source["label"] + (f" ({source['credit']})" if source.get("credit") else "")
 _cache = {}
 
 
@@ -207,7 +213,7 @@ def _load_index(source):
     (data/<file>, rows [trad, syllable, tone, simp?], "pages", "low")."""
     if source.get("db"):
         return _load_rey()
-    path = ps.DATA_DIR / source["file"]
+    path = ps.data_path(source["file"])
     if not path.exists():
         return {}
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -354,7 +360,9 @@ SOURCE_INFO = [
      "full": "Lexique hakka de l'association Wenfa (Tahiti)", "origin": "Base du site, saisie et validée par l'association.",
      "romanization": "Wenfa (tons 1 à 6)", "scan": False},
     {"id": "baoan", "short": "Bao'an", "sub": "陳志明",
-     "full": "陳志明, 客家話大辭典（寶安腔）, index des caractères",
+     "full": "陳志明, 客家話大辭典（寶安腔）, index des caractères — hakkadictionary.com",
+     "url": "https://www.hakkadictionary.com/zh-tw/hakkadict/",
+     "credit": "Lectures citées à titre de référence ; tous droits à l'auteur et à hakkadictionary.com.",
      "origin": "Transcrit à partir du PDF scanné de l'index (43 pages) : reconnaissance de texte (OCR) et relecture visuelle. "
                "Des erreurs de lecture restent possibles.",
      "romanization": "Romanisation du dictionnaire, accent de Bao'an (tons 1, 2, 3, 5, 7, 8). Pages : pages du dictionnaire.", "scan": True},
@@ -519,17 +527,43 @@ def cached_payload():
     return payload
 
 
+def payload_for(user):
+    """cached_payload() without the sources `user` may not see (hakkadictionary.com's
+    Bao'an readings are for signed-in members only, ps.RESTRICTED)."""
+    payload = cached_payload()
+    hidden = {sid for sid in ps.RESTRICTED if not ps.allowed(sid, user)}
+    if not hidden:
+        return payload
+    kept = _cache.get("public")
+    if kept and kept[0] is payload:
+        return kept[1]
+    labels = {s["label"] for s in SOURCES if s["id"] in hidden}
+    rows = []
+    for r in payload["rows"]:
+        guess = r[3] if not r[3] or r[3].split("|")[1] not in labels else ""
+        rows.append([*r[:3], guess, *r[4:7], {sid: v for sid, v in r[7].items() if sid not in hidden}])
+    public = {**payload, "rows": rows,
+              "rules": {sid: v for sid, v in payload["rules"].items() if sid not in hidden},
+              "order": [sid for sid in payload["order"] if sid not in hidden],
+              "sources": [s for s in payload["sources"] if s["id"] not in hidden],
+              "hakka": [sid for sid in payload["hakka"] if sid not in hidden],
+              "signin": "Les lectures du dictionnaire Bao'an (hakkadictionary.com) sont réservées aux membres connectés."}
+    _cache["public"] = (payload, public)
+    return public
+
+
 _SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸"
 
 
-def doubtful_readings():
+def doubtful_readings(user=None):
     """{source id: ["字|syllable|tone"]}: the doubtful readings (flag "d" of
     table_payload) of the dictionaries the input pages use (Bao'an, McIver),
     keyed as their static index writes them (simplified char, syllable,
     tone), so the suggestions can mark them ⚠ and show them last."""
     payload = cached_payload()
     if "doubtful" in _cache:
-        return _cache["doubtful"]
+        out = _cache["doubtful"]
+        return out if user is None else {sid: v for sid, v in out.items() if ps.allowed(sid, user)}
     wanted = {s["id"] for s in HAKKA if s.get("system")}
     out = {sid: [] for sid in wanted}
     for row in payload["rows"]:
@@ -543,4 +577,4 @@ def doubtful_readings():
                 tone = "".join(str(_SUPERSCRIPT_DIGITS.index(c)) for c in m.group(2))
                 out[sid].append(f"{row[0]}|{m.group(1)}|{tone}")
     _cache["doubtful"] = out
-    return out
+    return out if user is None else {sid: v for sid, v in out.items() if ps.allowed(sid, user)}

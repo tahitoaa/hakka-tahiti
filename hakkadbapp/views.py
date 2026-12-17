@@ -1078,7 +1078,7 @@ def hanzi(request, hanzi_char):
         'pronunciations': prons,
         'related_words': related_words,
         'related_expressions': related_expressions,
-        'comparison': pronunciation_sources.compare_pronunciations(hanzi_char, prons),
+        'comparison': pronunciation_sources.compare_pronunciations(hanzi_char, prons, request.user),
         'title': f"{hanzi_char}"
     }
     return render(request, "hakkadbapp/hanzi.html", context)
@@ -1130,6 +1130,7 @@ def hanzi_by_pinyin(request, syllable):
             'comparison': pronunciation_sources.compare_pronunciations(
                 hanzi_char,
                 Pronunciation.objects.filter(hanzi=hanzi_char).select_related('initial', 'final', 'tone'),
+                request.user,
             ),
         })
 
@@ -1163,8 +1164,10 @@ def api_sources_table(request):
     """The Sources page's data (source_rules.table_payload), cached."""
     from . import source_rules
 
-    response = JsonResponse(source_rules.cached_payload(), json_dumps_params={"ensure_ascii": False})
-    response["Cache-Control"] = "public, max-age=600"
+    response = JsonResponse(source_rules.payload_for(request.user), json_dumps_params={"ensure_ascii": False})
+    # Not the same for members and visitors (hakkadictionary.com): never in a shared cache.
+    response["Cache-Control"] = "private, max-age=600"
+    response["Vary"] = "Cookie"
     return response
 
 
@@ -1175,8 +1178,26 @@ def api_doubtful_readings(request):
     for the input suggestions (ReadingSources.js): marked ⚠, shown last."""
     from . import source_rules
 
-    response = JsonResponse(source_rules.doubtful_readings(), json_dumps_params={"ensure_ascii": False})
-    response["Cache-Control"] = "public, max-age=600"
+    response = JsonResponse(source_rules.doubtful_readings(request.user), json_dumps_params={"ensure_ascii": False})
+    response["Cache-Control"] = "private, max-age=600"
+    response["Vary"] = "Cookie"
+    return response
+
+
+@require_GET
+@gzip_page
+def api_private_index(request, name):
+    """A dictionary index kept out of /static/ (private_data/, hakkadictionary.com's
+    Bao'an readings): the same file, for signed-in members only."""
+    from django.http import FileResponse, Http404
+
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "Réservé aux membres connectés (hakkadictionary.com)."}, status=403)
+    path = pronunciation_sources.PRIVATE_DIR / name
+    if "/" in name or not name.endswith(".json") or not path.is_file():
+        raise Http404(name)
+    response = FileResponse(path.open("rb"), content_type="application/json")
+    response["Cache-Control"] = "private, max-age=3600"
     return response
 
 

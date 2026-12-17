@@ -369,7 +369,10 @@ class RecordingSessions {
     const all = store.sessions();
     root.querySelectorAll('[data-sessions]').forEach((b) => {
       b.setAttribute('aria-pressed', String(b.dataset.sessions === pick));
-      b.querySelector('[data-sessions-n]').textContent = RecordingSessions.totals(all, b.dataset.sessions).prises;
+      const t = RecordingSessions.totals(all, b.dataset.sessions);
+      // Le nombre d'éléments dans ces prises (le nombre de prises en infobulle).
+      b.querySelector('[data-sessions-n]').textContent = t.items;
+      b.title = RecordingSessions.totalsText(t);
     });
     root.querySelector('[data-sessions-total]').textContent = RecordingSessions.totalsText(RecordingSessions.totals(all, pick));
     const shown = all.filter((x) => !pick || x.status === pick);

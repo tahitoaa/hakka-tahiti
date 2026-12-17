@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createContext, loadScripts, makeEl, makeDocumentStub } = require("./helpers/load");
 
-const DICT_FILE = path.join(__dirname, "..", "hakkadbapp", "static", "hakkadbapp", "data", "hakka_dict_prons.json");
+const DICT_FILE = path.join(__dirname, "..", "hakkadbapp", "private_data", "hakka_dict_prons.json");
 
 function setup() {
   const context = createContext({
