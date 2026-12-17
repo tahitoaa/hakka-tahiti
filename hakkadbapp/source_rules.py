@@ -54,6 +54,9 @@ SOURCES = [
     {"id": "chappell", "label": "Chappell & Lamarre", "system": None, "file": "chappell_lamarre_prons.json", "scan": False},
     {"id": "hme", "label": "Hakka Made Easy", "system": None, "file": "hakka_made_easy_prons.json", "scan": True},
     {"id": "sht", "label": "Sung Him Tong", "system": None, "file": "sung_him_tong_prons.json", "scan": True},
+    # 梅惠客家話詞表: the readings of its words, character by character (build_dict_index).
+    {"id": "meihui", "label": "梅惠", "system": "meihui", "file": "meihui_prons.json", "scan": False,
+     "credit": "梅惠客家話詞表"},
     # Filled as the pages of Rey's dictionary are read (rey.py, ReyPage in the database).
     {"id": "rey", "label": "Rey 1926", "system": None, "db": True, "scan": True},
     {"id": "cantonese", "label": "Cantonais", "system": None},
@@ -387,6 +390,15 @@ SOURCE_INFO = [
      "origin": "Manuscrit transcrit visuellement page par page. Pages : pages du PDF. Des erreurs de lecture restent possibles.",
      "romanization": "API du livre (' = aspiration, j = palatalisation, ŋ) ; tons 1 陰平, 2 陽平, 3 上, 4 去, 5 陰入, 6 陽入",
      "scan": True},
+    {"id": "meihui", "short": "梅惠", "sub": "Meizhou–Huizhou",
+     "full": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist: A Chinese Dialect Vocabulary Dataset)",
+     "origin": "Liste de 5 229 mots (fichier CSV) : mot, lecture, sens en mandarin, nature, notes et exemples. Les lectures d'un caractère "
+               "viennent des mots où caractères et syllabes se correspondent un à un. Hakka de Meizhou et Huizhou : "
+               "un autre accent que celui de Tahiti.",
+     "romanization": "Pinyin hakka de Meixian (客家話拼音方案) : finales -b, -d, -g pour -p, -t, -k ; tons 1 à 6 numérotés comme le Wenfa. "
+                     "Pages : numéro de ligne du fichier.",
+     "credit": "Cité à titre de référence, avec sa source ; licence du jeu de données à vérifier. Réservé aux membres connectés.",
+     "scan": False},
     {"id": "rey", "short": "Rey", "sub": "1926",
      "full": "Charles Rey, Dictionnaire chinois-français, dialecte hac-ka (1926)",
      "origin": "Pages lues par l'IA à la demande (onglet 📕 Rey 1926), une fois, puis gardées : la colonne se remplit au fil des "
@@ -528,8 +540,9 @@ def cached_payload():
 
 
 def payload_for(user):
-    """cached_payload() without the sources `user` may not see (hakkadictionary.com's
-    Bao'an readings are for signed-in members only, ps.RESTRICTED)."""
+    """cached_payload() without the sources `user` may not see (ps.RESTRICTED:
+    hakkadictionary.com's Bao'an readings and the 梅惠 wordlist are for signed-in
+    members only)."""
     payload = cached_payload()
     hidden = {sid for sid in ps.RESTRICTED if not ps.allowed(sid, user)}
     if not hidden:
@@ -547,7 +560,7 @@ def payload_for(user):
               "order": [sid for sid in payload["order"] if sid not in hidden],
               "sources": [s for s in payload["sources"] if s["id"] not in hidden],
               "hakka": [sid for sid in payload["hakka"] if sid not in hidden],
-              "signin": "Les lectures du dictionnaire Bao'an (hakkadictionary.com) sont réservées aux membres connectés."}
+              "signin": "Les lectures Bao'an (hakkadictionary.com) et 梅惠 (梅惠客家話詞表) sont réservées aux membres connectés."}
     _cache["public"] = (payload, public)
     return public
 

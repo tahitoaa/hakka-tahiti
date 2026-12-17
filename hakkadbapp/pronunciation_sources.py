@@ -32,8 +32,9 @@ HAKKADICT = {
     "credit": "Source : 客家話大辭典 (陳志明, accent de Bao'an), hakkadictionary.com — cité à titre de référence, "
               "tous droits à ses auteurs.",
 }
-# Sources taken from hakkadictionary.com: hidden from visitors who are not signed in.
-RESTRICTED = {"baoan"}
+# Sources hidden from visitors who are not signed in: hakkadictionary.com, and
+# the 梅惠客家話詞表 until its licence is checked.
+RESTRICTED = {"baoan", "meihui"}   # meihui: licence of the dataset not checked yet
 
 
 def data_path(file):
@@ -53,6 +54,8 @@ SOURCES = [
      "credit": "hakkadictionary.com", "url": "https://www.hakkadictionary.com/zh-tw/hakkadict/"},
     {"id": "mciver", "label": "McIver", "title": "McIver, A Chinese-English Dictionary, Hakka-Dialect (Hakka Index)",
      "file": "mciver_prons.json", "system": "mciver"},
+    {"id": "meihui", "label": "梅惠", "title": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist)",
+     "file": "meihui_prons.json", "system": "meihui", "credit": "梅惠客家話詞表"},
 ]
 
 STATUS_LABELS = {"ok": "concorde", "tone": "ton différent", "diff": "différent", "absent": "absent"}

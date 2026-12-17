@@ -227,8 +227,9 @@
     <a href="#lectures" role="tab" data-sxtab="lectures">📖 Table</a>
     <a href="#correspondances" role="tab" data-sxtab="correspondances">🔀 Correspondances</a>
   </nav>
-  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, {% if user.is_authenticated %}5{% else %}4{% endif %} sources hakka (avec leurs pages), en cantonais et en mandarin.
-    {% if user.is_authenticated %}Colonne « Bao'an » : 客家話大辭典 de 陳志明, source <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>.{% else %}Les lectures Bao'an (hakkadictionary.com) sont réservées aux membres connectés.{% endif %}
+  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, {% if user.is_authenticated %}6{% else %}4{% endif %} sources hakka (avec leurs pages), en cantonais et en mandarin.
+    {% if user.is_authenticated %}Colonne « Bao'an » : 客家話大辭典 de 陳志明, source <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>.
+    Colonne « 梅惠 » : 梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist), lectures tirées de ses mots.{% else %}Les lectures Bao'an (hakkadictionary.com) et 梅惠 (梅惠客家話詞表) sont réservées aux membres connectés.{% endif %}
     Hors lexique : lecture Wenfa déduite des <a class="underline font-semibold" href="#correspondances">correspondances</a>.</p>
   <!-- 🔎 Rechercher (dict_lookups.js): one box for everything -- a character (its readings in every
        source, Rey, hakkadictionary.com), a word (its characters, the sources online), a reading or an

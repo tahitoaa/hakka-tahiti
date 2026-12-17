@@ -153,3 +153,28 @@ class MembersOnlyTest(TestCase):
 
     def test_lookup_needs_an_editor(self):
         self.assertEqual(self.client.get("/api/hakkadict?q=番").status_code, 403)
+
+
+class MeihuiTest(TestCase):
+    """梅惠客家話詞表: its words for members, read in Wenfa."""
+
+    def test_wenfa(self):
+        from . import meihui
+        self.assertEqual(meihui.wenfa("vug5 ha1"), "wuk5 ha1")
+        self.assertEqual(meihui.wenfa("bui1 zii3"), "bui1 zi3")
+        self.assertEqual(meihui.wenfa("shid6 fan4"), "shit6 fan4")
+
+    def test_lookup_members_only(self):
+        from django.contrib.auth.models import User
+        self.assertEqual(self.client.get("/api/meihui?q=屋下").status_code, 403)
+        self.client.force_login(User.objects.create_user("m", password="x"))
+        d = self.client.get("/api/meihui?q=屋下").json()
+        self.assertEqual(d["words"][0]["forms"][0], "屋下")
+        self.assertIn("梅惠客家話詞表", d["credit"])
+        d = self.client.get("/api/meihui?q=wuk5 ha1").json()
+        self.assertEqual(d["words"][0]["forms"][0], "屋下")
+
+    def test_index_private(self):
+        from . import pronunciation_sources as ps
+        self.assertTrue((ps.PRIVATE_DIR / "meihui_prons.json").exists())
+        self.assertIn("meihui", ps.RESTRICTED)

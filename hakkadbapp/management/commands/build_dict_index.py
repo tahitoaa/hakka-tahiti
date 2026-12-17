@@ -4,7 +4,8 @@ modes ("Dictionnaire Bao'an", "McIver" -- static/hakkadbapp/js/converter.js).
     python manage.py build_dict_index              # every source
     python manage.py build_dict_index mciver       # one source
 
-Sources live in hakkadbapp/data/pronunciation/ (git/vercel-ignored, so the
+Sources live in hakkadbapp/data/pronunciation/ (meihui: the CSV
+meihui_wordlist.csv, as downloaded) (git/vercel-ignored, so the
 page can't load them in production). This writes only what the converter
 needs -- readable (hanzi, syllable, tone) triples -- to static files that do
 get deployed: hakkadbapp/static/hakkadbapp/data/<name>.json, rows of
@@ -76,6 +77,58 @@ def mciver_readings(entry):
             yield syllable, tone
 
 
+# -- 梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist), a CSV of words ---------
+# Columns 普通話, 梅惠客家話, 拼音, 詞類, 詞根詞源, 通語詞, 備註; variants split
+# by « / » in both the word and its reading. Pinyin hakka de Meixian, tones
+# 1-6 numbered like Wenfa (5, 6 : entering): kept as written. A character's
+# readings come from the words whose characters and syllables line up.
+MEIHUI_HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U0003134f]")
+MEIHUI_SYLLABLE = re.compile(r"([a-z]+)([1-6])")
+
+
+def meihui_words(path):
+    """The CSV's rows as words: [{"h": [forms], "p": [readings], "m": mandarin,
+    "c": categories, "n": note, "t": common word?}], in file order."""
+    import csv
+
+    words = []
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            forms = [x.strip() for x in (row.get("梅惠客家話") or "").split("/") if x.strip()]
+            if not forms:
+                continue
+            words.append({
+                "h": forms,
+                "p": [x.strip() for x in (row.get("拼音") or "").split("/")],
+                "m": (row.get("普通話") or "").strip(),
+                "c": [x.strip() for x in (row.get("詞類") or "").split("/") if x.strip()],
+                "n": (row.get("備註") or "").strip(),
+                "t": (row.get("通語詞") or "").strip() == "是",
+            })
+    return words
+
+
+def meihui_entries(words):
+    """build()'s {"entries": ...}: one entry per character of an aligned word
+    form, its "page" = the word's row (1-based)."""
+    entries = {}
+    for k, w in enumerate(words, 1):
+        for form, reading in zip(w["h"], w["p"]):
+            chars = MEIHUI_HAN.findall(form)
+            syllables = reading.split()
+            if not chars or len(chars) != len(syllables):
+                continue
+            for char, syllable in zip(chars, syllables):
+                m = MEIHUI_SYLLABLE.fullmatch(syllable)
+                if m:    # neutral tone (0) and tone values (31, 11...) left out
+                    entries[str(len(entries))] = {"hanzi": char, "syllable": m.group(1), "tone": m.group(2),
+                                                  "readable": True, "page": k, "order": len(entries)}
+    return {"entries": entries, "meta": {
+        "title": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist)", "author": "",
+        "romanization": "pinyin hakka de Meixian, tons 1 à 6 comme le Wenfa",
+        "tones": {"1": "陰平", "2": "陽平", "3": "上聲", "4": "去聲", "5": "陰入", "6": "陽入"}}}
+
+
 def book_readings(entry):
     """The book indexes (Chappell & Lamarre, Hakka Made Easy, Sung Him Tong):
     syllable and tone as the book writes them."""
@@ -111,6 +164,14 @@ SOURCES = {
         "target": "mciver_prons.json",
         "readings": mciver_readings,
     },
+    "meihui": {
+        # Licence not checked yet: members only, like hakkadictionary.com.
+        "file": "meihui_wordlist.csv",
+        "target": "meihui_prons.json",
+        "words": "meihui_words.json",
+        "private": True,
+        "readings": book_readings,
+    },
 }
 
 
@@ -132,7 +193,16 @@ class Command(BaseCommand):
         source = SOURCE_DIR / spec["file"]
         if not source.exists():
             raise CommandError(f"Fichier introuvable : {source}")
-        data = json.loads(source.read_text(encoding="utf-8"))
+        if spec.get("words"):
+            words = meihui_words(source)
+            data = meihui_entries(words)
+            target = APP_DIR / "private_data" / spec["words"]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(json.dumps({"meta": data["meta"], "words": words}, ensure_ascii=False,
+                                         separators=(",", ":")), encoding="utf-8")
+            self.stdout.write(f"[{name}] {len(words)} mots écrits dans {target} ({target.stat().st_size // 1024} Ko).")
+        else:
+            data = json.loads(source.read_text(encoding="utf-8"))
 
         seen = {}
         prons, pages, low = [], [], []

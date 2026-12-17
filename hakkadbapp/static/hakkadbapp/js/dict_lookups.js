@@ -172,6 +172,22 @@
         Contenu cité à titre de référence ; tous droits à l’auteur et au site. Les traductions françaises sont de l’IA, non relues.</p>`;
     const rowOf = (ch) => rows().find((r) => r[0] === ch) || rows().find((r) => r[1] === ch);
 
+    /** 📗 梅惠客家話詞表: the words of the list with this character, cited with their source. */
+    const MH_SHOWN = 12;
+    function mhCard(d, ch) {
+        const row = (w) => `<tr><td class="sx-char" style="white-space:nowrap">${w.forms.map((f) => `<span class="hanzi">${esc(f)}</span>`).join('<br>')}</td>
+            <td>${esc(w.readings.join(' / '))}${w.wenfa.join() !== w.readings.join() ? `<div class="hd-note">Wenfa ≈ ${esc(w.wenfa.join(' / '))}</div>` : ''}</td>
+            <td class="sx-en" lang="zh">${esc(w.mandarin)}${w.kinds.length ? ` <small class="qk-note">${esc(w.kinds.join('/'))}</small>` : ''}
+              ${w.note && w.note !== `［${w.kinds[0]}］` ? `<details class="hd-rest"><summary>note</summary><div lang="zh" style="white-space:pre-line">${esc(w.note)}</div></details>` : ''}</td></tr>`;
+        const table = (list) => `<div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Lecture</th><th>Sens (mandarin)</th></tr></thead>
+            <tbody>${list.map(row).join('')}</tbody></table></div>`;
+        const ws = d.words || [];
+        return `<h3>📗 梅惠客家話詞表 <small>Meizhou–Huizhou · ${ws.length} mot${ws.length > 1 ? 's' : ''} avec <span class="hanzi">${esc(ch)}</span></small></h3>
+            ${ws.length ? table(ws.slice(0, MH_SHOWN)) : '<p class="qk-note">Aucun mot de la liste avec ce caractère.</p>'}
+            ${ws.length > MH_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - MH_SHOWN} autres mots</summary>${table(ws.slice(MH_SHOWN))}</details>` : ''}
+            <p class="hd-credit">${esc(d.credit)} Hakka de Meizhou–Huizhou, un autre accent que celui de Tahiti.</p>`;
+    }
+
     function sourcesCard(ch, row) {
         if (!row) return `<p class="qk-note">« ${esc(ch)} » n’est dans aucune source.</p>`;
         const [, trad, wenfa, guess, mandarin, english, cantonese, hakka] = row;
@@ -341,9 +357,16 @@
               ${signedIn() ? `<section class="qk-card qk-wide" id="qk-hd"><h3>🔎 hakkadictionary.com <small>客家話大辭典 · <span class="hanzi">${esc(trad)}</span></small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Recherche sur hakkadictionary.com réservée aux éditeurs.</p>'}
                 ${hdCredit('')}</section>` : ''}
+              ${signedIn() ? `<section class="qk-card qk-wide" id="qk-mh"><h3>📗 梅惠客家話詞表 <small>Meizhou–Huizhou · mots avec <span class="hanzi">${esc(simp)}</span></small></h3>
+                <p class="qk-note">Recherche…</p></section>` : ''}
               <section class="qk-card qk-wide" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
             </div>`;
+        if (signedIn()) {
+            request(`/api/meihui?q=${encodeURIComponent(simp)}`)
+                .then((d) => { if (seq === qk.seq && $('qk-mh')) $('qk-mh').innerHTML = mhCard(d, simp); })
+                .catch((err) => { if (seq === qk.seq && $('qk-mh')) $('qk-mh').querySelector('.qk-note').textContent = `Échec : ${err.message}`; });
+        }
         if (!canEdit()) return;
         const put = (id, html) => {
             if (!$(id)) return;

@@ -73,6 +73,13 @@ SOURCES = {
         "tone_marks": {"1": "", "2": "̂", "3": "́", "5": "̀", "7": "", "8": "́"},
         "tone_mark_on": "main",
     },
+    "meihui": {
+        "file": "meihui_prons.json",
+        "label": "梅惠",
+        "source": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist) -- mapping déduit automatiquement",
+        "name": "梅惠客家話詞表",
+        "initials": ["zh", "ch", "sh", "ng", "b", "p", "m", "f", "v", "d", "t", "n", "l", "g", "k", "h", "z", "c", "s"],
+    },
     "rey": {
         "db": True,
         "label": "Rey",

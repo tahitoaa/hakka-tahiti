@@ -309,6 +309,31 @@
         "1": "", "2": "̂", "3": "̀", "4": "́", "5": "̑", "6": "̆"
       },
       "tone_mark_on": "last"
+    },
+    {
+      "id": "meihui",
+      "label": "梅惠",
+      "source": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist) : pinyin hakka de Meixian (客家話拼音方案), tons 1 à 6 numérotés comme le Wenfa -- mapping écrit à la main, à affiner avec `manage.py derive_source_mapping meihui`",
+      "_comment": "Occlusives finales en -b/-d/-g (Wenfa -p/-t/-k), au pour ao, v pour w, z/c/s pour j/q/x, voyelle apicale ii.",
+      "initials": {
+        "": "", "b": "b", "p": "p", "m": "m", "f": "f", "d": "d", "t": "t", "n": "n",
+        "l": "l", "g": "g", "k": "k", "ng": "ng", "h": "h", "j": "z", "q": "c", "x": "s",
+        "z": "z", "c": "c", "s": "s", "zh": "zh", "ch": "ch", "sh": "sh", "y": "", "w": "v"
+      },
+      "finals": {
+        "": "", "a": "a", "ai": "ai", "ak": "ag", "am": "am", "an": "an", "ang": "ang", "ao": "au",
+        "ap": "ab", "at": "ad", "e": "e", "ei": "ei", "em": "em", "en": "en", "ep": "eb", "et": "ed",
+        "eu": "eu", "i": "i", "ia": "ia", "iak": "iag", "iam": "iam", "iang": "iang", "iao": "iau", "iap": "iab",
+        "ien": "ien", "iet": "ied", "im": "im", "in": "in", "ing": "ing", "io": "io", "iok": "iog", "iong": "iong",
+        "ip": "ib", "it": "id", "iu": "iu", "iuk": "iug", "iun": "iun", "iung": "iung", "o": "o", "oi": "oi",
+        "ok": "og", "on": "on", "ong": "ong", "ot": "od", "u": "u", "ui": "ui", "uk": "ug", "un": "un",
+        "ung": "ung", "uo": "uo", "uong": "uong", "ut": "ud", "ü": "ü"
+      },
+      "rules": [
+        {"_comment": "Voyelle apicale après z, c, s (子 zii, 思 sii) ; j, q, x + i restent zi, ci, si.",
+         "when": {"initial": ["z", "c", "s"], "final": "i"}, "then": {"final": "ii"}}
+      ],
+      "syllables": {}
     }
   ]
 }

@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
+from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -108,6 +108,7 @@ urlpatterns = [
     path("suggestions-ia/", additions.ai_suggestions, name="ai_suggestions"),
     path("brouillons/", additions.drafts, name="drafts"),
     path("api/hakkadict", hakkadict.api_lookup, name="hakkadict_lookup"),
+    path("api/meihui", meihui.api_lookup, name="meihui_lookup"),
     path("api/rey", rey.api_search, name="rey_search"),
     path("api/rey/page/<int:image>", rey.api_page, name="rey_page"),
     path("api/rey/caractere", rey.api_char, name="rey_char"),

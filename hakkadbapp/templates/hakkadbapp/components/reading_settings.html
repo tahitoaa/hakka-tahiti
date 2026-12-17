@@ -30,6 +30,10 @@
               data-dict-url="{% url 'api_private_index' 'hakka_dict_prons.json' %}"
               data-dict-system="baoan" data-dict-short="B" data-dict-color="#059669" data-dict-label="dictionnaire Bao'an (hakkadictionary.com)"
               title="客家話大辭典（寶安腔）, 陳志明 — source : hakkadictionary.com ; prononciations seules">Bao'an</button>
+      <button type="button" data-source="meihui" aria-pressed="false" class="source-btn"
+              data-dict-url="{% url 'api_private_index' 'meihui_prons.json' %}"
+              data-dict-system="meihui" data-dict-short="H" data-dict-color="#7c3aed" data-dict-label="梅惠客家話詞表"
+              title="梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist) : lectures des caractères tirées de ses mots">梅惠</button>
       {% endif %}
       <button type="button" data-source="mciver" aria-pressed="false" class="source-btn"
               data-dict-url="{% static 'hakkadbapp/data/mciver_prons.json' %}"
@@ -48,7 +52,8 @@
   {% if user.is_authenticated %}
   <p class="settings-credit">Lectures <b>B</b> (Bao'an) : 客家話大辭典（寶安腔）, 陳志明 — source
     <a href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>,
-    citées à titre de référence ; tous droits à leurs auteurs.</p>
+    citées à titre de référence ; tous droits à leurs auteurs.
+    Lectures <b>H</b> (梅惠) : 梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist), licence à vérifier.</p>
   {% endif %}
   <p id="source-status" class="settings-status" aria-live="polite"></p>
 </div>

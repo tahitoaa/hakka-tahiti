@@ -325,9 +325,13 @@ def search(text, user):
         ("caracteres", "Caractères des dictionnaires", search_characters(query, user),
          " ".join(x for x in ("" if query["han"] else "Sens anglais des caractères (mot entier).",
                               HAKKADICT_NOTE if user.is_authenticated else
-                              "Les lectures du dictionnaire Bao'an (hakkadictionary.com) sont réservées aux membres connectés.") if x)),
+                              "Les lectures Bao'an (hakkadictionary.com) et 梅惠 (梅惠客家話詞表) sont réservées aux membres connectés.") if x)),
         ("rey", "Rey 1926 (pages lues)", search_rey(query), ""),
     ]
+    if user.is_authenticated:
+        from . import meihui
+        sections.append(("meihui", "梅惠客家話詞表 (Meizhou–Huizhou)", meihui.search_items(query["text"]),
+                         meihui.CREDIT + " Un autre accent que celui de Tahiti ; sens en mandarin."))
     if user.is_authenticated:
         sections.append(("transcriptions", "Transcriptions publiées", search_transcripts(query), ""))
     if editor:
