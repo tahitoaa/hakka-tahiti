@@ -172,20 +172,44 @@
         Contenu cité à titre de référence ; tous droits à l’auteur et au site. Les traductions françaises sont de l’IA, non relues.</p>`;
     const rowOf = (ch) => rows().find((r) => r[0] === ch) || rows().find((r) => r[1] === ch);
 
-    /** 📗 梅惠客家話詞表: the words of the list with this character, cited with their source. */
-    const MH_SHOWN = 12;
+    /** 📗 梅惠客家話詞表: the words of the list with this character -- simplified form (traditional
+     *  beside it), reading, the Mandarin sense and its French (AI, kept), the source shown with them. */
+    const MH_SHOWN = 10;
+    const mhSup = (r) => esc(r).replace(/([a-z])([0-9])(?![0-9])/g, (_m, l, d) => l + '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+    function mhWord(w) {
+        const forms = w.forms.map((f, i) => `<span class="mh-form"><span class="hanzi mh-simp">${esc(f.simp)}</span>${f.trad
+                ? `<span class="hanzi mh-trad" title="Traditionnel">${esc(f.trad)}</span>` : ''}
+              <span class="mh-read">${mhSup(w.readings[i] || '')}${w.wenfa[i] && w.wenfa[i] !== w.readings[i]
+                ? ` <span class="mh-wenfa" title="Lecture convertie en Wenfa (approchée)">Wenfa ≈ ${mhSup(w.wenfa[i])}</span>` : ''}</span></span>`).join('');
+        const kinds = w.kinds.map((k) => `<span class="mh-kind" title="${esc(k.zh)}">${esc(k.fr || k.zh)}</span>`).join('');
+        return `<article class="mh-word">
+            <div class="mh-head">${forms}<span class="mh-kinds">${kinds}</span></div>
+            <p class="mh-fr">${w.fr ? `<span lang="fr">${esc(w.fr)}</span> <span class="mh-ai" title="Traduit du mandarin par l’IA, non relu">IA</span>`
+                : '<span class="qk-note">pas encore traduit en français</span>'}</p>
+            <p class="mh-zh"><span class="mh-label">普通話</span>${w.mandarin.map((m) => `<span class="mh-sense" lang="zh">${esc(m)}</span>`).join('')}</p>
+            ${w.lexicon.length ? `<p class="mh-lex"><span class="mh-label">Lexique</span>${esc(w.lexicon.join(' ; '))}</p>` : ''}
+            ${w.licence ? `<p class="mh-licence">⚖ ${esc(w.licence)}</p>` : ''}
+            ${w.note ? `<details class="mh-note"><summary>Note${w.note_fr ? '' : ' (chinois)'}</summary>
+                ${w.note_fr ? `<p lang="fr">${esc(w.note_fr)}</p>` : ''}<p lang="zh" class="mh-note-zh">${esc(w.note)}</p></details>` : ''}
+            <p class="mh-row">${esc(mh.name || '')}, ligne ${w.row}</p>
+          </article>`;
+    }
+    let mh = {};
     function mhCard(d, ch) {
-        const row = (w) => `<tr><td class="sx-char" style="white-space:nowrap">${w.forms.map((f) => `<span class="hanzi">${esc(f)}</span>`).join('<br>')}</td>
-            <td>${esc(w.readings.join(' / '))}${w.wenfa.join() !== w.readings.join() ? `<div class="hd-note">Wenfa ≈ ${esc(w.wenfa.join(' / '))}</div>` : ''}</td>
-            <td class="sx-en" lang="zh">${esc(w.mandarin)}${w.kinds.length ? ` <small class="qk-note">${esc(w.kinds.join('/'))}</small>` : ''}
-              ${w.note && w.note !== `［${w.kinds[0]}］` ? `<details class="hd-rest"><summary>note</summary><div lang="zh" style="white-space:pre-line">${esc(w.note)}</div></details>` : ''}</td></tr>`;
-        const table = (list) => `<div class="sx-wrap"><table class="sx-table"><thead><tr><th>Mot</th><th>Lecture</th><th>Sens (mandarin)</th></tr></thead>
-            <tbody>${list.map(row).join('')}</tbody></table></div>`;
+        mh = d;
         const ws = d.words || [];
         return `<h3>📗 梅惠客家話詞表 <small>Meizhou–Huizhou · ${ws.length} mot${ws.length > 1 ? 's' : ''} avec <span class="hanzi">${esc(ch)}</span></small></h3>
-            ${ws.length ? table(ws.slice(0, MH_SHOWN)) : '<p class="qk-note">Aucun mot de la liste avec ce caractère.</p>'}
-            ${ws.length > MH_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - MH_SHOWN} autres mots</summary>${table(ws.slice(MH_SHOWN))}</details>` : ''}
-            <p class="hd-credit">${esc(d.credit)} Hakka de Meizhou–Huizhou, un autre accent que celui de Tahiti.</p>`;
+            <p class="mh-source"><b>© Source :</b> <span lang="zh">${esc(d.name)}</span> — <i>${esc(d.title)}</i>.
+              Cité à titre de référence ; licence à vérifier. Hakka de Meizhou–Huizhou, un autre accent que celui de Tahiti.
+              <b>Ne recopiez pas ces définitions dans le lexique : reformulez-les.</b></p>
+            ${d.untranslated && canEdit() ? `<p class="hd-translate"><button type="button" class="sx-chip lk-ai" data-mh-translate="${esc(ch)}"
+                title="Le sens mandarin et la note de chaque mot, traduits par l’IA une fois pour toutes">🇫🇷 Traduire en français (IA)</button>
+                <span class="qk-note">${d.untranslated} mot${d.untranslated > 1 ? 's' : ''} encore en chinois seulement</span></p>` : ''}
+            ${ws.length ? `<div class="mh-list">${ws.slice(0, MH_SHOWN).map(mhWord).join('')}</div>`
+                : '<p class="qk-note">Aucun mot de la liste avec ce caractère.</p>'}
+            ${ws.length > MH_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - MH_SHOWN} autres mots</summary>
+                <div class="mh-list">${ws.slice(MH_SHOWN).map(mhWord).join('')}</div></details>` : ''}
+            <p class="hd-credit">${esc(d.credit)}</p>`;
     }
 
     function sourcesCard(ch, row) {
@@ -442,6 +466,30 @@
         e.preventDefault();
         history.replaceState(null, '', a.getAttribute('href'));
         quick(a.dataset.qkChar, a.dataset.qkR, Number(a.dataset.qkI));
+    });
+    // 🇫🇷 梅惠: the Mandarin senses into French, a batch per request, until done.
+    $('qk-result')?.addEventListener('click', async (e) => {
+        const button = e.target.closest('[data-mh-translate]');
+        if (!button) return;
+        const ch = button.dataset.mhTranslate;
+        await busy(button, 'L’IA traduit…', async () => {
+            try {
+                let left = mh.untranslated;
+                while (left > 0) {
+                    const r = await fetch('/api/meihui/traduction', { method: 'POST',
+                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': decodeURIComponent(csrf()) },
+                        body: JSON.stringify({ q: ch }) });
+                    const data = await r.json().catch(() => ({}));
+                    if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
+                    if (!$('qk-mh')) return;
+                    $('qk-mh').innerHTML = mhCard(data, ch);
+                    if (data.untranslated >= left) break;   // nothing more came back
+                    left = data.untranslated;
+                }
+            } catch (err) {
+                $('qk-mh')?.insertAdjacentHTML('beforeend', `<p class="qk-note">Échec : ${esc(err.message)}</p>`);
+            }
+        });
     });
     // 🇫🇷 The dictionary's Chinese into French: a batch per request, until done.
     $('qk-result')?.addEventListener('click', async (e) => {
