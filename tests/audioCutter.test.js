@@ -128,3 +128,17 @@ test("fit: la taille du dessin reste la même à chaque dessin sur un écran den
   assert.equal(new Set(sizes).size, 1, sizes.join(" | "));
   assert.equal(sizes[0].split(",")[1], "220");
 });
+
+test("reflow: from an item on, each takes the next passage, skipping ignored sounds", () => {
+  const { AudioCutter } = load();
+  const found = [1, 3, 5, 7, 9].map((t) => ({ start: t, end: t + 1 }));
+  const cuts = [{ start: 1, end: 2 }, { start: 3, end: 4 }, { start: 5, end: 6 }, { start: 7, end: 8 }];
+  const pairs = (cs) => [...cs].map((c) => (c ? [c.start, c.end] : null)).map((p) => (p ? [...p] : p));
+  // Son raté : celui du 2e (3–4) est ignoré, il prend 5–6, et la suite se décale.
+  assert.deepEqual(pairs(AudioCutter.reflow(found, cuts, 1, [{ start: 3, end: 4 }])), [[1, 2], [5, 6], [7, 8], [9, 10]]);
+  // Reprendre après un élément ajusté à la main (le 1er finit à 3.5) : 3–4 chevauche, on repart de 5.
+  const fixed = [{ start: 1, end: 3.5 }, ...cuts.slice(1)];
+  assert.deepEqual(pairs(AudioCutter.reflow(found, fixed, 1)), [[1, 3.5], [5, 6], [7, 8], [9, 10]]);
+  // Plus assez de sons : les derniers restent vides.
+  assert.deepEqual(pairs(AudioCutter.reflow(found.slice(0, 3), cuts, 2, [{ start: 5, end: 6 }])), [[1, 2], [3, 4], null, null]);
+});

@@ -72,16 +72,23 @@ class RecordingSessions {
             <button type="button" class="rec-export-btn" data-ac-save>💾 Enregistrer la découpe</button>
             <button type="button" class="rec-declare-btn" data-ac-files title="Un .wav par élément découpé, envoyé comme votre version (remplace votre version précédente)">✂ Créer les fichiers des mots</button>
           </div>
+          <div class="ac-actions" role="group" aria-label="Le mot choisi"><span>Mot choisi :</span>
+            <button type="button" class="rec-undo" data-ac-ignore title="Ce son est raté (ou en trop) : il est ignoré, le mot prend le son suivant et la suite se décale (touche I)">🚫 Son raté : prendre le suivant</button>
+            <button type="button" class="rec-undo" data-ac-reflow title="Les bornes de ce mot sont justes : les mots suivants reprennent les sons qui viennent après (touche R)">↧ Reprendre la suite après ce mot</button>
+            <button type="button" class="rec-undo" data-ac-remove="bad" title="Le mot est dans l'audio mais mal enregistré : il sort de la prise (à réenregistrer), son son est ignoré, les autres ne bougent pas">✕ Retirer · mal enregistré</button>
+            <button type="button" class="rec-undo" data-ac-remove="skip" title="Le mot n'a pas été lu : il sort de la prise (à réenregistrer), les mots suivants reprennent la suite">✕ Retirer · pas lu</button>
+          </div>
           <div class="ac-main"><ol class="ac-list" data-ac-list></ol><div class="ac-view" data-ac-view><p class="ac-loading">Chargement de l'audio…</p></div></div>
           <p class="ac-help">Choisir un élément dans la liste ou sur l'onde ·
             <kbd>Espace</kbd> écouter · <kbd>↑</kbd><kbd>↓</kbd> élément précédent / suivant ·
-            <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin ±20 ms · <kbd>Suppr</kbd> pas dans l'audio ·
+            <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin ±20 ms · <kbd>I</kbd> son raté · <kbd>R</kbd> reprendre la suite · <kbd>Suppr</kbd> effacer les bornes ·
             glisser une borne orange pour l'ajuster, ou ailleurs dans le zoom pour en poser de nouvelles.</p>`;
         document.body.appendChild(dlg);
         dlg.showModal();
         const $ = (sel) => dlg.querySelector(sel);
         const list = $('[data-ac-list]'), view = $('[data-ac-view]'), state = $('[data-ac-state]');
         let cutter = null, dirty = false;
+        let items = [...x.items];      // la liste découpée (un mot retiré en sort aussitôt)
         const close = () => { cutter?.destroy(); dlg.close(); dlg.remove(); };
         const leave = () => (!dirty || confirm('La découpe a changé et n’est pas enregistrée. Fermer quand même ?'));
         $('[data-ac-close]').addEventListener('click', () => { if (leave()) close(); });
@@ -93,7 +100,7 @@ class RecordingSessions {
             <span class="ac-py">${esc(RecordingSessions.pinyin(it.pinyin))}</span><span class="rec-file">${esc(it.filename)}</span>
             <span class="ac-time" data-ac-time>${time(c)}</span>${it.audio ? '<span class="ac-has" title="A déjà un fichier">✓</span>' : ''}</li>`;
         const paint = () => {
-            list.innerHTML = x.items.map((it, n) => row(it, n, cutter.cuts[n])).join('');
+            list.innerHTML = items.length ? items.map((it, n) => row(it, n, cutter.cuts[n])).join('') : '<li class="ac-none">Plus aucun mot dans la prise.</li>';
             const done = cutter.cuts.filter(Boolean).length;
             $('[data-ac-files]').textContent = `✂ Créer les fichiers des mots (${done})`;
             $('[data-ac-files]').disabled = !done;
@@ -136,17 +143,19 @@ class RecordingSessions {
             return;
         }
         const env = AudioCutter.envelope(audio.samples, audio.rate);
-        const auto = () => AudioCutter.align(AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 }),
-                                             x.items.length, x.items.map((it) => it.mark));
-        const saved = x.items.some((it) => it.cut);
-        const cuts = saved ? x.items.map((it) => (it.cut ? { start: it.cut[0], end: it.cut[1] } : null)) : auto();
+        let found = [];
+        const auto = () => AudioCutter.align(found = AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 }),
+                                             items.length, items.map((it) => it.mark));
+        const saved = items.some((it) => it.cut);
+        const cuts = saved ? items.map((it) => (it.cut ? { start: it.cut[0], end: it.cut[1] } : null)) : auto();
         view.innerHTML = '';
         cutter = new AudioCutter(view, {
-            audio, cuts, items: x.items.map((it) => ({ label: it.hanzi || it.filename })),
+            audio, cuts, found, items: items.map((it) => ({ label: it.hanzi || it.filename })),
             onSelect: select,
             onChange: (n, c) => {
                 dirty = true;
                 setState('Découpe modifiée, pas encore enregistrée');
+                if (n == null) { paint(); return; }
                 const li = list.querySelector(`[data-ac-i="${n}"]`);
                 if (li) { li.querySelector('[data-ac-time]').textContent = time(c); li.classList.toggle('is-empty', !c); }
                 const done = cutter.cuts.filter(Boolean).length;
@@ -155,13 +164,41 @@ class RecordingSessions {
             },
         });
         paint();
-        setState(saved ? 'Découpe enregistrée' : `Découpe automatique${x.items.some((it) => it.mark) ? ' (avec les « ✓ Lu »)' : ''} : à vérifier`);
+        if (saved) found = AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 });
+        cutter.found = found;
+        setState(saved ? 'Découpe enregistrée' : `Découpe automatique${items.some((it) => it.mark) ? ' (avec les « ✓ Lu »)' : ''} : à vérifier`);
         dirty = !saved;
         view.focus();
         dlg.addEventListener('keydown', (e) => {
-            if (view.contains(e.target) || e.target.closest('input, select, textarea, button')) return;
+            if (e.target.closest('input, select, textarea')) return;
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); $('[data-ac-ignore]').click(); return; }
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); $('[data-ac-reflow]').click(); return; }
+            if (view.contains(e.target) || e.target.closest('button')) return;
             cutter.key(e);
         });
+        $('[data-ac-ignore]').addEventListener('click', () => {
+            if (!cutter.ignoreCurrent()) alert('Ce mot n’a pas de son à ignorer : posez d’abord ses bornes, ou « Reprendre la suite ».');
+            view.focus();
+        });
+        $('[data-ac-reflow]').addEventListener('click', () => { cutter.reflowAfter(); view.focus(); });
+        dlg.querySelectorAll('[data-ac-remove]').forEach((b) => b.addEventListener('click', async () => {
+            const n = cutter.current, it = items[n];
+            if (!it) return;
+            const bad = b.dataset.acRemove === 'bad';
+            if (!confirm(`Retirer « ${it.hanzi || it.filename} » (${it.filename}) de la prise ? Il redevient à enregistrer.${
+              bad ? '\nSon son est ignoré ; les autres mots gardent les leurs.' : '\nLes mots suivants reprennent les sons qui viennent après.'}`)) return;
+            b.disabled = true;
+            try {
+                await store.updateSession(x.id, { remove: key(it) });
+                items.splice(n, 1);
+                cutter.removeAt(n, { ignore: bad });
+            } catch (err) {
+                alert(`Échec : ${err.message}`);
+            } finally {
+                b.disabled = false;
+                view.focus();
+            }
+        }));
         list.addEventListener('click', (e) => {
             const li = e.target.closest('[data-ac-i]');
             if (!li) return;
@@ -171,17 +208,23 @@ class RecordingSessions {
         });
         $('[data-ac-play]').addEventListener('click', () => { cutter.play(); view.focus(); });
         $('[data-ac-redo]').addEventListener('click', () => {
-            if ((saved || dirty) && !confirm('Remplacer la découpe affichée par une nouvelle découpe automatique ?')) return;
+            if ((saved || dirty) && !confirm('Remplacer la découpe affichée par une nouvelle découpe automatique ? (les sons ignorés sont oubliés)')) return;
             cutter.setCuts(auto());
+            cutter.found = found;
+            cutter.ignored = [];
             paint();
             dirty = true;
             setState('Nouvelle découpe automatique : à vérifier');
         });
         const save = async () => {
             const payload = {};
-            x.items.forEach((it, n) => { const c = cutter.cuts[n]; payload[key(it)] = c ? [c.start, c.end] : null; });
+            items.forEach((it, n) => { const c = cutter.cuts[n]; payload[key(it)] = c ? [c.start, c.end] : null; });
             const session = await store.updateSession(x.id, { cuts: payload });
-            if (session) x = session;
+            if (session) {
+                x = session;
+                const byKey = new Map(x.items.map((it) => [key(it), it]));
+                items = items.map((it) => byKey.get(key(it)) || it);
+            }
             dirty = false;
             setState('Découpe enregistrée');
         };
@@ -191,8 +234,8 @@ class RecordingSessions {
         });
         $('[data-ac-files]').addEventListener('click', async (e) => {
             const b = e.target;
-            const todo = x.items.map((it, n) => ({ it, c: cutter.cuts[n] })).filter(({ c }) => c);
-            const missing = x.items.length - todo.length;
+            const todo = items.map((it, n) => ({ it, c: cutter.cuts[n] })).filter(({ c }) => c);
+            const missing = items.length - todo.length;
             if (!confirm(`${todo.length} fichier${todo.length > 1 ? 's' : ''} .wav ${todo.length > 1 ? 'seront créés' : 'sera créé'} et ${todo.length > 1 ? 'envoyés' : 'envoyé'} comme votre version${
               missing ? ` (${missing} élément${missing > 1 ? 's' : ''} sans découpe : pas de fichier)` : ''}. L'enregistrement entier reste joint à la prise. Continuer ?`)) return;
             b.disabled = true;
