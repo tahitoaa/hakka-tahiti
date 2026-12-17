@@ -1,0 +1,158 @@
+{% extends "hakkadbapp/base.html" %}
+{% load static %}
+{% block content %}
+{% comment %}
+  « Analyser » : l'arbre d'une phrase hakka (analyseur.py). Ouverte à tous.
+  Les règles sont tirées des analyses de « Grammaire » : chaque groupe d'un
+  arbre analysé dit que ses enfants peuvent former un groupe de son
+  étiquette. Le navigateur cherche l'arbre le plus probable (tumu-kin :
+  induceGrammar, chartParse) et le dessine.
+{% endcomment %}
+<link rel="stylesheet" href="{% static 'hakkadbapp/vendor/tumu-kin/arbre.css' %}">
+<style>
+  .an-page { max-width: 56rem; margin: 0 auto; }
+  .an-form { display: flex; gap: 0.5rem; margin: 0.5rem 0 0.5rem; }
+  .an-form input { flex: 1; min-width: 0; min-height: 2.9rem; padding: 0 0.85rem; border: 1px solid #DDD0BD; border-radius: 0.6rem;
+                   background: #fff; font-size: 1.3rem; }
+  .an-form button { min-height: 2.9rem; padding: 0 1.1rem; border-radius: 0.6rem; background: #9B1C1C; color: #fff; font-weight: 700; }
+  .an-examples { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; margin-bottom: 0.75rem; font-size: 0.85rem; color: #6E655C; }
+  .an-examples button { padding: 0.2rem 0.7rem; border: 1px solid #DDD0BD; border-radius: 9999px; background: #fff; font-size: 1rem; color: #261F1C; }
+  .an-examples button:hover { border-color: #9B1C1C; }
+  .an-card { border: 1px solid #E8DFD2; border-radius: 0.75rem; background: #fff; padding: 0.9rem 1rem; margin-bottom: 0.75rem; }
+  .an-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+  .an-head h2 { font-size: 1.5rem; margin: 0; }
+  .an-badge { font-size: 0.78rem; font-weight: 700; padding: 0.15rem 0.6rem; border-radius: 9999px; }
+  .an-badge.is-ok { background: #DCFCE7; color: #166534; }
+  .an-badge.is-part { background: #FEF3C7; color: #92400E; }
+  .an-tree { overflow-x: auto; margin: 0.6rem 0; }
+  .an-tree .ga-gloss { font-style: italic; fill: #8C8478; }
+  .an-bracket { font-size: 0.85rem; color: #6E655C; overflow-wrap: anywhere; }
+  .an-note { font-size: 0.88rem; color: #544D45; margin: 0.5rem 0 0; line-height: 1.5; }
+  .an-note b { color: #261F1C; }
+  .an-rules { margin: 0.5rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; }
+  .an-rules code { font-size: 0.82rem; color: #6E655C; }
+  .an-legend { font-size: 0.85rem; margin-top: 0.5rem; }
+  .an-legend summary { cursor: pointer; color: #9B1C1C; font-weight: 600; }
+  .an-legend dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.2rem 0.8rem; margin: 0.4rem 0 0; }
+  .an-legend dt { font-weight: 700; }
+  .an-legend dd { margin: 0; color: #544D45; }
+  .an-status { font-size: 0.85rem; color: #8C8478; margin: 0.25rem 0 0.75rem; }
+  .an-empty { color: #8C8478; font-size: 0.95rem; }
+</style>
+
+<div class="an-page">
+  <h1 class="text-2xl font-bold">Analyser une phrase
+    <details class="help-tip"><summary>ⓘ</summary>
+      Tapez une phrase en caractères (佢毋食飯) ; des espaces peuvent imposer le découpage en mots.
+      L'arbre est tiré des phrases déjà analysées dans la grammaire du site : chaque groupe d'un arbre analysé
+      montre de quoi un groupe peut être fait. Un mot jamais analysé reçoit une catégorie devinée, signalée
+      « deviné ». Plus il y a de phrases analysées, plus l'analyseur en reconnaît. Aucune IA.
+    </details>
+  </h1>
+  <form id="an-form" class="an-form" action="" method="get">
+    <input id="an-phrase" name="phrase" type="text" value="{{ phrase }}" placeholder="佢毋食飯" autocomplete="off"
+           lang="zh" aria-label="Phrase en caractères">
+    <button type="submit">Analyser</button>
+  </form>
+  {% if examples %}
+  <div class="an-examples" aria-label="Exemples">Exemples :
+    {% for ex in examples %}<button type="button" lang="zh" data-example="{{ ex }}">{{ ex }}</button>{% endfor %}
+  </div>
+  {% endif %}
+  <p id="an-status" class="an-status" aria-live="polite"></p>
+  <div id="an-result"></div>
+</div>
+
+<script src="{% static 'hakkadbapp/vendor/tumu-kin/tumu-kin.js' %}"></script>
+<script>
+(function () {
+  const K = window.TumuKin;
+  const $ = (id) => document.getElementById(id);
+  const esc = K.esc;
+  const URLS = { grammar: "{% url 'analyseur_grammaire' %}", words: "{% url 'analyseur_mots' %}" };
+  let state = null;   // {tags, grammar, rules: [{title, pattern, parts}]}
+
+  async function getJSON(url) {
+    const r = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`erreur ${r.status}`);
+    return r.json();
+  }
+
+  async function load() {
+    if (state) return state;
+    const data = await getJSON(URLS.grammar);
+    const tags = new K.TagSet(data.tags);
+    const grammar = K.induceGrammar(data.analyses);
+    grammar.types = data.types;   // le nombre de mots différents par catégorie (les mots restent sur le serveur)
+    const rules = data.rules.map((r) => ({ ...r, parts: K.parsePattern(r.pattern, tags) }));
+    state = { tags, grammar, rules, count: data.analyses.length };
+    return state;
+  }
+
+  const used = (a, tags) => {
+    const refs = new Set();
+    a.tokens.forEach((t) => [t.c, t.f].forEach((r) => r !== null && refs.add(r)));
+    a.groups.forEach((g) => [g.c, g.f].forEach((r) => r !== null && refs.add(r)));
+    return [...refs].map((r) => tags.get(r)).filter(Boolean);
+  };
+
+  function show(phrase, words, s) {
+    const { tags, grammar, rules } = s;
+    const a = K.chartParse(grammar, words, { isA: (c, wanted) => tags.isA(c, wanted) });
+    if (!a) { $('an-result').innerHTML = '<p class="an-empty">Aucun mot reconnu.</p>'; return; }
+    const tokens = a.tokens.map((t, i) => ({ ...t, g: a.guessed[i] ? 'deviné' : '' }));
+    const guessed = tokens.filter((_t, i) => a.guessed[i]);
+    const followed = rules.filter((r) => { const c = K.conformity(r.parts, a, tags); return c && c.ok; });
+    const legend = used(a, tags);
+    $('an-result').innerHTML = `
+      <section class="an-card">
+        <div class="an-head">
+          <h2 lang="zh">${esc(phrase)}</h2>
+          ${a.complete ? '<span class="an-badge is-ok">Arbre complet</span>'
+                       : '<span class="an-badge is-part" title="Aucune construction connue ne couvre toute la phrase">Analyse partielle</span>'}
+        </div>
+        <div class="an-tree">${K.drawTree(tokens, a.groups, tags, { lang: 'zh' })}</div>
+        <div class="an-bracket" lang="zh">${esc(K.bracketed(tokens, a.groups, tags))}</div>
+        ${a.complete ? '' : `<p class="an-note">Aucune construction déjà analysée ne couvre toute la phrase :
+            voici les groupes reconnus. Analyser des phrases semblables dans la grammaire du site étend l'analyseur.</p>`}
+        ${guessed.length ? `<p class="an-note">Jamais analysés, catégorie devinée d'après leur place :
+            ${guessed.map((t) => `<b lang="zh">${esc(t.t)}</b> (${esc((tags.get(t.c) || {}).name || tags.code(t.c) || '?')})`).join(', ')}.</p>` : ''}
+        ${followed.length ? `<p class="an-note">Règles de grammaire suivies :</p>
+            <ul class="an-rules">${followed.map((r) => `<li>${esc(r.title)} <code>${esc(r.pattern)}</code></li>`).join('')}</ul>` : ''}
+        ${legend.length ? `<details class="an-legend"><summary>Légende des étiquettes</summary><dl>
+            ${legend.map((t) => `<dt>${esc(t.code)}</dt><dd>${esc(t.name || '')}</dd>`).join('')}</dl></details>` : ''}
+      </section>`;
+  }
+
+  async function analyse(phrase) {
+    phrase = phrase.trim();
+    if (!phrase) { $('an-result').innerHTML = ''; $('an-status').textContent = ''; return; }
+    $('an-status').textContent = 'Analyse…';
+    try {
+      const [s, data] = await Promise.all([load(), getJSON(`${URLS.words}?phrase=${encodeURIComponent(phrase)}`)]);
+      if (!s.count) {
+        $('an-status').textContent = '';
+        $('an-result').innerHTML = '<p class="an-empty">La grammaire du site n\'a encore aucune phrase analysée.</p>';
+        return;
+      }
+      $('an-status').textContent = `D'après ${s.count} phrase${s.count > 1 ? 's' : ''} analysée${s.count > 1 ? 's' : ''}.`;
+      show(phrase, data.words, s);
+    } catch (e) {
+      $('an-status').textContent = `L'analyse a échoué (${e.message}).`;
+    }
+  }
+
+  $('an-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const phrase = $('an-phrase').value;
+    history.replaceState(null, '', phrase.trim() ? `?phrase=${encodeURIComponent(phrase.trim())}` : location.pathname);
+    analyse(phrase);
+  });
+  document.querySelectorAll('[data-example]').forEach((b) => b.addEventListener('click', () => {
+    $('an-phrase').value = b.dataset.example;
+    $('an-form').requestSubmit();
+  }));
+  if ($('an-phrase').value.trim()) analyse($('an-phrase').value);
+})();
+</script>
+{% endblock %}

@@ -38,6 +38,10 @@ PUBLIC = {
     "search": {"GET", "POST"},
     "rechercher": {"GET"},  # search across the sources, no AI; members-only sources filtered inside
     "api_rechercher": {"GET"},
+    # The Hakka analyser (analyseur.py): the analyses go without their words.
+    "analyseur": {"GET"},
+    "analyseur_grammaire": {"GET"},
+    "analyseur_mots": {"GET"},
     "pinyin_converter": {"GET", "POST"},
     "transcripter": {"GET", "POST"},
     "caracters": {"GET", "POST"},  # redirect to the search page

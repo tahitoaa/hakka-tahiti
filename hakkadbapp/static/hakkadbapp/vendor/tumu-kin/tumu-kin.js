@@ -372,6 +372,232 @@
         return { ok: found !== null, span: found };
     }
 
+    // ---- Grammaire induite des analyses et analyseur à tableau ----------------------------------------
+    /** Les règles d'une langue, tirées de ses analyses (un corpus arboré) :
+     *  chaque groupe donne une règle « son étiquette -> la suite de ses
+     *  enfants » (GN -> DÉM CL N, P -> GN:sujet GV:préd), et la suite des
+     *  morceaux du haut de chaque phrase une règle de départ (root). On compte
+     *  les règles : la plus fréquente est la plus probable.
+     *  Renvoie { rules: [{ lhs, root, rhs: [{ g, c, f }], n }], words } :
+     *  g vrai pour un groupe, faux pour un mot ; c, f comme dans les analyses
+     *  (numéros ou codes) ; words : { mot: { catégorie: n } }, les catégories
+     *  vues pour chaque mot (à garder privé si les analyses le sont) ;
+     *  types : { catégorie: nombre de mots différents }. */
+    function induceGrammar(analyses) {
+        const rules = new Map();
+        const words = {};
+        const unit = (tokens) => (child) => (child.group
+            ? { g: true, c: child.group.c ?? null, f: child.group.f ?? null }
+            : { g: false, c: tokens[child.token].c ?? null, f: tokens[child.token].f ?? null });
+        const add = (lhs, root, rhs) => {
+            if (!rhs.length) return;
+            const key = JSON.stringify([root, lhs, rhs]);
+            const rule = rules.get(key);
+            if (rule) rule.n += 1;
+            else rules.set(key, { lhs, root, rhs, n: 1 });
+        };
+        (analyses || []).forEach((a) => {
+            const tokens = (a && a.tokens) || [];
+            const groups = (a && a.groups) || [];
+            if (!tokens.length || check(tokens, groups)) return;
+            const { gs, tokenParent } = structure(tokens, groups);
+            const toUnit = unit(tokens);
+            gs.forEach((g) => add(g.c ?? null, false, g.children.map(toUnit)));
+            const top = [
+                ...tokens.map((_t, i) => i).filter((i) => tokenParent[i] === null).map((i) => ({ token: i, s: i })),
+                ...gs.filter((g) => !g.parent).map((g) => ({ group: g, s: g.s })),
+            ].sort((x, y) => x.s - y.s);
+            add(null, true, top.map(toUnit));
+            tokens.forEach((t) => {
+                if (t.c === null || t.c === undefined) return;
+                const w = (words[t.t] = words[t.t] || {});
+                w[t.c] = (w[t.c] || 0) + 1;
+            });
+        });
+        // Le nombre de mots différents par catégorie : une catégorie ouverte
+        // (nom, verbe) en a beaucoup, une fermée (pronom) peu ; c'est ce qui
+        // dit la catégorie la plus probable d'un mot nouveau.
+        const types = {};
+        Object.values(words).forEach((cats) => Object.keys(cats).forEach((c) => { types[c] = (types[c] || 0) + 1; }));
+        return { rules: [...rules.values()], words, types };
+    }
+
+    /** L'arbre le plus probable d'une phrase, selon une grammaire induite
+     *  (induceGrammar). words : [{ t, p, cats }] dans l'ordre, cats : les
+     *  catégories déjà vues pour ce mot, { catégorie: n } (vide ou absent : mot
+     *  inconnu, sa catégorie est devinée). Options : isA(c, wanted) : vrai si
+     *  la catégorie c convient où la règle demande wanted (étiquettes plus
+     *  fines, TagSet.isA) ; maxWords (40).
+     *  Renvoie { tokens, groups, guessed, complete, score } : complete faux
+     *  si aucune règle de départ ne couvre la phrase ; on rend alors les
+     *  meilleurs morceaux reconnus, côte à côte. null sans mot. */
+    function chartParse(grammar, words, { isA = (c, wanted) => c === wanted, maxWords = 40 } = {}) {
+        const list = (words || []).slice(0, maxWords);
+        const n = list.length;
+        if (!n) return null;
+        const rules = (grammar && grammar.rules) || [];
+        // Probabilités des règles, par étiquette de gauche.
+        const total = new Map();
+        const keyOf = (r) => (r.root ? '⊤' : JSON.stringify(r.lhs));
+        rules.forEach((r) => total.set(keyOf(r), (total.get(keyOf(r)) || 0) + r.n));
+        const byLhs = new Map();
+        rules.forEach((r, index) => {
+            if (!r.rhs || !r.rhs.length) return;
+            const k = keyOf(r);
+            if (!byLhs.has(k)) byLhs.set(k, []);
+            byLhs.get(k).push({ ...r, index, logp: Math.log(r.n / total.get(k)) });
+        });
+        // La probabilité a priori d'une catégorie pour un mot nouveau : d'après
+        // le nombre de mots différents qu'elle compte (grammar.types), sinon
+        // d'après sa fréquence dans les règles.
+        const prior = new Map();
+        let priorTotal = 0;
+        if (grammar && grammar.types && Object.keys(grammar.types).length) {
+            Object.entries(grammar.types).forEach(([c, k]) => {
+                prior.set(/^\d+$/.test(c) ? Number(c) : c, k);
+                priorTotal += k;
+            });
+        } else {
+            rules.forEach((r) => r.rhs.forEach((s) => {
+                if (!s.g && s.c !== null) { prior.set(s.c, (prior.get(s.c) || 0) + r.n); priorTotal += r.n; }
+            }));
+        }
+        const priorOf = (c) => (priorTotal ? (prior.get(c) || 0.5) / (priorTotal + 0.5) : 0.1);
+        const ALPHA = 0.5;
+        const KNOWN_ELSE = 0.02;
+        const UNTAGGED = Math.log(0.05);
+
+        // Un mot pour un symbole « catégorie wanted ».
+        const lexMemo = new Map();
+        const lexical = (i, wanted) => {
+            const key = i + '\u0001' + JSON.stringify(wanted);
+            if (lexMemo.has(key)) return lexMemo.get(key);
+            let best = null;
+            if (wanted === null) {
+                best = { score: UNTAGGED, c: null, guessed: false };
+            } else {
+                const cats = list[i].cats || {};
+                const seen = Object.keys(cats);
+                const sum = seen.reduce((s, c) => s + cats[c], 0);
+                seen.forEach((c) => {
+                    const real = /^\d+$/.test(c) && typeof wanted === 'number' ? Number(c) : c;
+                    if (!isA(real, wanted)) return;
+                    const score = Math.log((cats[c] + ALPHA * priorOf(wanted)) / (sum + ALPHA));
+                    if (!best || score > best.score) best = { score, c: real, guessed: false };
+                });
+                if (!best) {
+                    // Inconnu : la fréquence de la catégorie ; connu sous une
+                    // autre catégorie : bien moins probable.
+                    const score = sum ? Math.log((KNOWN_ELSE * priorOf(wanted)) / (sum + ALPHA)) : Math.log(priorOf(wanted));
+                    best = { score, c: wanted, guessed: true };
+                }
+            }
+            lexMemo.set(key, best);
+            return best;
+        };
+
+        // Le meilleur groupe d'étiquette lhs sur les mots [i, j).
+        const groupMemo = new Map();
+        const seqMemo = new Map();
+        function group(lhs, i, j) {
+            const key = JSON.stringify(lhs) + '\u0001' + i + '\u0001' + j;
+            if (groupMemo.has(key)) return groupMemo.get(key);
+            groupMemo.set(key, null); // pas de cycle
+            let best = null;
+            (byLhs.get(JSON.stringify(lhs)) || []).forEach((rule) => {
+                // Un groupe ne peut pas porter sur les mêmes mots qu'un de ses enfants.
+                if (rule.rhs.length === 1 && rule.rhs[0].g) return;
+                const rest = seq(rule, 0, i, j);
+                if (rest && (!best || rule.logp + rest.score > best.score)) {
+                    best = { score: rule.logp + rest.score, s: i, e: j, c: lhs, kids: rest.kids };
+                }
+            });
+            groupMemo.set(key, best);
+            return best;
+        }
+        function seq(rule, k, i, j) {
+            const len = rule.rhs.length;
+            if (k === len) return i === j ? { score: 0, kids: [] } : null;
+            if (j - i < len - k) return null;
+            const key = rule.index + '\u0001' + k + '\u0001' + i + '\u0001' + j;
+            if (seqMemo.has(key)) return seqMemo.get(key);
+            const sym = rule.rhs[k];
+            let best = null;
+            const last = j - (len - k - 1);
+            for (let m = i + 1; m <= last; m += 1) {
+                let head;
+                if (!sym.g) {
+                    if (m !== i + 1) break;
+                    const w = lexical(i, sym.c);
+                    head = { score: w.score, word: i, c: w.c, guessed: w.guessed };
+                } else {
+                    head = group(sym.c, i, m);
+                }
+                if (!head) continue;
+                const rest = seq(rule, k + 1, m, j);
+                if (!rest) continue;
+                const score = head.score + rest.score;
+                if (!best || score > best.score) best = { score, kids: [{ sym, node: head }, ...rest.kids] };
+            }
+            seqMemo.set(key, best);
+            return best;
+        }
+
+        // La phrase entière, par une règle de départ.
+        let top = null;
+        (byLhs.get('⊤') || []).forEach((rule) => {
+            const rest = seq(rule, 0, 0, n);
+            if (rest && (!top || rule.logp + rest.score > top.score)) top = { score: rule.logp + rest.score, kids: rest.kids };
+        });
+        const complete = !!top;
+        if (!top) {
+            // Sinon les meilleurs morceaux côte à côte : des groupes reconnus,
+            // et des mots seuls (plus coûteux) entre eux.
+            const PIECE = Math.log(0.01);
+            const ALONE = Math.log(0.001);
+            const labels = [...byLhs.keys()].filter((k) => k !== '⊤').map((k) => JSON.parse(k));
+            const best = [{ score: 0, kids: [] }];
+            for (let j = 1; j <= n; j += 1) {
+                let b = null;
+                for (let i = 0; i < j; i += 1) {
+                    if (!best[i]) continue;
+                    labels.forEach((lhs) => {
+                        const g = group(lhs, i, j);
+                        if (g && (!b || best[i].score + g.score + PIECE > b.score)) {
+                            b = { score: best[i].score + g.score + PIECE, kids: [...best[i].kids, { sym: { g: true, c: lhs, f: null }, node: g }] };
+                        }
+                    });
+                }
+                const i = j - 1;
+                const cats = list[i].cats || {};
+                const seen = Object.keys(cats).sort((x, y) => cats[y] - cats[x]);
+                const c = seen.length ? (/^\d+$/.test(seen[0]) ? Number(seen[0]) : seen[0]) : null;
+                const alone = { sym: { g: false, c, f: null }, node: { score: ALONE, word: i, c, guessed: false } };
+                if (best[i] && (!b || best[i].score + ALONE > b.score)) b = { score: best[i].score + ALONE, kids: [...best[i].kids, alone] };
+                best[j] = b;
+            }
+            top = best[n];
+        }
+
+        // L'analyse : mots et groupes.
+        const tokens = list.map((w) => ({ t: w.t, p: w.p || '', c: null, f: null, g: '' }));
+        const guessed = list.map(() => false);
+        const groups = [];
+        const emit = (kids) => kids.forEach(({ sym, node }) => {
+            if (node.word !== undefined) {
+                tokens[node.word].c = node.c;
+                tokens[node.word].f = sym.f ?? null;
+                guessed[node.word] = !!node.guessed;
+            } else {
+                groups.push({ s: node.s, e: node.e, c: node.c ?? null, f: sym.f ?? null });
+                emit(node.kids);
+            }
+        });
+        emit(top.kids);
+        groups.sort((a, b) => a.s - b.s || b.e - a.e);
+        return { tokens, groups, guessed, complete, score: top.score };
+    }
+
     // ---- Depuis un arbre PEG (tumuparau) ------------------------------------------------------------
     /** Un arbre produit par le greffon « actions syntaxiques » (nœuds
      *  {rule, text, start, end, children}) -> une analyse {tokens, groups}.
@@ -420,7 +646,7 @@
 
     const api = {
         KINDS, TagSet, check, structure, drawTree, bracketed, linear,
-        parsePattern, match, conformity, fromPeg, fold, readingKey, wordKey, esc,
+        parsePattern, match, conformity, fromPeg, induceGrammar, chartParse, fold, readingKey, wordKey, esc,
     };
     if (typeof module === 'object' && module.exports) module.exports = api;
     if (global) global.TumuKin = api;
