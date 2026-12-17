@@ -43,14 +43,14 @@
 <div class="an-page">
   <h1 class="text-2xl font-bold">Analyser une phrase
     <details class="help-tip"><summary>ⓘ</summary>
-      Tapez une phrase en caractères (佢毋食飯) ; des espaces peuvent imposer le découpage en mots.
+      Tapez une phrase en caractères (佢唔食飯) ; des espaces peuvent imposer le découpage en mots.
       L'arbre est tiré des phrases déjà analysées dans la grammaire du site : chaque groupe d'un arbre analysé
       montre de quoi un groupe peut être fait. Un mot jamais analysé reçoit une catégorie devinée, signalée
       « deviné ». Plus il y a de phrases analysées, plus l'analyseur en reconnaît. Aucune IA.
     </details>
   </h1>
   <form id="an-form" class="an-form" action="" method="get">
-    <input id="an-phrase" name="phrase" type="text" value="{{ phrase }}" placeholder="佢毋食飯" autocomplete="off"
+    <input id="an-phrase" name="phrase" type="text" value="{{ phrase }}" placeholder="佢唔食飯" autocomplete="off"
            lang="zh" aria-label="Phrase en caractères">
     <button type="submit">Analyser</button>
   </form>
