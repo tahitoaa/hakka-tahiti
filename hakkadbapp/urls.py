@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
+from . import addition_duplicates, addition_merge, additions, ai, analyseur, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -48,6 +48,10 @@ urlpatterns = [
     path("search/", views.search, name="search"),
     # One search across every source, no AI (search_sources.py): open to all.
     path("rechercher/", search_sources.page, name="rechercher"),
+    # The tree of a Hakka sentence, from the analyses of « Grammaire » (analyseur.py): public.
+    path("analyseur/", analyseur.page, name="analyseur"),
+    path("api/analyseur/grammaire", analyseur.api_grammar, name="analyseur_grammaire"),
+    path("api/analyseur/mots", analyseur.api_words, name="analyseur_mots"),
     path("api/rechercher", search_sources.api_search, name="api_rechercher"),
     # Grammar rules as a tree, illustrated by the site's sentences (grammar.py): owner only for now.
     path("grammaire/", grammar.page, name="grammar"),
