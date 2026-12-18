@@ -8,7 +8,7 @@ pages, found by syllable, read by the AI on request.
   Rey's own spelling too (yoc, tchoung, gnin...).
 - « Lire les caractères » of a page: the AI reads the scan once -- the head
   characters with their reading and French sense, then the words quoted
-  with them -- and the result is kept (ReyPage), so a page is paid once.
+  with them -- and the result is kept (BookPage, book "rey"), so a page is paid once.
 - Every head, word and expression read gives its characters' readings
   (align: one syllable per character), the column « Rey 1926 » of the
   Dictionnaires (source_rules._load_rey).
@@ -21,18 +21,15 @@ pages, found by syllable, read by the AI on request.
                                     the entries of the read ones holding 屋
                                     (Dictionnaires › Recherche rapide)
 """
-import base64
 import json
 import re
-import time
 import unicodedata
-import urllib.request
 from pathlib import Path
 
 from django.http import JsonResponse
 
-from .ai import MODEL, _client, ai_enabled
-from .models import ReyPage
+from .ai import ai_enabled
+from .models import BookPage
 from .permissions import editor_required, is_editor
 
 INDEX = Path(__file__).with_name("static") / "hakkadbapp" / "data" / "rey_index.json"
@@ -134,14 +131,14 @@ def align(entries, carry=None):
 
 def previous_head(page):
     """The last head of the page before `page`, if read (for align's carry)."""
-    prev = ReyPage.objects.filter(page=page - 1).only("entries").first()
+    prev = BookPage.objects.filter(book="rey", page=page - 1).only("entries").first()
     return align(prev.entries or [])[1] if prev else None
 
 
 def _pages(data, syllable):
     pages = data["pages"]
     url = data["meta"]["images"]
-    read = set(ReyPage.objects.values_list("image", flat=True))
+    read = set(BookPage.objects.filter(book="rey").values_list("image", flat=True))
     out = []
     for a, b in syllable["ranges"]:
         for i in range(a, b + 1):
@@ -180,52 +177,13 @@ def api_search(request):
                          "title": data["meta"]["title"], "romanization": data["meta"]["romanization"], "index": data["meta"]["index"]})
 
 
-READ_SYSTEM = """You read one scanned page of Charles Rey's « Dictionnaire chinois-français, dialecte hac-ka » (1926).
-Entries: a head character (large, followed by its radical and stroke numbers, e.g. 藥 140,15), its reading in
-Rey's French romanization with tone marks (Yŏc), and its French sense; then the words and phrases built with
-it, where « | » stands for the head character, each with its reading and French sense.
-List them in page order:
-- hanzi: the characters, « | » replaced by the head character (no other change); skip a line whose characters
-  you cannot read;
-- reading: as printed (accents kept, lower case);
-- french: the French sense as printed, shortened if very long;
-- kind: "caractère" for a head entry, "mot" for a word, "expression" for a phrase or sentence.
-Do not add anything that is not on the page."""
-
-
 def read_page(image, user):
-    """The AI reads kf_<image>.png once; kept in ReyPage."""
-    data, _ = index()
-    page = next((p for p in data["pages"] if p["image"] == image), None)
-    if not page:
-        raise ValueError("Page inconnue.")
-    url = data["meta"]["images"].format(image=image)
-    raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (lexique hakka Wenfa)"}),
-                                 timeout=20).read()
-    schema = {"type": "object", "additionalProperties": False, "required": ["entries"], "properties": {
-        "entries": {"type": "array", "items": {"type": "object", "additionalProperties": False,
-                                               "required": ["hanzi", "reading", "french", "kind"],
-                                               "properties": {"hanzi": {"type": "string"}, "reading": {"type": "string"},
-                                                              "french": {"type": "string"},
-                                                              "kind": {"type": "string", "enum": ["caractère", "mot", "expression"]}}}}}}
-    started = time.time()
-    response = _client().beta.messages.create(
-        model=MODEL, max_tokens=8000, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-        system=READ_SYSTEM,
-        messages=[{"role": "user", "content": [
-            {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": base64.b64encode(raw).decode()}},
-            {"type": "text", "text": f"Page {page['page']} du dictionnaire de Rey."}]}])
-    text = "".join(getattr(b, "text", "") for b in response.content)
-    entries = [e for e in json.loads(text).get("entries", []) if re.search(r"[㐀-鿿]", e.get("hanzi", ""))]
-    row, _ = ReyPage.objects.update_or_create(image=image, defaults={"page": page["page"], "entries": entries, "read_by": user})
-    # Its characters are now a source of the Dictionnaires (column « Rey 1926 »).
-    from . import source_rules
-    source_rules._cache.pop("payload", None)
-    return row, round(time.time() - started, 1), (response.usage.input_tokens, response.usage.output_tokens)
+    """The AI reads kf_<image>.png once (books.read_page: columns cut apart); kept in BookPage."""
+    from . import books
+    return books.read_page("rey", image, user)
 
 
-def _chars(row):
+def pagepage_chars(row):
     """Per entry: [[char, reading as printed], ...] or None (not aligned)."""
     if not row:
         return []
@@ -237,12 +195,12 @@ def _chars(row):
 def api_page(request, image):
     if not is_editor(request.user):
         return JsonResponse({"error": "Connexion requise."}, status=403)
-    row = ReyPage.objects.filter(image=image).first()
+    row = BookPage.objects.filter(book="rey", image=image).first()
     if request.method == "GET":
         return JsonResponse({"image": image, "read": bool(row), "entries": row.entries if row else [],
-                             "chars": _chars(row)})
+                             "chars": page_chars(row)})
     if row:
-        return JsonResponse({"image": image, "read": True, "entries": row.entries, "chars": _chars(row), "cached": True})
+        return JsonResponse({"image": image, "read": True, "entries": row.entries, "chars": page_chars(row), "cached": True})
     if not ai_enabled():
         return JsonResponse({"error": "L'IA n'est pas configurée sur ce serveur."}, status=503)
     try:
@@ -251,7 +209,7 @@ def api_page(request, image):
         return JsonResponse({"error": str(err)}, status=400)
     except Exception as err:  # network, API
         return JsonResponse({"error": f"Lecture impossible ({err.__class__.__name__}) : réessayez plus tard."}, status=503)
-    return JsonResponse({"image": image, "read": True, "entries": row.entries, "chars": _chars(row), "cached": False,
+    return JsonResponse({"image": image, "read": True, "entries": row.entries, "chars": page_chars(row), "cached": False,
                          "seconds": seconds, "tokens": {"in": usage[0], "out": usage[1]}})
 
 
@@ -270,7 +228,7 @@ def char_lookup(forms, readings):
             if m["exact"] and all(s["syllable"] != m["syllable"] for s in syllables):
                 syllables.append({"syllable": m["syllable"], "from": reading, "pages": m["pages"]})
     images = {p["image"] for s in syllables for p in s["pages"]}
-    rows = {row.image: row for row in ReyPage.objects.filter(image__in=images)}
+    rows = {row.image: row for row in BookPage.objects.filter(book="rey", image__in=images)}
     for s in syllables:
         for p in s["pages"]:
             row = rows.get(p["image"])

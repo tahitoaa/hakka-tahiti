@@ -2,7 +2,7 @@
 from django.contrib.auth.models import User
 from django.test import TestCase
 
-from .models import ReyPage
+from .models import BookPage
 from .rey import index, search
 
 
@@ -11,7 +11,7 @@ class ReyCharTest(TestCase):
         self.yoc = search("yok")[0]
         self.assertEqual(self.yoc["syllable"], "yoc")
         self.first, self.second = self.yoc["pages"][0], self.yoc["pages"][-1]
-        ReyPage.objects.create(image=self.first["image"], page=self.first["page"], entries=[
+        BookPage.objects.create(book="rey", image=self.first["image"], page=self.first["page"], entries=[
             {"hanzi": "藥", "reading": "yŏc", "french": "remède", "kind": "caractère"},
             {"hanzi": "藥材", "reading": "yŏc tsʻoi", "french": "drogues", "kind": "mot"},
             {"hanzi": "約", "reading": "yŏc", "french": "convenir", "kind": "caractère"}])

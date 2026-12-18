@@ -91,7 +91,7 @@ class AnonymousAccessTests(SimpleTestCase):
     def setUp(self):
         patches = [mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key", "CRON_SECRET": "test-secret"})]
         patches += [mock.patch(f"hakkadbapp.{module}._client", _ai_reached)
-                    for module in ("ai", "assistant", "rey", "sources")]
+                    for module in ("ai", "assistant", "sources")]  # books.py and rey.py call ai._client
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)

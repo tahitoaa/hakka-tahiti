@@ -60,7 +60,7 @@ SOURCES = [
     # Wiktionary (CC BY-SA 4.0): the Meixian readings of its entries, character by character.
     {"id": "wiktionary", "label": "Wiktionary", "system": "meihui", "file": "wiktionary_prons.json", "scan": False,
      "credit": "Wiktionary"},
-    # Filled as the pages of Rey's dictionary are read (rey.py, ReyPage in the database).
+    # Filled as the pages of Rey's dictionary are read (rey.py, BookPage in the database).
     {"id": "rey", "label": "Rey 1926", "system": None, "db": True, "scan": True},
     {"id": "cantonese", "label": "Cantonais", "system": None},
     {"id": "mandarin", "label": "Mandarin", "system": None},
@@ -184,15 +184,15 @@ def rey_syllable(reading):
 
 def _load_rey():
     """{simplified char: [(syllable, tone, pages, low)]} from the pages of Rey's
-    dictionary read so far (ReyPage): the head characters and every character
+    dictionary read so far (BookPage): the head characters and every character
     of the words and expressions quoted, one syllable each (rey.align).
     low: seen once while the character has a reading seen more often."""
-    from .models import ReyPage
+    from .models import BookPage
     from .rey import align
 
     seen = defaultdict(dict)         # trad char -> {(base, tone): [pages, count, from a head]}
     carry, last = None, None
-    for row in ReyPage.objects.only("page", "entries").order_by("page"):
+    for row in BookPage.objects.filter(book="rey").only("page", "entries").order_by("page"):
         aligned, head = align(row.entries or [], carry if last is not None and row.page == last + 1 else None)
         carry, last = head, row.page
         for e, chars in zip(row.entries or [], aligned):

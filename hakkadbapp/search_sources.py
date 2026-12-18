@@ -25,7 +25,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from .models import (Expression, ExpressionWord, ImportedDocument, LexiconAddition, Pronunciation, ReyPage,
+from .models import (Expression, ExpressionWord, ImportedDocument, LexiconAddition, Pronunciation, BookPage,
                      SharedTranscript, Word, WordPronunciation, to_simp, to_trad)
 from .permissions import is_editor
 from .pronunciation_sources import HAKKADICT
@@ -238,7 +238,7 @@ def search_rey(query):
     q_reading = rey.fold(query["text"]).replace(" ", "") if not query["han"] else ""
     found = []
     pages = cached("rey", lambda: [(p.page, p.image, p.entries or [])
-                                   for p in ReyPage.objects.only("image", "page", "entries")])
+                                   for p in BookPage.objects.filter(book="rey").only("image", "page", "entries")])
     for number, image, entries in pages:
         for e in entries:
             if query["han"]:

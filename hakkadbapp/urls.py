@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, assistant, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
+from . import addition_duplicates, addition_merge, additions, ai, assistant, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -114,6 +114,8 @@ urlpatterns = [
     path("api/rey", rey.api_search, name="rey_search"),
     path("api/rey/page/<int:image>", rey.api_page, name="rey_page"),
     path("api/rey/caractere", rey.api_char, name="rey_char"),
+    path("api/livres/mciver", books.api_mciver, name="books_mciver"),
+    path("api/livres/<str:book>/page/<int:image>", books.api_page, name="books_page"),
     path("api/hakkadict/brouillons", hakkadict.api_drafts, name="hakkadict_drafts"),
     path("api/hakkadict/traduction", hakkadict.api_translate, name="hakkadict_translate"),
     path("corrections-ereo/", platform_corrections.page, name="platform_corrections"),

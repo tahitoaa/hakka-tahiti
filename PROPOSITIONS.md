@@ -159,6 +159,16 @@ Objectif : un seul lecteur de page pour Rey et McIver.
   L'IA reçoit les caractères et syllabes attendus.
 - **Ensuite :** D (relecture et correction par un éditeur, page « relue »), puis E (cocher des mots → suggestions).
 
+### Avancement (18/12/2026)
+- **Fait** : table `BookPage` (migration 0051, qui recopie les pages de `ReyPage`) ; `books.py` (pages, lecture IA par colonnes
+  découpées avec Pillow, syllabes attendues en indice, traduction française de l'anglais pour McIver, en-tête gardé) ;
+  lecteur `BookReader.js` (zoom, pages voisines, numéro de page, ← →, caractère cherché surligné) ouvert depuis Rey
+  (onglet et recherche rapide) et depuis la nouvelle carte 📘 McIver de la recherche rapide.
+- **En cours** : relevé des en-têtes du scan McIver (1 161 pages) pour `data/mciver_scan_index.json`.
+  Wikimedia ralentit fortement la génération des vignettes : relevé lent, une page sur 10. Chaque page lue par l'IA
+  ajoute aussi son en-tête à l'index.
+- **À faire** : D (relecture et correction d'une page), E (cocher des mots → suggestions).
+
 ### McIver sur Wikisource : ce qui est établi
 - **Scan** : PDF sur Commons, `File:A_Chinese-English_Dictionary_Hakka-dialect.pdf`.
   Image d'une page : `https://upload.wikimedia.org/wikipedia/commons/thumb/e/ef/A_Chinese-English_Dictionary_Hakka-dialect.pdf/page{N}-{W}px-A_Chinese-English_Dictionary_Hakka-dialect.pdf.jpg`.

@@ -184,6 +184,31 @@
   .wk-others { margin: 0.2rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.8rem; color: #544D45; }
   .wk-other { padding: 0 0.4rem; border-radius: 0.35rem; background: #e0f2fe; color: #075985; }
   .mh-row { margin: 0.3rem 0 0; font-size: 0.66rem; color: #A8A094; text-align: right; }
+  /* 📖 Lecteur « Livres anciens » (BookReader.js) */
+  html.br-open { overflow: hidden; }
+  .br-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(30, 24, 20, 0.55); display: flex; padding: 1rem; }
+  .br-overlay[hidden] { display: none; }
+  .br-panel { margin: auto; width: min(1400px, 100%); height: 100%; display: flex; flex-direction: column; background: #FAF7F2;
+              border-radius: 0.8rem; box-shadow: 0 20px 50px rgba(0,0,0,0.3); overflow: hidden; }
+  .br-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; padding: 0.55rem 0.8rem; border-bottom: 1px solid #E8DFD2; background: #fff; }
+  .br-title { font-size: 1rem; color: #261F1C; margin-right: auto; }
+  .br-nav, .br-zoom { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .br-num input { width: 4.5rem; padding: 0.1rem 0.3rem; border: 1px solid #D8CFC2; border-radius: 0.35rem; }
+  .br-hint { margin: 0; padding: 0.3rem 0.8rem; font-size: 0.8rem; background: #fef3c7; color: #78350f; }
+  .br-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .br-scan { overflow: auto; background: #EDE6DA; padding: 0.5rem; }
+  .br-scan img { display: block; margin: 0 auto; max-width: none; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  .br-side { overflow: auto; padding: 0.7rem 0.8rem; border-left: 1px solid #E8DFD2; }
+  .br-meta { margin: 0 0 0.35rem; font-size: 0.78rem; color: #6E655C; }
+  .br-entries { max-height: none; }
+  .br-hit td { background: #fef9c3; }
+  .br-entries mark { background: #fde047; padding: 0 0.05em; border-radius: 0.15rem; }
+  @media (max-width: 760px) {
+    .br-overlay { padding: 0; }
+    .br-panel { border-radius: 0; }
+    .br-body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr); }
+    .br-side { border-left: 0; border-top: 1px solid #E8DFD2; }
+  }
   /* hakkadictionary.com: its source, always shown with its content */
   .hd-credit { margin: 0.6rem 0 0; padding-top: 0.45rem; border-top: 1px dashed #E8DFD2; font-size: 0.75rem; color: #6E655C; }
   .qk-credit { font-size: 0.68rem; font-weight: 400; color: #6E655C; text-decoration: underline; white-space: nowrap; }
@@ -382,6 +407,7 @@
   <div data-src-body></div>
   <footer><button type="button" class="sx-chip" data-src-close>Fermer</button></footer>
 </dialog>
+<script src="{% static 'hakkadbapp/js/BookReader.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/dict_lookups.js' %}" defer></script>
 {% if user.is_authenticated %}
 <style>
