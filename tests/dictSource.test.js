@@ -251,3 +251,15 @@ test("McIver mode: a picked polyphone is pinned in Wenfa and shown as the McIver
   const s = new context.Sentence(dico, "家(ga1)");
   assert.equal(s.renderPinyinLine(), "ga¹", "stored notation, displayed in the display system");
 });
+
+test("readingSources(): a character's readings with their sources, the lexicon's first", () => {
+  const { dico, src } = setup();
+  dico.useSources({ lexicon: true, sources: [{ id: "baoan", short: "B", label: "Bao'an", system: null, prons: [src("屋", "vuk", 7)] }] });
+  const found = dico.readingSources("屋");
+  assert.equal(found.length, 2);
+  assert.deepEqual([...found[0].sources], ["L"], "the lexicon's reading first");
+  assert.deepEqual([...found[1].sources], ["B"]);
+  assert.equal(dico.sourceLabel("B"), "Bao'an");
+  assert.equal(dico.sourceLabel("L"), "Lexique");
+  assert.deepEqual([...dico.readingSources("a")], []);
+});

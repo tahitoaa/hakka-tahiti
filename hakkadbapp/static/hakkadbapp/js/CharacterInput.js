@@ -192,6 +192,17 @@ const SUGGESTION_BAR_CSS = `
 .sugg.sugg-doubt { background: #FFF7ED; border-color: #FDBA74; }
 .sugg .sugg-warn { position: absolute; top: 1px; right: 3px; font-size: 0.65rem; line-height: 1; color: #C2410C; }
 .sugg.sugg-unknown { border-style: dashed; color: #8C8478; background: #FDFAF5; }
+/* With a dictionary in use: the lexicon's tiles first, framed in red with an « L »; the others
+   (a dictionary only) after a separator, dashed and paler. */
+.sugg-group { grid-column: 1 / -1; padding: 0.1rem 0.2rem 0; font-size: 0.66rem; font-weight: 700; color: #8C8478;
+              text-transform: uppercase; letter-spacing: 0.03em; border-top: 1px dashed #E8D9C2; }
+.sugg-group.is-lex { color: #9B1C1C; border-top: 0; }
+.sugg.sugg-lex { border: 2px solid #9B1C1C; background: #FFFBF7; }
+.sugg.sugg-dict { border-style: dashed; background: #FDFAF5; color: #6E655C; }
+.sugg.sugg-dict .sugg-py .sugg-hk { color: #6E655C; font-weight: 600; }
+.sugg .sugg-lexmark { position: absolute; top: 1px; right: 3px; padding: 0 0.2rem; border-radius: 9999px; background: #9B1C1C;
+                      color: #fff; font-size: 0.5rem; font-weight: 700; line-height: 0.75rem; }
+.sugg.sugg-doubt .sugg-lexmark { display: none; }
 `;
 
 function injectSuggestionBarCss() {
@@ -346,8 +357,15 @@ class SuggestionBar {
             const english = uh?.meaning ? `<span class="sugg-en" lang="en">${escapeSugg(uh.meaning.split(/[;,]/)[0].trim())}</span>` : '';
             if (uh) withUnihan = true;
             const shortcut = keyHint ? `Raccourci : ${this.shortcutLabel}+${keyHint} · ` : '';
-            return `<button type="button" data-suggestion-index="${i}" class="sugg suggestion-btn${s.doubtful ? ' sugg-doubt' : ''}${i === this.highlight ? ' is-hl' : ''}" aria-selected="${i === this.highlight}" title="${shortcut}Tab pour y aller, Entrée pour choisir${sourceTitle}${doubtTitle}${infoTitle}">`
-                + `<span class="sugg-key">${keyHint}</span>${warn}${marks}`
+            // With a dictionary in use: the lexicon's tiles first and marked, the others after a separator.
+            const lex = !showSources || s.sources?.includes('L');
+            const prev = this.suggestions[i - 1];
+            const groupHead = showSources && (!prev || prev.for !== s.for || (prev.sources?.includes('L') && !lex))
+                ? `<span class="sugg-group${lex ? ' is-lex' : ''}">${lex ? 'Lexique' : 'Autres sources (hors lexique)'}</span>` : '';
+            const kind = showSources ? (lex ? ' sugg-lex' : ' sugg-dict') : '';
+            const lexBadge = showSources && lex ? '<span class="sugg-lexmark" aria-label="dans le lexique">L</span>' : '';
+            return groupHead + `<button type="button" data-suggestion-index="${i}" class="sugg suggestion-btn${kind}${s.doubtful ? ' sugg-doubt' : ''}${i === this.highlight ? ' is-hl' : ''}" aria-selected="${i === this.highlight}" title="${shortcut}Tab pour y aller, Entrée pour choisir${showSources ? (lex ? ' · dans le lexique' : ' · absent du lexique') : ''}${sourceTitle}${doubtTitle}${infoTitle}">`
+                + `<span class="sugg-key">${keyHint}</span>${warn}${lexBadge}${marks}`
                 + `<span class="hanzi sugg-hanzi">${hanzi}</span>`
                 + `<span class="sugg-py"><span class="sugg-hk">${pinyin}</span>${mandarin}</span>`
                 + english

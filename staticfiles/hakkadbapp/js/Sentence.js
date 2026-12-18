@@ -252,7 +252,8 @@ class Sentence {
 
             // Stored (Wenfa) readings, whatever the source: the display
             // conversion applies to them like to lexicon words.
-            const prons = matches
+            // The lexicon's readings first (a dictionary's reading has a source).
+            const prons = [...matches].sort((a, b) => !!a.source - !!b.source)
                 .map(p => (p.storedPinyin ? p.storedPinyin() : p.abstractPinyin?.()))
                 .filter(Boolean);
 

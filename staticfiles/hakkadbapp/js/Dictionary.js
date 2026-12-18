@@ -94,8 +94,9 @@ class Dictionary {
             // Doubtful only if every source giving it marks it so (never the lexicon).
             entry.doubtful = entry.doubtful && !!pron.doubtful;
         });
-        // Doubtful readings last (stable sort: the rest keeps its order).
-        return [...merged.values()].sort((a, b) => a.doubtful - b.doubtful);
+        // The lexicon's first, doubtful readings last (stable sort: the rest keeps its order).
+        return [...merged.values()].sort((a, b) => a.doubtful - b.doubtful
+            || b.sources.includes('L') - a.sources.includes('L'));
     }
 
     /** Readings whose own spelling is `syl` (with or without tone). */
@@ -240,6 +241,32 @@ class Dictionary {
             }
         });
         this.rebuild();
+    }
+
+    /** The readings of `char` from every source in use, the lexicon's first:
+     *  [{reading (stored notation, tone digits), sources: ['L', 'B', ...]}]
+     *  ('L' = the lexicon, else each dictionary's short mark). */
+    readingSources(char) {
+        if (!char || !isHanzi(char) || isPunctuation(char)) return [];
+        const shorts = new Map(this.sources.map((s) => [s.id, s.short || s.label]));
+        const digits = (t) => String(t || '').replace(/[¹²³⁴⁵⁶⁷⁸]/g, (c) => String('¹²³⁴⁵⁶⁷⁸'.indexOf(c) + 1));
+        const out = new Map();
+        this.getMatchesForHanzi(char).forEach((p) => {
+            const reading = digits(p.storedPinyin ? p.storedPinyin() : p.abstractPinyin?.());
+            if (!reading) return;
+            const source = p.source ? (shorts.get(p.source) || p.source) : 'L';
+            if (!out.has(reading)) out.set(reading, []);
+            if (!out.get(reading).includes(source)) out.get(reading).push(source);
+        });
+        return [...out].map(([reading, sources]) => ({ reading, sources: sources.sort((a, b) => (b === 'L') - (a === 'L')) }))
+            .sort((a, b) => b.sources.includes('L') - a.sources.includes('L'));
+    }
+
+    /** A source's name from its short mark ('L' -> Lexique). */
+    sourceLabel(short) {
+        if (short === 'L') return 'Lexique';
+        const s = this.sources.find((x) => (x.short || x.label) === short);
+        return s ? s.label : short;
     }
 
     getMatchesForHanzi(char) {
