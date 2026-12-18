@@ -617,6 +617,30 @@ class ReyPage(models.Model):
         return f"Rey p. {self.page} (kf_{self.image})"
 
 
+class BookPage(models.Model):
+    """One page of an old dictionary read by the AI once (books.py): Rey 1926
+    (book "rey", `image` = the scan's number kf_<image>.png) or McIver
+    (book "mciver", `image` = the page of the PDF on Wikimedia Commons). Its
+    entries are kept so a page is never paid for twice; `header` = the
+    syllable printed at the top of the page (McIver), which places the page
+    in the syllable index. Replaces ReyPage (copied by migration 0051)."""
+    BOOKS = [("rey", "Rey 1926"), ("mciver", "McIver")]
+    book = models.CharField(max_length=16, choices=BOOKS)
+    image = models.IntegerField()
+    page = models.IntegerField(default=0)
+    header = models.CharField(max_length=40, blank=True, default="")
+    entries = models.JSONField(default=list)
+    read_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["book", "image"]
+        unique_together = [("book", "image")]
+
+    def __str__(self):
+        return f"{self.get_book_display()} p. {self.page} (image {self.image})"
+
+
 class Visa(models.Model):
     """A member's opinion (visa) on an item still to decide: an addition
     (target_type "addition", target_key its id) or the reading of a

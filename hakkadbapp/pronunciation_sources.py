@@ -56,6 +56,10 @@ SOURCES = [
      "file": "mciver_prons.json", "system": "mciver"},
     {"id": "meihui", "label": "梅惠", "title": "梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist)",
      "file": "meihui_prons.json", "system": "meihui", "credit": "梅惠客家話詞表"},
+    # Wiktionary (CC BY-SA 4.0): Meixian readings, spelled like the 梅惠 list; public.
+    {"id": "wiktionary", "label": "Wiktionary", "title": "Wiktionary (en.wiktionary.org) : prononciations hakka de Meixian",
+     "file": "wiktionary_prons.json", "system": "meihui", "credit": "Wiktionary",
+     "url": "https://en.wiktionary.org/wiki/"},
 ]
 
 STATUS_LABELS = {"ok": "concorde", "tone": "ton différent", "diff": "différent", "absent": "absent"}

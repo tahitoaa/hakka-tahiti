@@ -57,6 +57,7 @@
             <div class="lk-pages">${current.pages.map((p) => `<div class="lk-page" data-rey-image="${p.image}">
                 <div class="lk-page-head"><b>p. ${p.page}</b>
                   <a href="${esc(p.url)}" target="_blank" rel="noopener" class="sx-chip">🖼 Ouvrir la page</a>
+                  <button type="button" class="sx-chip" data-rey-reader title="Lecteur : zoom, pages voisines, entrées à côté du scan">📖 Lecteur</button>
                   <button type="button" class="sx-chip" data-rey-show>👁 Voir ici</button>
                   ${p.read ? '<span class="lk-read">✓ caractères lus</span>'
                     : '<button type="button" class="sx-chip lk-ai" data-rey-read title="L’IA lit la page une fois ; le résultat est gardé">✨ Lire les caractères (IA)</button>'}</div>
@@ -92,6 +93,10 @@
         if (!card) return;
         const image = Number(card.dataset.reyImage);
         const page = rey.data.matches.flatMap((m) => m.pages).find((p) => p.image === image);
+        if (e.target.closest('[data-rey-reader]') && window.BookReader) {
+            BookReader.open('rey', image, { hint: `Syllabe ${rey.syllable}` });
+            return;
+        }
         if (e.target.closest('[data-rey-show]')) {
             const shown = card.querySelector('.lk-scan');
             if (shown) shown.remove();
@@ -209,6 +214,37 @@
                 : '<p class="qk-note">Aucun mot de la liste avec ce caractère.</p>'}
             ${ws.length > MH_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - MH_SHOWN} autres mots</summary>
                 <div class="mh-list">${ws.slice(MH_SHOWN).map(mhWord).join('')}</div></details>` : ''}
+            <p class="hd-credit">${esc(d.credit)}</p>`;
+    }
+
+    /** 📘 Wiktionary: the entries with this character that give a Hakka reading -- Meixian
+     *  (≈ Wenfa beside it) and Sixian, the English glosses, a link to each page; CC BY-SA 4.0. */
+    const WK_SHOWN = 8;
+    function wkWord(w) {
+        const meixian = w.meixian.map((r) => `<span class="mh-read">${mhSup(r.p)}${r.wenfa
+            ? ` <span class="mh-wenfa" title="Lecture convertie en Wenfa (approchée)">Wenfa ≈ ${mhSup(r.wenfa)}</span>` : ''}</span>`).join(' ');
+        const others = w.others.map((o) => `<span class="wk-other" title="${esc(o.system)}">${esc(o.dialect)} : ${esc(o.p)}</span>`).join('');
+        return `<article class="mh-word">
+            <div class="mh-head"><span class="mh-form"><a class="hanzi mh-simp" href="${esc(w.url)}" target="_blank" rel="noopener"
+                title="Page Wiktionary de ce mot">${esc(w.simp || w.word)}</a>${w.trad ? `<span class="hanzi mh-trad" title="Traditionnel">${esc(w.trad)}</span>` : ''}
+              ${meixian ? `<span class="wk-dialect">Meixian</span>${meixian}` : ''}</span>
+              <span class="mh-kinds">${w.pos.map((p) => `<span class="mh-kind" title="${esc(p.en)}">${esc(p.fr)}</span>`).join('')}</span></div>
+            ${others ? `<p class="wk-others">${others}</p>` : ''}
+            ${w.glosses.length ? `<p class="mh-zh"><span class="mh-label">EN</span>${w.glosses.map((g) => `<span class="mh-sense" lang="en">${esc(g)}</span>`).join('')}</p>` : ''}
+            <p class="mh-row"><a class="underline" href="${esc(w.url)}" target="_blank" rel="noopener">en.wiktionary.org ↗</a></p>
+          </article>`;
+    }
+    function wkCard(d, ch) {
+        const ws = d.words || [];
+        return `<h3>📘 Wiktionary <small>prononciations hakka · ${ws.length} entrée${ws.length > 1 ? 's' : ''} avec <span class="hanzi">${esc(ch)}</span></small></h3>
+            <p class="mh-source"><b>© Source :</b> Wiktionary (<a class="underline" href="https://en.wiktionary.org/" target="_blank" rel="noopener">en.wiktionary.org</a>),
+              contributeurs du Wiktionnaire anglais, licence <a class="underline" href="${esc(d.licence_url)}" target="_blank" rel="noopener">${esc(d.licence)}</a>.
+              Hakka de Meixian (Chine) et de Sixian (Taïwan), d’autres accents que celui de Tahiti.
+              <b>Ne recopiez pas ces définitions dans le lexique : reformulez-les.</b></p>
+            ${ws.length ? `<div class="mh-list">${ws.slice(0, WK_SHOWN).map(wkWord).join('')}</div>`
+                : '<p class="qk-note">Aucune entrée Wiktionary avec une lecture hakka pour ce caractère.</p>'}
+            ${ws.length > WK_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - WK_SHOWN} autres entrées</summary>
+                <div class="mh-list">${ws.slice(WK_SHOWN).map(wkWord).join('')}</div></details>` : ''}
             <p class="hd-credit">${esc(d.credit)}</p>`;
     }
 
@@ -383,9 +419,16 @@
                 ${hdCredit('')}</section>` : ''}
               ${signedIn() ? `<section class="qk-card qk-wide" id="qk-mh"><h3>📗 梅惠客家話詞表 <small>Meizhou–Huizhou · mots avec <span class="hanzi">${esc(simp)}</span></small></h3>
                 <p class="qk-note">Recherche…</p></section>` : ''}
+              <section class="qk-card qk-wide" id="qk-wk"><h3>📘 Wiktionary <small>prononciations hakka · <span class="hanzi">${esc(simp)}</span></small></h3>
+                <p class="qk-note">Recherche…</p></section>
+              ${canEdit() ? `<section class="qk-card qk-wide" id="qk-mc"><h3>📘 McIver <small>scan par syllabe · pages des lectures McIver</small></h3>
+                <p class="qk-note">Recherche…</p></section>` : ''}
               <section class="qk-card qk-wide" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
             </div>`;
+        request(`/api/wiktionary?q=${encodeURIComponent(simp)}`)
+            .then((d) => { if (seq === qk.seq && $('qk-wk')) $('qk-wk').innerHTML = wkCard(d, simp); })
+            .catch((err) => { if (seq === qk.seq && $('qk-wk')) $('qk-wk').querySelector('.qk-note').textContent = `Échec : ${err.message}`; });
         if (signedIn()) {
             request(`/api/meihui?q=${encodeURIComponent(simp)}`)
                 .then((d) => { if (seq === qk.seq && $('qk-mh')) $('qk-mh').innerHTML = mhCard(d, simp); })
@@ -402,6 +445,9 @@
         request(`/api/rey/caractere?${new URLSearchParams({ c: [simp, trad].join(''), r: reyReadings(row).join(',') })}`)
             .then((d) => { qk.rey = d; put('qk-rey', reyCard(d)); })
             .catch((err) => put('qk-rey', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
+        request(`/api/livres/mciver?q=${encodeURIComponent(simp)}`)
+            .then((d) => put('qk-mc', mcCard(d)))
+            .catch((err) => put('qk-mc', `<p class="qk-note">Échec : ${esc(err.message)}</p>`));
         request(`/api/hakkadict?q=${encodeURIComponent(trad)}`)
             .then((d) => {
                 qk.hd = d;
@@ -523,7 +569,41 @@
         search(w.dataset.qkSearch);
         $('qk-q').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+    /** The characters of the item looked for (simplified, traditional). */
+    const qkForms = () => { const row = rowOf(qk.char); return [...new Set([qk.char, row?.[0], row?.[1]].filter(Boolean))]; };
+    /** A page of Rey just read (here or in the 📖 reader): the quick card follows. */
+    function reyPageRead(image, entries) {
+        if (!qk.rey || !$('qk-rey')) return;
+        const forms = new Set(qkForms());
+        qk.rey.syllables.forEach((x) => x.pages.forEach((p) => {
+            if (p.image === image) { p.read = true; p.entries = entries.filter((en) => [...en.hanzi].some((c) => forms.has(c))); }
+        }));
+        qk.rey.syllables.forEach((x) => { x.found = x.pages.reduce((n, p) => n + p.entries.length, 0); });
+        const body = $('qk-rey').querySelector('[data-qk-body]');
+        if (body) body.innerHTML = reyCard(qk.rey);
+    }
+    document.addEventListener('book-page-read', (e) => { if (e.detail.book === 'rey') reyPageRead(e.detail.image, e.detail.entries); });
+
+    /** 📘 McIver (scan Wikimedia, edition by syllable): the pages of the character's McIver
+     *  readings, found or estimated from the page headers; each opens the 📖 reader. */
+    function mcCard(d) {
+        if (!d.matches.length) return `<p class="qk-note">${d.marks ? 'Aucune lecture McIver connue pour ce caractère.' : 'Index des pages du scan McIver pas encore construit.'}</p>`;
+        return `${d.matches.map((m) => {
+            const pages = [];
+            for (let p = m.first; p <= m.last && pages.length < 8; p++) pages.push(p);
+            return `<div class="qk-syl"><p><b>${esc(m.syllable)}</b> · ${m.exact ? 'pages' : 'pages estimées'} ${m.first}${m.last !== m.first ? `–${m.last}` : ''}
+                ${m.exact ? '' : '<span class="qk-note" title="Estimées entre deux en-têtes de page relevés, au prorata des caractères de chaque syllabe">(≈)</span>'}</p>
+              <div class="qk-pages">${pages.map((p) => `<button type="button" class="sx-chip" data-mc-open="${p}" data-mc-syl="${esc(m.syllable)}"
+                  title="Ouvrir cette page dans le lecteur">📖 ${p}</button>`).join('')}</div></div>`;
+        }).join('')}<p class="hd-credit">${esc(d.credit)} Pages : pages du PDF.</p>`;
+    }
+
     $('qk-result')?.addEventListener('click', async (e) => {
+        const mc = e.target.closest('[data-mc-open]');
+        if (mc && window.BookReader) {
+            BookReader.open('mciver', Number(mc.dataset.mcOpen), { highlight: qkForms().join(''), hint: `Syllabe ${mc.dataset.mcSyl}` });
+            return;
+        }
         const scan = e.target.closest('[data-qk-scan]');
         const read = e.target.closest('[data-qk-read]');
         if (!scan && !read) return;
@@ -532,6 +612,7 @@
         const image = Number((scan || read).dataset.qkScan || (scan || read).dataset.qkRead);
         const page = s.pages.find((p) => p.image === image);
         if (scan) {
+            if (window.BookReader) { BookReader.open('rey', image, { highlight: qkForms().join(''), hint: `Syllabe ${s.syllable} (${s.from})` }); return; }
             const holder = syl.querySelector('[data-qk-scans]');
             const shown = holder.querySelector(`[data-image="${image}"]`);
             if (shown) shown.remove();
@@ -541,13 +622,7 @@
         await busy(read, 'L’IA lit la page…', async () => {
             try {
                 const d = await request(`/api/rey/page/${image}`, 'POST');
-                const row = rowOf(qk.char);
-                const forms = new Set([qk.char, row?.[0], row?.[1]].filter(Boolean));
-                qk.rey.syllables.forEach((x) => x.pages.forEach((p) => {
-                    if (p.image === image) { p.read = true; p.entries = d.entries.filter((en) => [...en.hanzi].some((c) => forms.has(c))); }
-                }));
-                qk.rey.syllables.forEach((x) => { x.found = x.pages.reduce((n, p) => n + p.entries.length, 0); });
-                $('qk-rey').querySelector('[data-qk-body]').innerHTML = reyCard(qk.rey);
+                reyPageRead(image, d.entries);
             } catch (err) {
                 read.insertAdjacentHTML('afterend', `<span class="qk-note">Échec : ${esc(err.message)}</span>`);
             }

@@ -32,7 +32,7 @@ from django.views.decorators.http import require_POST
 
 from . import pinyin_rules
 from .ai import MODEL, HAN_RE, ai_enabled, _client
-from .models import (AITarget, Expression, LexiconAddition, Pronunciation, ReviewComment, ReyPage, SharedTranscript,
+from .models import (AITarget, Expression, LexiconAddition, Pronunciation, ReviewComment, BookPage, SharedTranscript,
                      Word, t2s)
 from .permissions import AI_USERNAME, ASSISTANTS_GROUP, editor_required, is_editor
 
@@ -351,7 +351,7 @@ def missing_candidates(limit):
 
 
 def rey_candidates(limit):
-    """The words (« mot ») of Rey's pages already read (ReyPage), absent from
+    """The words (« mot ») of Rey's pages already read (BookPage), absent from
     the lexicon and the additions; Rey's French sense as context. No AI to find them."""
     return _rank(_rey_rows(), limit)
 
@@ -366,7 +366,7 @@ def char_candidates(char, limit):
 
 
 def _rey_rows():
-    for row in ReyPage.objects.only("page", "entries"):
+    for row in BookPage.objects.filter(book="rey").only("page", "entries"):
         for e in row.entries or []:
             hanzi = "".join(HAN_RE.findall(e.get("hanzi", "")))
             if e.get("kind") != "caractère" and 2 <= len(hanzi) <= 6:

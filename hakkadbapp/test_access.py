@@ -52,6 +52,7 @@ PUBLIC = {
     "pronunciation_comparison": {"GET", "POST"},  # redirect
     "api_sources_table": {"GET", "POST"},
     "api_doubtful_readings": {"GET"},  # the dictionaries' doubtful readings, for the public « Écrire » page's suggestions
+    "wiktionary_lookup": {"GET"},  # Wiktionary (CC BY-SA 4.0): its Hakka entries, cited with their source
     "character_dictionary": {"GET", "POST"},
     "pronunciation": {"GET", "POST"},
     "api_convert_text": {"GET", "POST"},
@@ -94,7 +95,7 @@ class AnonymousAccessTests(SimpleTestCase):
     def setUp(self):
         patches = [mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": "test-key", "CRON_SECRET": "test-secret"})]
         patches += [mock.patch(f"hakkadbapp.{module}._client", _ai_reached)
-                    for module in ("ai", "assistant", "rey", "sources")]
+                    for module in ("ai", "assistant", "sources")]  # books.py and rey.py call ai._client
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)

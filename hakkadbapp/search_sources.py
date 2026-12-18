@@ -25,7 +25,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from .models import (Expression, ExpressionWord, ImportedDocument, LexiconAddition, Pronunciation, ReyPage,
+from .models import (Expression, ExpressionWord, ImportedDocument, LexiconAddition, Pronunciation, BookPage,
                      SharedTranscript, Word, WordPronunciation, to_simp, to_trad)
 from .permissions import is_editor
 from .pronunciation_sources import HAKKADICT
@@ -238,7 +238,7 @@ def search_rey(query):
     q_reading = rey.fold(query["text"]).replace(" ", "") if not query["han"] else ""
     found = []
     pages = cached("rey", lambda: [(p.page, p.image, p.entries or [])
-                                   for p in ReyPage.objects.only("image", "page", "entries")])
+                                   for p in BookPage.objects.filter(book="rey").only("image", "page", "entries")])
     for number, image, entries in pages:
         for e in entries:
             if query["han"]:
@@ -332,6 +332,9 @@ def search(text, user):
         from . import meihui
         sections.append(("meihui", "梅惠客家話詞表 (Meizhou–Huizhou)", meihui.search_items(query["text"]),
                          meihui.CREDIT + " Un autre accent que celui de Tahiti ; sens en mandarin."))
+    from . import wiktionary
+    sections.append(("wiktionary", "Wiktionary (prononciations hakka)", wiktionary.search_items(query["text"]),
+                     wiktionary.CREDIT + " Lectures de Meixian (Chine) et de Sixian (Taïwan) : d'autres accents que celui de Tahiti ; sens en anglais."))
     if user.is_authenticated:
         sections.append(("transcriptions", "Transcriptions publiées", search_transcripts(query), ""))
     if editor:

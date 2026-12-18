@@ -39,6 +39,10 @@
               data-dict-url="{% static 'hakkadbapp/data/mciver_prons.json' %}"
               data-dict-system="mciver" data-dict-short="M" data-dict-color="#d97706" data-dict-label="index McIver"
               title="McIver, A Chinese-English Dictionary, Hakka-Dialect (Hakka Index) : prononciations seules">McIver</button>
+      <button type="button" data-source="wiktionary" aria-pressed="false" class="source-btn"
+              data-dict-url="{% static 'hakkadbapp/data/wiktionary_prons.json' %}"
+              data-dict-system="meihui" data-dict-short="W" data-dict-color="#0369a1" data-dict-label="Wiktionary (Meixian)"
+              title="Wiktionary (CC BY-SA 4.0) : lectures hakka de Meixian des caractères, tirées de ses entrées">Wiktionary</button>
       <button type="button" data-source="all" aria-pressed="false" class="source-btn"
               title="Lexique et tous les dictionnaires : les mots et traductions du lexique, les prononciations de toutes les sources">Toutes</button>
     </div>
@@ -55,6 +59,8 @@
     citées à titre de référence ; tous droits à leurs auteurs.
     Lectures <b>H</b> (梅惠) : 梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist), licence à vérifier.</p>
   {% endif %}
+  <p class="settings-credit">Lectures <b>W</b> : <a href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionary</a>
+    (contributeurs du Wiktionnaire anglais, licence CC BY-SA 4.0), hakka de Meixian.</p>
   <p id="source-status" class="settings-status" aria-live="polite"></p>
 </div>
 </div>

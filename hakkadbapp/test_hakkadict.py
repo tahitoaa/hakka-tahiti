@@ -218,3 +218,74 @@ class LicenceTest(TestCase):
         self.assertEqual(w["mandarin"], ["家", "老家"])
         self.assertEqual(w["kinds"][0], {"zh": "名詞", "fr": "nom"})
         self.assertIn("梅惠客家話詞表", d["credit"])
+
+
+WIKTEXTRACT_SAMPLE = [
+    {"word": "屋", "lang": "Chinese", "pos": "character",
+     "senses": [{"glosses": ["house; dwelling"]}, {"glosses": ["room"]}],
+     "sounds": [{"zh_pron": "wū", "tags": ["Mandarin", "Pinyin"]},
+                {"zh_pron": "vuk", "tags": ["Hakka", "Pha̍k-fa-sṳ", "Sixian"]},
+                {"zh_pron": "vug⁵", "tags": ["Guangdong-Romanization", "Hakka", "Meixian"]},
+                {"ipa": "/vuk̚²/", "tags": ["Hakka", "Sixian"]}]},
+    {"word": "屋家", "lang": "Chinese", "pos": "noun",
+     "senses": [{"glosses": ["home; family house"]}],
+     "sounds": [{"zh-pron": "vug⁵ ga¹", "tags": ["Hakka", "Guangdong Romanization", "Meixian"]}]},
+    {"word": "屋家", "lang": "Chinese", "pos": "verb", "senses": [{"glosses": ["to stay at home"]}],
+     "sounds": [{"zh-pron": "vug⁵ ga¹", "tags": ["Hakka", "Guangdong Romanization", "Meixian"]}]},
+    {"word": "电脑", "lang": "Chinese", "pos": "noun",
+     "senses": [{"glosses": ["simplified form of 電腦"]}],
+     "sounds": [{"zh_pron": "diàn", "tags": ["Mandarin"]}]},
+]
+
+
+class WiktionaryTest(TestCase):
+    """Wiktionary: its Hakka entries kept (fetch_wiktionary), indexed (build_dict_index) and looked up."""
+
+    def setUp(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from .management.commands import build_dict_index as b
+        from .management.commands import fetch_wiktionary as f
+        from . import wiktionary
+
+        self.words = list(f.reduce(WIKTEXTRACT_SAMPLE).values())
+        self.tmp = tempfile.TemporaryDirectory()
+        path = Path(self.tmp.name) / "wiktionary_words.json"
+        path.write_text(json.dumps({"words": self.words}, ensure_ascii=False), encoding="utf-8")
+        self.old, wiktionary.FILE = wiktionary.FILE, path
+        wiktionary._cache.clear()
+        self.entries = b.wiktionary_entries(self.words)["entries"]
+
+    def tearDown(self):
+        from . import wiktionary
+        wiktionary.FILE = self.old
+        wiktionary._cache.clear()
+        self.tmp.cleanup()
+
+    def test_reduce(self):
+        self.assertEqual([w["w"] for w in self.words], ["屋", "屋家"])   # no Hakka reading: left out
+        wu = self.words[0]
+        self.assertEqual(wu["h"], [{"d": "sixian", "s": "pfs", "p": "vuk"}, {"d": "meixian", "s": "gd", "p": "vug⁵"}])
+        self.assertEqual(wu["g"], ["house; dwelling", "room"])
+        self.assertEqual(self.words[1]["pos"], ["noun", "verb"])          # one word, its parts of speech merged
+
+    def test_index(self):
+        readings = sorted((e["hanzi"], e["syllable"], e["tone"]) for e in self.entries.values())
+        self.assertEqual(readings, [("家", "ga", "1"), ("屋", "vug", "5"), ("屋", "vug", "5")])
+
+    def test_lookup_public(self):
+        d = self.client.get("/api/wiktionary?q=屋").json()
+        self.assertEqual(d["words"][0]["simp"], "屋")
+        self.assertEqual(d["words"][0]["meixian"], [{"p": "vug5", "wenfa": "wuk5"}])
+        self.assertEqual(d["words"][0]["others"][0]["dialect"], "Sixian")
+        self.assertTrue(d["words"][0]["url"].startswith("https://en.wiktionary.org/wiki/"))
+        self.assertIn("CC BY-SA", d["credit"])
+        self.assertEqual(self.client.get("/api/wiktionary?q=wuk5 ga1").json()["words"][0]["simp"], "屋家")
+        self.assertEqual(self.client.get("/api/wiktionary?q=family").json()["words"][0]["simp"], "屋家")
+
+    def test_rechercher_section(self):
+        from .search_sources import search
+        from django.contrib.auth.models import AnonymousUser
+        sections = {s["id"]: s for s in search("屋家", AnonymousUser())["sections"]}
+        self.assertEqual(sections["wiktionary"]["items"][0]["link"], "https://en.wiktionary.org/wiki/%E5%B1%8B%E5%AE%B6")

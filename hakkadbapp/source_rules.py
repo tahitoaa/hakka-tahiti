@@ -57,7 +57,10 @@ SOURCES = [
     # 梅惠客家話詞表: the readings of its words, character by character (build_dict_index).
     {"id": "meihui", "label": "梅惠", "system": "meihui", "file": "meihui_prons.json", "scan": False,
      "credit": "梅惠客家話詞表"},
-    # Filled as the pages of Rey's dictionary are read (rey.py, ReyPage in the database).
+    # Wiktionary (CC BY-SA 4.0): the Meixian readings of its entries, character by character.
+    {"id": "wiktionary", "label": "Wiktionary", "system": "meihui", "file": "wiktionary_prons.json", "scan": False,
+     "credit": "Wiktionary"},
+    # Filled as the pages of Rey's dictionary are read (rey.py, BookPage in the database).
     {"id": "rey", "label": "Rey 1926", "system": None, "db": True, "scan": True},
     {"id": "cantonese", "label": "Cantonais", "system": None},
     {"id": "mandarin", "label": "Mandarin", "system": None},
@@ -181,15 +184,15 @@ def rey_syllable(reading):
 
 def _load_rey():
     """{simplified char: [(syllable, tone, pages, low)]} from the pages of Rey's
-    dictionary read so far (ReyPage): the head characters and every character
+    dictionary read so far (BookPage): the head characters and every character
     of the words and expressions quoted, one syllable each (rey.align).
     low: seen once while the character has a reading seen more often."""
-    from .models import ReyPage
+    from .models import BookPage
     from .rey import align
 
     seen = defaultdict(dict)         # trad char -> {(base, tone): [pages, count, from a head]}
     carry, last = None, None
-    for row in ReyPage.objects.only("page", "entries").order_by("page"):
+    for row in BookPage.objects.filter(book="rey").only("page", "entries").order_by("page"):
         aligned, head = align(row.entries or [], carry if last is not None and row.page == last + 1 else None)
         carry, last = head, row.page
         for e, chars in zip(row.entries or [], aligned):
@@ -399,6 +402,15 @@ SOURCE_INFO = [
                      "Pages : numéro de ligne du fichier.",
      "credit": "Cité à titre de référence, avec sa source ; licence du jeu de données à vérifier. Réservé aux membres connectés.",
      "scan": False},
+    {"id": "wiktionary", "short": "Wiktionary", "sub": "Meixian",
+     "full": "Wiktionary (Wiktionnaire anglais, en.wiktionary.org), entrées chinoises avec une prononciation hakka",
+     "origin": "Extraction Wiktextract (kaikki.org) : les entrées qui donnent une lecture hakka. Les lectures d'un caractère "
+               "viennent des entrées (caractères et mots) où caractères et syllabes se correspondent un à un. Hakka de Meixian : "
+               "un autre accent que celui de Tahiti.",
+     "romanization": "Romanisation du Guangdong (pinyin hakka de Meixian, comme le 梅惠) : -b, -d, -g pour -p, -t, -k ; "
+                     "tons 1 à 6. Pages : numéro de l'entrée.",
+     "credit": "Contributeurs du Wiktionnaire anglais, licence CC BY-SA 4.0 : cité avec sa source et un lien vers chaque page.",
+     "url": "https://en.wiktionary.org/", "scan": False},
     {"id": "rey", "short": "Rey", "sub": "1926",
      "full": "Charles Rey, Dictionnaire chinois-français, dialecte hac-ka (1926)",
      "origin": "Pages lues par l'IA à la demande (onglet 📕 Rey 1926), une fois, puis gardées : la colonne se remplit au fil des "

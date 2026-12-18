@@ -84,7 +84,7 @@ SOURCES = {
         "db": True,
         "label": "Rey",
         "source": "Charles Rey, Dictionnaire chinois-français, dialecte hac-ka (1926) -- mapping déduit automatiquement "
-                  "des pages lues (ReyPage)",
+                  "des pages lues (BookPage)",
         "name": "pages lues de Rey 1926",
         # Romanisation française : tch = zh, ch = sh, ts' = c, gn = ng(i), -c = -k, ou = u.
         "initials": ["tch'", "tch", "ts'", "ts", "tj", "tz", "ch", "gn", "ng", "k'", "p'", "t'",
