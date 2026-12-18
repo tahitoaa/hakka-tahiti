@@ -51,6 +51,15 @@ const WORD_BOXES_CSS = `
                    background: #fdf4ff; color: #86198f; font-size: 0.8rem; font-weight: 700; }
 .wb-ambig button:hover { background: #fae8ff; }
 .wb-ambig button.is-hl { background: #c026d3; border-color: #a21caf; color: #fff; box-shadow: 0 0 0 2px #f0abfc; }
+/* Each reading coloured by its sources (stripe: ReadingSourceSwitch colours, L = lexicon in red);
+   the lexicon's first and solid, a dictionary's only (absent from the lexicon) dashed and paler. */
+.wb-ambig button { position: relative; padding-bottom: 0.3rem; }
+.wb-ambig button.is-lex { background: #fff; border: 2px solid #9B1C1C; color: #7f1d1d; }
+.wb-ambig button.is-dict { border-style: dashed; color: #8C8478; background: #FDFAF5; font-weight: 600; }
+.wb-ambig button.is-hl { background: #c026d3; border-color: #a21caf; color: #fff; }
+.wb-src { position: absolute; left: 3px; right: 3px; bottom: 2px; height: 3px; display: flex; gap: 1px; border-radius: 9999px; overflow: hidden; }
+.wb-src .src-bar { flex: 1 1 0; background: #B5AA9B; }
+.wb-src .src-bar[data-src="L"] { background: #9B1C1C; }
 /* Cut a word between two boxes; join two words. */
 .wb-gap { position: relative; flex: none; width: 0.8rem; align-self: stretch; min-height: 2.4rem; margin: 0 -0.2rem;
           border: 0; background: transparent; cursor: pointer; touch-action: manipulation; }
@@ -440,6 +449,22 @@ class WordBoxes {
         return [...new Set(SaisieEntry.lexiconOf(list, char).map(key))];
     }
 
+    /** The readings to choose from for `char`, each with its sources ('L' =
+     *  the lexicon, else a dictionary's mark): the lexicon's first. */
+    readingChoices(char, readings) {
+        const lexicon = new Set(this.lexiconReadings(char));
+        const bySource = new Map((this.entry?.dico?.readingSources?.(char) || []).map((x) => [x.reading, x.sources]));
+        return readings.map((reading, k) => {
+            const sources = [...(bySource.get(reading) || [])];
+            if (lexicon.has(reading) && !sources.includes('L')) sources.unshift('L');
+            return { reading, sources, k };
+        }).sort((a, b) => b.sources.includes('L') - a.sources.includes('L') || a.k - b.k);
+    }
+
+    sourceName(short) {
+        return this.entry?.dico?.sourceLabel ? this.entry.dico.sourceLabel(short) : (short === 'L' ? 'Lexique' : short);
+    }
+
     /** 'new-char' (absent from the lexicon), 'new-reading' (a reading it
      *  doesn't give that character) or ''. */
     charState(char, reading) {
@@ -489,8 +514,15 @@ class WordBoxes {
                 return `<span class="wb-box is-ambiguous" title="Lecture ambiguë : choisissez la bonne">`
                     + `<span class="wb-warn" aria-hidden="true">⚠</span>`
                     + `<span class="hanzi wb-char">${esc(u.char)}</span><span class="wb-ambig">`
-                    + u.reading.split('/').map((r) => `<button type="button" data-pin="${u.pos}" data-reading="${esc(r)}"`
-                        + ` aria-label="Lire ${esc(u.char)} ${esc(this.display(r))}">${esc(this.display(r))}</button>`).join('')
+                    + this.readingChoices(u.char, u.reading.split('/')).map(({ reading: r, sources }) => {
+                        const lex = sources.includes('L');
+                        const names = sources.map((x) => this.sourceName(x)).join(', ');
+                        return `<button type="button" data-pin="${u.pos}" data-reading="${esc(r)}" class="${lex ? 'is-lex' : 'is-dict'}"`
+                            + ` title="${esc(names ? `Source : ${names}` : '')}${lex ? '' : ' (absente du lexique)'}"`
+                            + ` aria-label="Lire ${esc(u.char)} ${esc(this.display(r))}${names ? `, ${esc(names)}` : ''}">${esc(this.display(r))}`
+                            + (sources.length ? `<span class="wb-src">${sources.map((x) => `<i class="src-bar" data-src="${esc(x)}"></i>`).join('')}</span>` : '')
+                            + '</button>';
+                    }).join('')
                     + '</span></span>';
             }
             const state = this.charState(u.char, u.reading);
