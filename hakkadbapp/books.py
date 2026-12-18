@@ -84,29 +84,41 @@ def mciver_weights():
 
 
 def mciver_marks():
-    """[(pdf page, syllable)]: the index's marks and the headers of the pages read, by page."""
-    marks = {int(p): s for p, s in mciver_index()["marks"]}
+    """[(pdf page, syllable, role)] by page: role "first" (top left of the page: its first
+    syllable), "last" (top right: its last one); a page read by the AI gives its header ("first")."""
+    marks = set()
+    for mark in mciver_index()["marks"]:
+        page, syllables = int(mark[0]), mark[1:]
+        marks.add((page, syllables[0].lower(), "first"))
+        marks.add((page, syllables[-1].lower(), "last"))
     for image, header in BookPage.objects.filter(book="mciver").exclude(header="").values_list("image", "header"):
-        marks[image] = header.lower()
-    return sorted(marks.items())
+        marks.add((image, header.lower(), "first"))
+    return sorted(marks, key=lambda m: (m[0], m[2] != "first"))
 
 
 def mciver_pages(syllable):
     """{"syllable", "first", "last", "exact"}: the pages where `syllable` should be.
-    exact = a page read or indexed carries it as header; otherwise estimated."""
+    exact = a page header carries it; otherwise estimated between the headers around it."""
     marks = mciver_marks()
     meta = mciver_index()["meta"]
     if not marks:
         return None
     key = mciver_key(syllable)
-    found = [p for p, s in marks if mciver_key(s) == key]
-    before = [(p, s) for p, s in marks if mciver_key(s) < key]
-    after = [(p, s) for p, s in marks if mciver_key(s) > key]
+    found = [(p, role) for p, s, role in marks if mciver_key(s) == key]
+    before = [(p, s) for p, s, _r in marks if mciver_key(s) < key]
+    after = [(p, s) for p, s, _r in marks if mciver_key(s) > key]
     if found:
-        # The header names the first syllable of the page: it can start on the page before.
-        first = max(before[-1][0] if before else found[0], found[0] - 1)
-        last = max(found)
-        return {"syllable": syllable, "first": first, "last": last, "exact": True}
+        lo, lo_role = min(found)
+        hi, hi_role = max(found, key=lambda f: (f[0], f[1] == "last"))
+        # First syllable of a page: it may have started on the page before; last one: it may go on.
+        first = lo - 1 if lo_role == "first" and not any(p == lo and r == "last" for p, r in found if p != lo) else lo
+        if before and before[-1][0] == lo:   # an earlier syllable at the top of the same page
+            first = lo
+        last = hi + 1 if hi_role == "last" or hi_role == "first" and not any(p == hi + 1 for p, _s in after) else hi
+        if after and after[0][0] == hi:      # a later syllable ends the same page
+            last = hi
+        top = meta.get("last", last)
+        return {"syllable": syllable, "first": max(meta.get("first", 1), first), "last": min(top, last), "exact": True}
     lo_page, lo_syl = before[-1] if before else (meta.get("first", 1), "")
     hi_page, hi_syl = after[0] if after else (meta.get("last", lo_page), None)
     # Between the two marks: the syllables of our index in the book's order, weighted by characters.
@@ -170,9 +182,7 @@ def expected_syllables(book, image):
         data = _rey()
         k = next((i for i, p in enumerate(data["pages"]) if p["image"] == image), None)
         return [s["syllable"] for s in data["syllables"] if k is not None and any(a <= k <= b for a, b in s["ranges"])]
-    marks = mciver_marks()
-    near = [s for p, s in marks if image - 1 <= p <= image + 1]
-    return near
+    return list(dict.fromkeys(s for p, s, _r in mciver_marks() if image - 1 <= p <= image + 1))
 
 
 def page_json(book, image, row=None):

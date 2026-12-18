@@ -1,3 +1,97 @@
-{"meta": {"title": "D. MacIver, A Chinese-English Dictionary, Hakka-Dialect (scan Wikimedia Commons)", "first": 1, "last": 1161, "offset": 15, "count": 1161,
- "note": "Repères : syllabe de l'en-tête de quelques pages du PDF, relevés à la main sur les vignettes."},
- "marks": [[62, "chhon"]]}
+{
+"meta": {
+"title": "D. MacIver, A Chinese-English Dictionary, Hakka-Dialect (scan Wikimedia Commons)",
+"first": 1,
+"last": 1161,
+"offset": 15,
+"count": 1161,
+"note": "Repères : [page du PDF, syllabe en haut à gauche (première de la page), syllabe en haut à droite (dernière)], relevés à la main sur les vignettes (une page sur 10)."
+},
+"marks": [
+[
+40,
+"chi",
+"chhi"
+],
+[
+50,
+"chin",
+"chhin"
+],
+[
+60,
+"chhok",
+"chon"
+],
+[
+62,
+"chhon",
+"chhon"
+],
+[
+70,
+"chu",
+"chu"
+],
+[
+80,
+"chhun",
+"chhun"
+],
+[
+90,
+"chut",
+"chut"
+],
+[
+100,
+"fan",
+"fan"
+],
+[
+110,
+"fit",
+"fo"
+],
+[
+120,
+"fu",
+"fu"
+],
+[
+130,
+"fu",
+"fui"
+],
+[
+140,
+"fun",
+"fun"
+],
+[
+150,
+"fut",
+"fut"
+],
+[
+160,
+"han",
+"hang"
+],
+[
+170,
+"hau",
+"he"
+],
+[
+180,
+"hi",
+"hi"
+],
+[
+190,
+"him",
+"hin"
+]
+]
+}

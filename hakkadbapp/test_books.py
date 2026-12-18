@@ -24,7 +24,7 @@ class McIverIndexTest(TestCase):
         self.assertEqual(sorted(["chhon", "chong", "chon", "cha"], key=books.mciver_key), ["cha", "chon", "chhon", "chong"])
 
     def test_pages(self):
-        self.assertEqual(books.mciver_pages("chhon"), {"syllable": "chhon", "first": 39, "last": 40, "exact": True})
+        self.assertEqual(books.mciver_pages("chhon"), {"syllable": "chhon", "first": 39, "last": 41, "exact": True})
         chon = books.mciver_pages("chon")
         self.assertFalse(chon["exact"])
         self.assertTrue(10 <= chon["first"] <= chon["last"] <= 40)
