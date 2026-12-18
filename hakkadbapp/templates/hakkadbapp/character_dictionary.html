@@ -180,6 +180,9 @@
   .mh-note summary { cursor: pointer; color: #8C8478; }
   .mh-note p { margin: 0.2rem 0 0; white-space: pre-line; }
   .mh-note-zh { color: #8C8478; }
+  .wk-dialect { font-size: 0.66rem; font-weight: 700; color: #0369a1; text-transform: uppercase; letter-spacing: 0.03em; }
+  .wk-others { margin: 0.2rem 0 0; display: flex; flex-wrap: wrap; gap: 0.3rem; font-size: 0.8rem; color: #544D45; }
+  .wk-other { padding: 0 0.4rem; border-radius: 0.35rem; background: #e0f2fe; color: #075985; }
   .mh-row { margin: 0.3rem 0 0; font-size: 0.66rem; color: #A8A094; text-align: right; }
   /* hakkadictionary.com: its source, always shown with its content */
   .hd-credit { margin: 0.6rem 0 0; padding-top: 0.45rem; border-top: 1px dashed #E8DFD2; font-size: 0.75rem; color: #6E655C; }
@@ -253,9 +256,10 @@
     <a href="#lectures" role="tab" data-sxtab="lectures">📖 Table</a>
     <a href="#correspondances" role="tab" data-sxtab="correspondances">🔀 Correspondances</a>
   </nav>
-  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, {% if user.is_authenticated %}6{% else %}4{% endif %} sources hakka (avec leurs pages), en cantonais et en mandarin.
+  <p class="text-sm text-gray-700" data-sxpanel-note="lectures">Lectures de chaque caractère dans le lexique, {% if user.is_authenticated %}7{% else %}5{% endif %} sources hakka (avec leurs pages), en cantonais et en mandarin.
     {% if user.is_authenticated %}Colonne « Bao'an » : 客家話大辭典 de 陳志明, source <a class="underline" href="https://www.hakkadictionary.com/zh-tw/hakkadict/" target="_blank" rel="noopener">hakkadictionary.com</a>.
     Colonne « 梅惠 » : 梅惠客家話詞表 (Meizhou–Huizhou Hakka Wordlist), lectures tirées de ses mots.{% else %}Les lectures Bao'an (hakkadictionary.com) et 梅惠 (梅惠客家話詞表) sont réservées aux membres connectés.{% endif %}
+    Colonne « Wiktionary » : lectures de Meixian des entrées du <a class="underline" href="https://en.wiktionary.org/" target="_blank" rel="noopener">Wiktionnaire anglais</a> (licence CC BY-SA 4.0).
     Hors lexique : lecture Wenfa déduite des <a class="underline font-semibold" href="#correspondances">correspondances</a>.</p>
   <!-- 🔎 Rechercher (dict_lookups.js): one box for everything -- a character (its readings in every
        source, Rey, hakkadictionary.com), a word (its characters, the sources online), a reading or an

@@ -57,6 +57,9 @@ SOURCES = [
     # 梅惠客家話詞表: the readings of its words, character by character (build_dict_index).
     {"id": "meihui", "label": "梅惠", "system": "meihui", "file": "meihui_prons.json", "scan": False,
      "credit": "梅惠客家話詞表"},
+    # Wiktionary (CC BY-SA 4.0): the Meixian readings of its entries, character by character.
+    {"id": "wiktionary", "label": "Wiktionary", "system": "meihui", "file": "wiktionary_prons.json", "scan": False,
+     "credit": "Wiktionary"},
     # Filled as the pages of Rey's dictionary are read (rey.py, ReyPage in the database).
     {"id": "rey", "label": "Rey 1926", "system": None, "db": True, "scan": True},
     {"id": "cantonese", "label": "Cantonais", "system": None},
@@ -399,6 +402,15 @@ SOURCE_INFO = [
                      "Pages : numéro de ligne du fichier.",
      "credit": "Cité à titre de référence, avec sa source ; licence du jeu de données à vérifier. Réservé aux membres connectés.",
      "scan": False},
+    {"id": "wiktionary", "short": "Wiktionary", "sub": "Meixian",
+     "full": "Wiktionary (Wiktionnaire anglais, en.wiktionary.org), entrées chinoises avec une prononciation hakka",
+     "origin": "Extraction Wiktextract (kaikki.org) : les entrées qui donnent une lecture hakka. Les lectures d'un caractère "
+               "viennent des entrées (caractères et mots) où caractères et syllabes se correspondent un à un. Hakka de Meixian : "
+               "un autre accent que celui de Tahiti.",
+     "romanization": "Romanisation du Guangdong (pinyin hakka de Meixian, comme le 梅惠) : -b, -d, -g pour -p, -t, -k ; "
+                     "tons 1 à 6. Pages : numéro de l'entrée.",
+     "credit": "Contributeurs du Wiktionnaire anglais, licence CC BY-SA 4.0 : cité avec sa source et un lien vers chaque page.",
+     "url": "https://en.wiktionary.org/", "scan": False},
     {"id": "rey", "short": "Rey", "sub": "1926",
      "full": "Charles Rey, Dictionnaire chinois-français, dialecte hac-ka (1926)",
      "origin": "Pages lues par l'IA à la demande (onglet 📕 Rey 1926), une fois, puis gardées : la colonne se remplit au fil des "

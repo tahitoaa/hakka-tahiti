@@ -5,7 +5,8 @@ modes ("Dictionnaire Bao'an", "McIver" -- static/hakkadbapp/js/converter.js).
     python manage.py build_dict_index mciver       # one source
 
 Sources live in hakkadbapp/data/pronunciation/ (meihui: the CSV
-meihui_wordlist.csv, as downloaded) (git/vercel-ignored, so the
+meihui_wordlist.csv, as downloaded; wiktionary: wiktionary_hakka.jsonl, from
+manage.py fetch_wiktionary) (git/vercel-ignored, so the
 page can't load them in production). This writes only what the converter
 needs -- readable (hanzi, syllable, tone) triples -- to static files that do
 get deployed: hakkadbapp/static/hakkadbapp/data/<name>.json, rows of
@@ -129,6 +130,46 @@ def meihui_entries(words):
         "tones": {"1": "陰平", "2": "陽平", "3": "上聲", "4": "去聲", "5": "陰入", "6": "陽入"}}}
 
 
+# -- Wiktionary (Wiktextract, kaikki.org: manage.py fetch_wiktionary) --------
+# Meixian readings in Guangdong Romanization, the 梅惠 list's spelling (vug⁵):
+# superscript tones made digits, read with the "meihui" system. A character's
+# readings come from the entries whose characters and syllables line up.
+_SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def wiktionary_readings(text):
+    """"vug⁵, vu² / vug⁵ ka¹" -> ["vug5", "vu2", "vug5 ka1"]."""
+    return [r.strip() for r in re.split(r"[,/;]", text.translate(_SUPER).lower()) if r.strip()]
+
+
+def wiktionary_words(path):
+    """The entries of wiktionary_hakka.jsonl, in file order."""
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def wiktionary_entries(words):
+    entries = {}
+    for k, w in enumerate(words, 1):
+        chars = MEIHUI_HAN.findall(w["w"])
+        for sound in w["h"]:
+            if sound["s"] != "gd":
+                continue
+            for reading in wiktionary_readings(sound["p"]):
+                syllables = reading.split()
+                if not chars or len(chars) != len(syllables):
+                    continue
+                for char, syllable in zip(chars, syllables):
+                    m = MEIHUI_SYLLABLE.fullmatch(syllable)
+                    if m:
+                        entries[str(len(entries))] = {"hanzi": char, "syllable": m.group(1), "tone": m.group(2),
+                                                      "readable": True, "page": k, "order": len(entries)}
+    return {"entries": entries, "meta": {
+        "title": "Wiktionary (Wiktextract, kaikki.org) — prononciations hakka de Meixian", "author": "",
+        "romanization": "romanisation du Guangdong (pinyin hakka de Meixian), comme le 梅惠客家話詞表",
+        "tones": {"1": "陰平", "2": "陽平", "3": "上聲", "4": "去聲", "5": "陰入", "6": "陽入"}}}
+
+
 def book_readings(entry):
     """The book indexes (Chappell & Lamarre, Hakka Made Easy, Sung Him Tong):
     syllable and tone as the book writes them."""
@@ -172,7 +213,16 @@ SOURCES = {
         "private": True,
         "readings": book_readings,
     },
+    "wiktionary": {
+        # CC BY-SA 4.0: public, cited with its source (see wiktionary.py).
+        "file": "wiktionary_hakka.jsonl",
+        "target": "wiktionary_prons.json",
+        "words": "wiktionary_words.json",
+        "readings": book_readings,
+    },
 }
+# Sources read as a list of words (words file in private_data/, read by the server).
+WORD_SOURCES = {"meihui": (meihui_words, meihui_entries), "wiktionary": (wiktionary_words, wiktionary_entries)}
 
 
 class Command(BaseCommand):
@@ -194,8 +244,9 @@ class Command(BaseCommand):
         if not source.exists():
             raise CommandError(f"Fichier introuvable : {source}")
         if spec.get("words"):
-            words = meihui_words(source)
-            data = meihui_entries(words)
+            read, entries = WORD_SOURCES[name]
+            words = read(source)
+            data = entries(words)
             target = APP_DIR / "private_data" / spec["words"]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps({"meta": data["meta"], "words": words}, ensure_ascii=False,

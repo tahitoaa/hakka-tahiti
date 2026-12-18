@@ -212,6 +212,37 @@
             <p class="hd-credit">${esc(d.credit)}</p>`;
     }
 
+    /** 📘 Wiktionary: the entries with this character that give a Hakka reading -- Meixian
+     *  (≈ Wenfa beside it) and Sixian, the English glosses, a link to each page; CC BY-SA 4.0. */
+    const WK_SHOWN = 8;
+    function wkWord(w) {
+        const meixian = w.meixian.map((r) => `<span class="mh-read">${mhSup(r.p)}${r.wenfa
+            ? ` <span class="mh-wenfa" title="Lecture convertie en Wenfa (approchée)">Wenfa ≈ ${mhSup(r.wenfa)}</span>` : ''}</span>`).join(' ');
+        const others = w.others.map((o) => `<span class="wk-other" title="${esc(o.system)}">${esc(o.dialect)} : ${esc(o.p)}</span>`).join('');
+        return `<article class="mh-word">
+            <div class="mh-head"><span class="mh-form"><a class="hanzi mh-simp" href="${esc(w.url)}" target="_blank" rel="noopener"
+                title="Page Wiktionary de ce mot">${esc(w.simp || w.word)}</a>${w.trad ? `<span class="hanzi mh-trad" title="Traditionnel">${esc(w.trad)}</span>` : ''}
+              ${meixian ? `<span class="wk-dialect">Meixian</span>${meixian}` : ''}</span>
+              <span class="mh-kinds">${w.pos.map((p) => `<span class="mh-kind" title="${esc(p.en)}">${esc(p.fr)}</span>`).join('')}</span></div>
+            ${others ? `<p class="wk-others">${others}</p>` : ''}
+            ${w.glosses.length ? `<p class="mh-zh"><span class="mh-label">EN</span>${w.glosses.map((g) => `<span class="mh-sense" lang="en">${esc(g)}</span>`).join('')}</p>` : ''}
+            <p class="mh-row"><a class="underline" href="${esc(w.url)}" target="_blank" rel="noopener">en.wiktionary.org ↗</a></p>
+          </article>`;
+    }
+    function wkCard(d, ch) {
+        const ws = d.words || [];
+        return `<h3>📘 Wiktionary <small>prononciations hakka · ${ws.length} entrée${ws.length > 1 ? 's' : ''} avec <span class="hanzi">${esc(ch)}</span></small></h3>
+            <p class="mh-source"><b>© Source :</b> Wiktionary (<a class="underline" href="https://en.wiktionary.org/" target="_blank" rel="noopener">en.wiktionary.org</a>),
+              contributeurs du Wiktionnaire anglais, licence <a class="underline" href="${esc(d.licence_url)}" target="_blank" rel="noopener">${esc(d.licence)}</a>.
+              Hakka de Meixian (Chine) et de Sixian (Taïwan), d’autres accents que celui de Tahiti.
+              <b>Ne recopiez pas ces définitions dans le lexique : reformulez-les.</b></p>
+            ${ws.length ? `<div class="mh-list">${ws.slice(0, WK_SHOWN).map(wkWord).join('')}</div>`
+                : '<p class="qk-note">Aucune entrée Wiktionary avec une lecture hakka pour ce caractère.</p>'}
+            ${ws.length > WK_SHOWN ? `<details class="hd-more"><summary>+ ${ws.length - WK_SHOWN} autres entrées</summary>
+                <div class="mh-list">${ws.slice(WK_SHOWN).map(wkWord).join('')}</div></details>` : ''}
+            <p class="hd-credit">${esc(d.credit)}</p>`;
+    }
+
     function sourcesCard(ch, row) {
         if (!row) return `<p class="qk-note">« ${esc(ch)} » n’est dans aucune source.</p>`;
         const [, trad, wenfa, guess, mandarin, english, cantonese, hakka] = row;
@@ -383,9 +414,14 @@
                 ${hdCredit('')}</section>` : ''}
               ${signedIn() ? `<section class="qk-card qk-wide" id="qk-mh"><h3>📗 梅惠客家話詞表 <small>Meizhou–Huizhou · mots avec <span class="hanzi">${esc(simp)}</span></small></h3>
                 <p class="qk-note">Recherche…</p></section>` : ''}
+              <section class="qk-card qk-wide" id="qk-wk"><h3>📘 Wiktionary <small>prononciations hakka · <span class="hanzi">${esc(simp)}</span></small></h3>
+                <p class="qk-note">Recherche…</p></section>
               <section class="qk-card qk-wide" id="qk-rey"><h3>📕 Rey 1926 <small>pages des syllabes de ses lectures</small></h3>
                 ${canEdit() ? '<p class="qk-note">Recherche…</p>' : '<p class="qk-note">Connectez-vous pour chercher dans Rey.</p>'}</section>
             </div>`;
+        request(`/api/wiktionary?q=${encodeURIComponent(simp)}`)
+            .then((d) => { if (seq === qk.seq && $('qk-wk')) $('qk-wk').innerHTML = wkCard(d, simp); })
+            .catch((err) => { if (seq === qk.seq && $('qk-wk')) $('qk-wk').querySelector('.qk-note').textContent = `Échec : ${err.message}`; });
         if (signedIn()) {
             request(`/api/meihui?q=${encodeURIComponent(simp)}`)
                 .then((d) => { if (seq === qk.seq && $('qk-mh')) $('qk-mh').innerHTML = mhCard(d, simp); })

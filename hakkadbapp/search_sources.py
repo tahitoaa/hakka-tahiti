@@ -332,6 +332,9 @@ def search(text, user):
         from . import meihui
         sections.append(("meihui", "梅惠客家話詞表 (Meizhou–Huizhou)", meihui.search_items(query["text"]),
                          meihui.CREDIT + " Un autre accent que celui de Tahiti ; sens en mandarin."))
+    from . import wiktionary
+    sections.append(("wiktionary", "Wiktionary (prononciations hakka)", wiktionary.search_items(query["text"]),
+                     wiktionary.CREDIT + " Lectures de Meixian (Chine) et de Sixian (Taïwan) : d'autres accents que celui de Tahiti ; sens en anglais."))
     if user.is_authenticated:
         sections.append(("transcriptions", "Transcriptions publiées", search_transcripts(query), ""))
     if editor:
