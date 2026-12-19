@@ -533,6 +533,82 @@ def additions_occurrences(request):
     hanzi = request.GET.get("hanzi", "")[:40]
     return JsonResponse({"hanzi": hanzi, **occurrences(hanzi)}, json_dumps_params={"ensure_ascii": False})
 
+# ---- Le sens des mots d'une expression (diaporama) ------------------------------------------
+
+_SENSE_INDEX = {"at": 0, "index": None}
+SENSE_TTL = 300
+
+
+_SUPERSCRIPTS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+
+
+def _reading_key(pinyin):
+    """« wuk⁵ ka¹ », « wuk5ka1 » -> « wuk5ka1 » : les lectures comparées sans espaces ni exposants."""
+    return re.sub(r"[\s'’_-]", "", (pinyin or "").lower().translate(_SUPERSCRIPTS))
+
+
+def _sense_index():
+    """{caractères simplifiés: [{pinyin, french, english}]} : les mots du
+    lexique, relus toutes les 5 minutes au plus."""
+    import time
+
+    from .assistant import _norm, _word_rows
+
+    if _SENSE_INDEX["index"] is None or time.time() - _SENSE_INDEX["at"] > SENSE_TTL:
+        index = {}
+        for w, hanzi, pinyin in _word_rows():
+            index.setdefault(_norm(hanzi), []).append(
+                {"pinyin": pinyin.translate(_SUPERSCRIPTS), "french": w.french or "", "english": w.english or "", "from": "lexique"})
+        _SENSE_INDEX.update(at=time.time(), index=index)
+    return _SENSE_INDEX["index"]
+
+
+def word_senses(words):
+    """Pour chaque mot {hanzi, pinyin} d'un maillage : tous les sens connus de
+    ces caractères (le lexique, puis les mots ajoutés non rejetés), chacun
+    marqué `same` quand sa lecture est celle du maillage -- les homonymes
+    (mêmes caractères, autre lecture ou autre sens) restent à côté pour
+    vérifier le découpage."""
+    from .assistant import _norm
+
+    index = _sense_index()
+    keys = {_norm(w["hanzi"]) for w in words}
+    added = {}
+    for a in (LexiconAddition.objects.filter(kind=LexiconAddition.KIND_WORD)
+              .exclude(status=LexiconAddition.STATUS_REJECTED).only("id", "hanzi", "pinyin", "french", "english", "status")):
+        k = _norm("".join(a.hanzi.split()))
+        if k in keys:
+            added.setdefault(k, []).append({"pinyin": a.pinyin, "french": a.french, "english": a.english,
+                                            "from": "ajout", "status": a.status, "id": a.id})
+    out = []
+    for w in words:
+        k = _norm(w["hanzi"])
+        reading = _reading_key(w["pinyin"])
+        senses = [{**s, "same": bool(reading) and _reading_key(s["pinyin"]) == reading}
+                  for s in index.get(k, []) + added.get(k, [])]
+        senses.sort(key=lambda s: (not s["same"], s["from"] != "lexique"))
+        out.append({"hanzi": w["hanzi"], "pinyin": w["pinyin"], "senses": senses})
+    return out
+
+
+MAX_SENSE_WORDS = 80
+
+
+@require_POST
+@editor_required
+def additions_word_senses(request):
+    """{words: [{hanzi, pinyin}]} -> {words: [{hanzi, pinyin, senses}]} (word_senses)."""
+    payload, error = _read_json(request)
+    if error:
+        return error
+    words = payload.get("words") if isinstance(payload, dict) else None
+    if not isinstance(words, list) or len(words) > MAX_SENSE_WORDS or not all(
+            isinstance(w, dict) and isinstance(w.get("hanzi"), str) and isinstance(w.get("pinyin", ""), str) for w in words):
+        return JsonResponse({"error": "Liste de mots invalide."}, status=400)
+    words = [{"hanzi": w["hanzi"].strip()[:20], "pinyin": w.get("pinyin", "").strip()[:60]} for w in words if w["hanzi"].strip()]
+    return JsonResponse({"words": word_senses(words)}, json_dumps_params={"ensure_ascii": False})
+
+
 # Decided additions: only a validator may delete them.
 DECIDED_STATUSES = (LexiconAddition.STATUS_VALIDATED, LexiconAddition.STATUS_REJECTED)
 

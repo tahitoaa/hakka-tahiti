@@ -90,3 +90,22 @@ class ReopenOnEditTest(TestCase):
         self.addition.refresh_from_db()
         self.assertEqual((self.addition.status, Visa.objects.count()), ("review", 0))
         self.assertIn("visas retirés", data["warning"])
+
+
+class WordSensesTest(TestCase):
+    """Le diaporama : le français de chaque mot du maillage, et ses homonymes."""
+
+    def test_senses_with_same_reading_first(self):
+        from .additions import _SENSE_INDEX
+
+        _SENSE_INDEX["index"] = {"行": [{"pinyin": "hang2", "french": "marcher", "english": "walk", "from": "lexique"},
+                                       {"pinyin": "hong2", "french": "rangée", "english": "row", "from": "lexique"}]}
+        _SENSE_INDEX["at"] = 9e18
+        LexiconAddition.objects.create(kind="word", status="review", hanzi="行", pinyin="hong2", french="banque")
+        LexiconAddition.objects.create(kind="word", status="rejected", hanzi="行", pinyin="hang2", french="non")
+        self.client.force_login(User.objects.create_user("ed"))
+        r = self.client.post("/api/ajouts/sens-des-mots", json.dumps({"words": [{"hanzi": "行", "pinyin": "hong2"}]}),
+                             content_type="application/json")
+        senses = r.json()["words"][0]["senses"]
+        self.assertEqual([(s["french"], s["same"]) for s in senses], [("rangée", True), ("banque", True), ("marcher", False)])
+        _SENSE_INDEX["index"] = None
