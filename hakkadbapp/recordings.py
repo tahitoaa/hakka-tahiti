@@ -194,13 +194,26 @@ def auto_status(x, items=None):
     return status
 
 
+def _ranges(value, limit=2000):
+    """[[début, fin], …] en secondes, triés, arrondis au millième ; None si invalide."""
+    if not isinstance(value, list) or len(value) > limit:
+        return None
+    kept = []
+    for r in value:
+        start, end = (_number(r[0], float), _number(r[1], float)) if isinstance(r, (list, tuple)) and len(r) == 2 else (None, None)
+        if start is None or end is None or end <= start:
+            return None
+        kept.append([round(start, 3), round(end, 3)])
+    return sorted(kept)
+
+
 def _session_json(x, user=None):
     items = sorted(x.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
     auto_status(x, items)
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
-            "ignored": x.cut_ignored or [],
+            "ignored": x.cut_ignored or [], "muted": x.cut_muted or [],
             "processed_by": _name(x.processed_by), "processed_at": x.processed_at.isoformat() if x.processed_at else None,
             "items": [{"kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
                        "french": r.french, "at": r.recorded_at.isoformat(),
@@ -363,6 +376,7 @@ def api_session(request, session_id):
             _drop_audio(previous)
             session.items.update(cut_start=None, cut_end=None)     # la découpe valait pour l'ancien audio
             session.cut_ignored = []
+            session.cut_muted = []
     if "ignored" in data:
         # {ignored: [[début, fin], …]} : les sons ratés, ignorés à la découpe.
         ranges = data["ignored"] if isinstance(data["ignored"], list) else None
@@ -375,6 +389,12 @@ def api_session(request, session_id):
                 return JsonResponse({"error": "Sons ignorés invalides."}, status=400)
             kept.append([round(start, 3), round(end, 3)])
         session.cut_ignored = sorted(kept)
+    if "muted" in data:
+        # {muted: [[début, fin], …]} : les morceaux muets, sautés dans les fichiers des mots.
+        kept = _ranges(data["muted"])
+        if kept is None:
+            return JsonResponse({"error": "Morceaux muets invalides."}, status=400)
+        session.cut_muted = kept
     if "cuts" in data:
         # {cuts: {"word|x.wav": [début, fin] | null}} : la découpe faite en
         # ligne, en secondes dans l'enregistrement de la séance.

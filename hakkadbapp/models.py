@@ -853,6 +853,10 @@ class RecordingSession(models.Model):
     # ✂ Découper : les sons ratés de cet audio, ignorés ([[début, fin], …] en
     # secondes), pour qu'aucun mot ne les reprenne plus tard.
     cut_ignored = models.JSONField(default=list, blank=True)
+    # ✂ Découper : les morceaux rendus muets ([[début, fin], …]) -- une toux,
+    # un bruit dans un mot : les fichiers des mots les sautent, l'audio
+    # entier, lui, ne change pas.
+    cut_muted = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ["-recorded_on", "-id"]
