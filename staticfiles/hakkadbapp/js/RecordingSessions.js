@@ -2,7 +2,7 @@
  * en ligne (✂ Découper, AudioCutter.js) ou dans Audacity, puis traitées : leur liste dans l'ordre de la prise (les noms
  * des étiquettes), l'export des noms, les .wav joints (un par élément, ou
  * l'enregistrement de la séance), le zip, l'ordre, insérer / retirer un
- * élément, « Marquer traitée », supprimer la déclaration.
+ * élément, supprimer la déclaration ; « traitée » d'elle-même quand chaque élément a son .wav.
  *
  *   RecordingSessions.mount(root, store)
  * `root` reçoit les boutons À traiter / Traitées / Toutes et la liste ;
@@ -20,8 +20,16 @@ class RecordingSessions {
     /** {prises, items} : combien de prises à cet état ('' : toutes), et combien
      *  d'éléments elles contiennent. */
     static totals(sessions, status = '') {
-        const of = sessions.filter((x) => !status || x.status === status);
+        const of = sessions.filter((x) => !status || RecordingSessions.status(x) === status);
         return { prises: of.length, items: of.reduce((n, x) => n + (x.items || []).length, 0) };
+    }
+
+    /** L'état d'une prise, automatique : « traitée » quand chacun de ses éléments
+     *  a son fichier audio (les « enregistrés »), sinon « à traiter »
+     *  (recordings.auto_status, le même critère côté serveur). */
+    static status(x) {
+        const items = x.items || [];
+        return items.length && items.every((it) => it.audio) ? 'processed' : 'to_process';
     }
 
     /** « 2 prises · 35 éléments ». */
@@ -277,9 +285,7 @@ class RecordingSessions {
             }
             if (failed.length) { alert(`Envoi raté :\n${failed.join('\n')}`); return; }
             setState(`${todo.length} fichier${todo.length > 1 ? 's' : ''} créé${todo.length > 1 ? 's' : ''}`);
-            if (x.status !== 'processed' && !missing && confirm('Tous les fichiers sont créés. Marquer la prise « traitée » ?')) {
-                try { await store.updateSession(x.id, { status: 'processed' }); close(); } catch (err) { alert(`Échec : ${err.message}`); }
-            }
+            if (!missing) setState('Tous les fichiers sont créés : la prise est traitée.');
         });
     }
 
@@ -333,7 +339,7 @@ class RecordingSessions {
   }
   const label = (c) => `${c.filename} · ${c.hanzi}${c.pinyin ? ` · ${c.pinyin}` : ''}`;
   function card(x) {
-    const processed = x.status === 'processed';
+    const processed = RecordingSessions.status(x) === 'processed';
     const last = x.items.length - 1;
     const rows = x.items.map((it, n) => `<tr data-key="${esc(itemKey(it))}">
         <td class="rec-n">${String(n + 1).padStart(Math.max(2, String(x.items.length).length), '0')}</td>
@@ -351,7 +357,7 @@ class RecordingSessions {
         <span class="rec-session-state${processed ? ' is-processed' : ''}">${processed ? '✓ traitée' : 'à traiter'}</span>
         ${RecordingSessions.audioBadges(x)}
         <span class="rec-session-meta">${x.items.length} fichier${x.items.length > 1 ? 's' : ''}${x.by ? ` · déclarée par ${esc(x.by)}` : ''}${
-          processed && x.processed_at ? ` · traitée le ${esc(when(x.processed_at))}${x.processed_by ? ` par ${esc(x.processed_by)}` : ''}` : ''}</span></summary>
+          processed && x.processed_at ? ` · traitée le ${esc(when(x.processed_at))}` : ''}</span></summary>
       ${x.notes ? `<p class="rec-session-notes">${esc(x.notes)}</p>` : ''}
       ${x.audio ? `<p class="rec-session-audio">🎧 Enregistrement de la séance : <b>${esc(x.audio.name || 'audio.wav')}</b>${
         x.audio.seconds ? ` · ${esc(duration(x.audio.seconds))}` : ''}${x.audio.size ? ` · ${esc(bytes(x.audio.size))}` : ''}
@@ -366,14 +372,6 @@ class RecordingSessions {
         <span class="rec-drop-hint">ou glissez-déposez les .wav sur la prise</span>
         <button type="button" class="rec-export-btn" data-names title="Un nom par ligne, dans l'ordre de la prise, sans numéro ni .wav : les étiquettes à poser dans Audacity">⤓ Noms (Audacity)</button>
         ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav des éléments, nommés pour la plateforme, et la liste des noms dans l'ordre">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
-        ${(() => {
-          // Traitée seulement quand chaque élément a son fichier audio (recordings.api_session le vérifie aussi).
-          const missing = x.items.filter((it) => !it.audio).length;
-          const blocked = !processed && (missing > 0 || !x.items.length);
-          return `<button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}"${blocked ? ' disabled' : ''}
-            title="${blocked ? esc(x.items.length ? `${missing} élément${missing > 1 ? 's' : ''} sans fichier audio : découpez l'enregistrement ou joignez les .wav` : 'Prise vide') : ''}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>${
-            blocked && x.items.length ? `<span class="rec-drop-hint">${x.items.length > 1 ? `Traitée quand les ${x.items.length} éléments auront leur .wav (encore ${missing}).` : 'Traitée quand l’élément aura son .wav.'}</span>` : ''}`;
-        })()}
         <button type="button" class="rec-export-btn" data-delete title="Les éléments redeviennent « à déclarer » dans « Enregistrés »">Supprimer la déclaration</button>
       </div>
       <form class="rec-insert" data-insert>
@@ -398,7 +396,7 @@ class RecordingSessions {
       b.title = RecordingSessions.totalsText(t);
     });
     root.querySelector('[data-sessions-total]').textContent = RecordingSessions.totalsText(RecordingSessions.totals(all, pick));
-    const shown = all.filter((x) => !pick || x.status === pick);
+    const shown = all.filter((x) => !pick || RecordingSessions.status(x) === pick);
     box.innerHTML = shown.length ? shown.map(card).join('')
       : `<p class="rec-empty">${pick === 'to_process' ? 'Aucune prise à traiter.' : pick === 'processed' ? 'Aucune prise traitée.' : 'Aucune prise déclarée.'}
          Déclarez-en une depuis l'étape « Prise ».</p>`;
@@ -475,8 +473,7 @@ class RecordingSessions {
       if (from < 0 || to < 0 || to >= keys.length) return;
       [keys[from], keys[to]] = [keys[to], keys[from]];
       payload = { order: keys };
-    } else if (b.dataset.status) payload = { status: b.dataset.status };
-    else if (b.dataset.remove) payload = { remove: b.dataset.remove };
+    } else if (b.dataset.remove) payload = { remove: b.dataset.remove };
     else if (b.hasAttribute('data-delete')) {
       if (!confirm(`Supprimer la déclaration de la prise du ${day(x.recorded_on)} ? Ses ${x.items.length} éléments redeviennent « à déclarer ».`)) return;
       payload = { action: 'delete' };

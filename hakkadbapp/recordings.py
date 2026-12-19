@@ -179,8 +179,24 @@ def _recorded_json(r, user=None):
             "hanzi": r.hanzi, "pinyin": r.pinyin, "french": r.french, "session": r.session_id, **_audio_fields(r, user)}
 
 
+def auto_status(x, items=None):
+    """L'état d'une prise, automatique : « traitée » quand chacun de ses
+    éléments a son fichier audio (les « enregistrés »), sinon « à traiter ».
+    Enregistré quand il change (avec la date du passage à « traitée »)."""
+    items = list(x.items.all()) if items is None else items
+    done = bool(items) and all(r.audios.all() for r in items)
+    status = RecordingSession.STATUS_PROCESSED if done else RecordingSession.STATUS_TO_PROCESS
+    if status != x.status:
+        x.status = status
+        x.processed_at = timezone.now() if done else None
+        x.processed_by = None
+        RecordingSession.objects.filter(id=x.id).update(status=status, processed_at=x.processed_at, processed_by=None)
+    return status
+
+
 def _session_json(x, user=None):
     items = sorted(x.items.all(), key=lambda r: (r.position, r.recorded_at, r.id))
+    auto_status(x, items)
     return {"id": x.id, "recorded_on": x.recorded_on.isoformat(), "label": x.label, "notes": x.notes,
             "status": x.status, "by": _name(x.created_by), "created_at": x.created_at.isoformat(),
             "audio": {"name": x.audio_name, "size": x.audio_size, "seconds": x.audio_seconds} if x.audio_path else None,
@@ -285,7 +301,7 @@ def api_sessions(request):
 
 @require_POST
 def api_session(request, session_id):
-    """POST {status: to_process|processed} (traitée ou de nouveau à traiter),
+    """POST (l'état, lui, est automatique : auto_status)
     {label, notes}, {remove: "word|wuk5ka1.wav"} (un élément retiré de la
     prise : de nouveau à déclarer), {order: ["word|…", …]} (réordonnée),
     {add: {kind, filename, hanzi, pinyin, french}, at: n} (un élément inséré
@@ -378,23 +394,9 @@ def api_session(request, session_id):
             r.cut_start, r.cut_end = start, end
             r.save(update_fields=["cut_start", "cut_end"])
     if "status" in data:
-        status = data["status"]
-        if status not in dict(RecordingSession.STATUS_CHOICES):
-            return JsonResponse({"error": "État invalide."}, status=400)
-        if status == RecordingSession.STATUS_PROCESSED and session.status != status:
-            # Traitée : chaque élément a son fichier audio (découpé ou joint).
-            items = list(session.items.all())
-            missing = [r.filename for r in items if not r.audios.exists()]
-            if not items:
-                return JsonResponse({"error": "Une prise vide ne peut pas être traitée."}, status=400)
-            if missing:
-                more = f" (et {len(missing) - 5} autres)" if len(missing) > 5 else ""
-                return JsonResponse({"error": f"Pas encore traitée : {len(missing)} élément(s) sans fichier audio — "
-                                              f"{', '.join(missing[:5])}{more}."}, status=400)
-        session.status = status
-        done = status == RecordingSession.STATUS_PROCESSED
-        session.processed_by = request.user if done else None
-        session.processed_at = timezone.now() if done else None
+        # Plus de « Marquer traitée » : l'état suit les fichiers audio (auto_status).
+        return JsonResponse({"error": "L'état d'une prise est automatique : traitée quand chaque élément a son fichier audio."},
+                            status=400)
     for field, limit in (("label", 200), ("notes", 2000)):
         if field in data:
             setattr(session, field, str(data[field] or "").strip()[:limit])

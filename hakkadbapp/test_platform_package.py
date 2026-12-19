@@ -203,14 +203,16 @@ class RecordingsPackageTest(TestCase):
         post(f"/api/a-enregistrer/prises/{s2['id']}", {"action": "delete"})
         RecordedItem.objects.filter(filename__in=["c.wav", "d.wav"]).delete()
         post(url, {"order": ["word|a.wav", "word|b.wav"]})
-        # Traitée seulement quand chaque élément a son fichier audio.
-        refused = post(url, {"status": "processed"})
-        self.assertEqual(refused.status_code, 400)
-        self.assertIn("a.wav", refused.json()["error"])
-        for r in RecordedItem.objects.filter(filename__in=["a.wav", "b.wav"]):
-            RecordedAudio.objects.create(item=r, path=f"audio/{r.filename}")
-        done = post(url, {"status": "processed"}).json()["session"]
-        self.assertEqual((done["status"], done["processed_by"]), ("processed", "lecteur"))
+        # L'état est automatique : traitée quand chaque élément a son fichier audio.
+        self.assertEqual(post(url, {"status": "processed"}).status_code, 400)
+        a, b = (RecordedItem.objects.get(filename=f) for f in ("a.wav", "b.wav"))
+        RecordedAudio.objects.create(item=a, path="audio/a.wav")
+        self.assertEqual(post(url, {"label": "matin"}).json()["session"]["status"], "to_process")
+        RecordedAudio.objects.create(item=b, path="audio/b.wav")
+        done = post(url, {"label": "matin"}).json()["session"]
+        self.assertEqual(done["status"], "processed")
+        self.assertTrue(done["processed_at"])
+        self.assertEqual(RecordingSession.objects.get(id=s["id"]).status, "processed")
         self.assertEqual([i["filename"] for i in post(url, {"remove": "word|a.wav"}).json()["session"]["items"]], ["b.wav"])
         self.assertEqual(post(url, {"action": "delete"}).json()["session"], None)
         self.assertFalse(RecordingSession.objects.exists())
