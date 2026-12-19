@@ -83,6 +83,14 @@
   .ac-tools .rec-declare-btn:disabled { opacity: 0.4; }
   .ac-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.45rem 1rem; border-bottom: 1px solid #F0E8DC; background: #FBF6EE; font-size: 0.8rem; }
   .ac-actions > span { font-weight: 700; color: #544D45; }
+  .ac-sel { background: #FEFCE8; }
+  .ac-mode { display: inline-flex; }
+  .ac-mode .rec-undo { border-radius: 0; }
+  .ac-mode .rec-undo:first-child { border-radius: 0.4rem 0 0 0.4rem; }
+  .ac-mode .rec-undo:last-child { border-radius: 0 0.4rem 0.4rem 0; margin-left: -1px; }
+  .ac-mode .rec-undo[aria-pressed="true"] { background: #261F1C; color: #fff; border-color: #261F1C; }
+  .ac-sel .rec-undo:disabled { opacity: 0.4; }
+  .ac-actions > span.ac-sel-info, .ac-actions > span.ac-mode { font-weight: 400; color: #6E655C; font-variant-numeric: tabular-nums; }
   .ac-none { padding: 1.5rem; text-align: center; color: #6E655C; cursor: default !important; }
   .ac-main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(14rem, 22rem) 1fr; }
   .ac-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; border-right: 1px solid #F0E8DC; }

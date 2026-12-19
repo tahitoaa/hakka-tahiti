@@ -116,6 +116,16 @@ class RecordingSessions {
             <button type="button" class="rec-export-btn" data-ac-save>💾 Enregistrer la découpe</button>
             <button type="button" class="rec-declare-btn" data-ac-files title="Un .wav par élément découpé, envoyé comme votre version (remplace votre version précédente)">✂ Créer les fichiers des mots</button>
           </div>
+          <div class="ac-actions ac-sel" role="group" aria-label="Sélection">
+            <span>Glisser dans le zoom pour :</span>
+            <span class="ac-mode" role="radiogroup"><button type="button" class="rec-undo" data-ac-mode="cut" aria-pressed="true" title="Poser ou ajuster les bornes du mot choisi">↔ Bornes du mot</button><button
+              type="button" class="rec-undo" data-ac-mode="select" aria-pressed="false" title="Sélectionner un morceau de son (aussi : Alt + glisser)">▭ Sélectionner</button></span>
+            <button type="button" class="rec-undo" data-ac-sel-play disabled title="Écouter la sélection telle quelle (touche L)">▶ Lire la sélection</button>
+            <button type="button" class="rec-undo" data-ac-mute disabled title="Le morceau sélectionné est sauté dans le fichier du mot (toux, bruit…) ; l'audio affiché ne change pas (touche M)">🔇 Ignorer la sélection</button>
+            <button type="button" class="rec-undo" data-ac-unmute disabled title="Ce qui est muet dans la sélection redevient audible (un clic dans un morceau muet le sélectionne)">🔈 Rétablir</button>
+            <button type="button" class="rec-undo" data-ac-undo disabled title="Revenir en arrière sur le dernier morceau rendu muet ou rétabli (Ctrl+Z)">↶ Annuler</button>
+            <span class="ac-sel-info" data-ac-sel-info></span>
+          </div>
           <div class="ac-actions" role="group" aria-label="Le mot choisi"><span>Mot choisi :</span>
             <button type="button" class="rec-undo" data-ac-ignore title="Ce son est raté (ou en trop) : il est ignoré, le mot prend le son suivant et la suite se décale (touche I)">🚫 Son raté : prendre le suivant</button>
             <button type="button" class="rec-undo" data-ac-reflow title="Les bornes de ce mot sont justes : les mots suivants reprennent les sons qui viennent après (touche R)">↧ Reprendre la suite après ce mot</button>
@@ -131,6 +141,7 @@ class RecordingSessions {
           <div class="ac-main"><ol class="ac-list" data-ac-list></ol><div class="ac-view" data-ac-view><p class="ac-loading">Chargement de l'audio…</p></div></div>
           <p class="ac-help">Choisir un élément dans la liste ou sur l'onde ·
             <kbd>Espace</kbd> écouter · <kbd>↑</kbd><kbd>↓</kbd> élément précédent / suivant ·
+            <kbd>Alt</kbd>+glisser ou « ▭ Sélectionner » : une sélection · <kbd>L</kbd> la lire · <kbd>M</kbd> l'ignorer (muette) · <kbd>Ctrl</kbd>+<kbd>Z</kbd> annuler ·
             <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin ±20 ms · <kbd>I</kbd> son raté · <kbd>R</kbd> reprendre la suite · <kbd>Suppr</kbd> effacer les bornes ·
             glisser une borne orange pour l'ajuster, ou ailleurs dans le zoom pour en poser de nouvelles.</p>`;
         document.body.appendChild(dlg);
@@ -219,6 +230,31 @@ class RecordingSessions {
         if (saved) found = AudioCutter.detect(env, { sensitivity: Number($('[data-ac-sens]').value) / 100 });
         cutter.found = found;
         cutter.ignored = (x.ignored || []).map(([start, end]) => ({ start, end }));     // gardés avec la prise
+        cutter.muted = (x.muted || []).map(([start, end]) => ({ start, end }));
+        // La sélection : la lire, la rendre muette (sautée dans les fichiers des mots), la rétablir, annuler.
+        const selButtons = () => {
+            const sel = cutter.selection;
+            $('[data-ac-sel-play]').disabled = !sel;
+            $('[data-ac-mute]').disabled = !sel;
+            $('[data-ac-unmute]').disabled = !sel || !cutter.muted.some((m) => m.start < sel.end && m.end > sel.start);
+            $('[data-ac-undo]').disabled = !cutter.history.length;
+            const total = cutter.muted.reduce((n, m) => n + m.end - m.start, 0);
+            $('[data-ac-sel-info]').textContent = [sel ? `Sélection ${AudioCutter.time(sel.start)} → ${AudioCutter.time(sel.end)} (${(sel.end - sel.start).toFixed(2)} s)` : '',
+                cutter.muted.length ? `🔇 ${cutter.muted.length} morceau${cutter.muted.length > 1 ? 'x' : ''} muet${cutter.muted.length > 1 ? 's' : ''} (${total.toFixed(2)} s)` : ''].filter(Boolean).join(' · ');
+        };
+        cutter.onSelection = selButtons;
+        cutter.onMute = () => { dirty = true; setState('Morceaux muets modifiés, pas encore enregistrés'); selButtons(); };
+        const setMode = (mode) => {
+            cutter.selecting = mode === 'select';
+            dlg.querySelectorAll('[data-ac-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.acMode === mode)));
+            view.focus();
+        };
+        dlg.querySelectorAll('[data-ac-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.acMode)));
+        $('[data-ac-sel-play]').addEventListener('click', () => { const sel = cutter.selection; if (sel) cutter.play(sel.start, sel.end, { raw: true }); view.focus(); });
+        $('[data-ac-mute]').addEventListener('click', () => { if (cutter.mute()) cutter.selection = null; cutter.draw(); selButtons(); view.focus(); });
+        $('[data-ac-unmute]').addEventListener('click', () => { cutter.unmute(); selButtons(); view.focus(); });
+        $('[data-ac-undo]').addEventListener('click', () => { cutter.undo(); selButtons(); view.focus(); });
+        selButtons();
         cutter.draw();
         setState(saved ? 'Découpe enregistrée' : `Découpe automatique${items.some((it) => it.mark) ? ' (avec les « ✓ Lu »)' : ''} : à vérifier`);
         dirty = !saved;
@@ -227,6 +263,9 @@ class RecordingSessions {
             if (e.target.closest('input, select, textarea')) return;
             if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); $('[data-ac-ignore]').click(); return; }
             if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); $('[data-ac-reflow]').click(); return; }
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); $('[data-ac-sel-play]').click(); return; }
+            if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); $('[data-ac-mute]').click(); return; }
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); $('[data-ac-undo]').click(); return; }
             if (view.contains(e.target) || e.target.closest('button')) return;
             cutter.key(e);
         });
@@ -330,7 +369,8 @@ class RecordingSessions {
             const payload = {};
             items.forEach((it, n) => { const c = cutter.cuts[n]; payload[key(it)] = c ? [c.start, c.end] : null; });
             const ignored = cutter.ignored.map((g) => [g.start, g.end]);
-            const session = await store.updateSession(x.id, { cuts: payload, ignored });
+            const muted = cutter.muted.map((m) => [m.start, m.end]);
+            const session = await store.updateSession(x.id, { cuts: payload, ignored, muted });
             if (session) {
                 x = session;
                 const byKey = new Map(x.items.map((it) => [key(it), it]));
@@ -355,7 +395,7 @@ class RecordingSessions {
                 await save();
                 for (const [n, { it, c }] of todo.entries()) {
                     b.textContent = `⤒ ${n + 1} / ${todo.length}…`;
-                    const samples = AudioCutter.clip(audio, c);
+                    const samples = AudioCutter.clip(audio, c, { muted: cutter.muted });
                     const blob = new Blob([WavRecorder.encodeWav([samples], audio.rate)], { type: 'audio/wav' });
                     try {
                         await store.saveItemAudio({ kind: it.kind, filename: it.filename, hanzi: it.hanzi, pinyin: it.pinyin, french: it.french },

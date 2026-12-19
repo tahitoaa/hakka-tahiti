@@ -184,14 +184,42 @@ class AudioCutter {
         return out;
     }
 
-    /** Le morceau [start, end] avec sa marge et ses fondus : Float32Array. */
-    static clip(audio, cut, { pad = AudioCutter.PAD, fade = AudioCutter.FADE } = {}) {
+    /** [start, end] privé des morceaux muets : [[a, b], …] dans l'ordre. */
+    static pieces(start, end, muted = []) {
+        let out = [[start, end]];
+        [...muted].sort((x, y) => x.start - y.start).forEach((m) => {
+            out = out.flatMap(([a, b]) => (m.end <= a || m.start >= b ? [[a, b]]
+                : [[a, m.start], [m.end, b]].filter(([x, y]) => y - x > 0.001)));
+        });
+        return out;
+    }
+
+    /** Les morceaux muets, fusionnés quand ils se touchent : [{start, end}]. */
+    static merge(ranges) {
+        const out = [];
+        [...ranges].sort((a, b) => a.start - b.start).forEach((r) => {
+            const last = out[out.length - 1];
+            if (last && r.start <= last.end + 0.001) last.end = Math.max(last.end, r.end);
+            else out.push({ start: r.start, end: r.end });
+        });
+        return out;
+    }
+
+    /** Le morceau [start, end] avec sa marge et ses fondus : Float32Array ;
+     *  les morceaux muets (`muted`) qui y tombent sont sautés, chaque
+     *  raccord adouci d'un fondu (pas de clic). L'audio, lui, ne change pas. */
+    static clip(audio, cut, { pad = AudioCutter.PAD, fade = AudioCutter.FADE, muted = [] } = {}) {
         const { rate, samples } = audio;
-        const a = Math.max(0, Math.floor((cut.start - pad) * rate));
-        const b = Math.min(samples.length, Math.ceil((cut.end + pad) * rate));
-        const out = samples.slice(a, Math.max(a, b));
-        const f = Math.min(Math.floor(fade * rate), Math.floor(out.length / 2));
-        for (let i = 0; i < f; i++) { const g = i / f; out[i] *= g; out[out.length - 1 - i] *= g; }
+        const parts = AudioCutter.pieces(Math.max(0, cut.start - pad), Math.min(samples.length / rate, cut.end + pad), muted)
+            .map(([a, b]) => samples.slice(Math.max(0, Math.floor(a * rate)), Math.min(samples.length, Math.ceil(b * rate))))
+            .filter((p) => p.length);
+        parts.forEach((part) => {
+            const f = Math.min(Math.floor(fade * rate), Math.floor(part.length / 2));
+            for (let i = 0; i < f; i++) { const g = i / f; part[i] *= g; part[part.length - 1 - i] *= g; }
+        });
+        const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+        let o = 0;
+        parts.forEach((p) => { out.set(p, o); o += p.length; });
         return out;
     }
 
@@ -221,6 +249,11 @@ class AudioCutter {
         this.cuts = cuts.map((c) => (c ? { ...c } : null));
         this.found = found;          // les passages trouvés, pour reprendre la suite
         this.ignored = [];           // les sons ratés, que plus personne ne prend
+        this.muted = [];             // les morceaux muets, sautés dans les fichiers des mots
+        this.selection = null;       // {start, end} : la sélection (mode « sélection »)
+        this.selecting = false;      // glisser dans le zoom : sélectionner (sinon : les bornes du mot)
+        this.history = [];           // ↶ : les morceaux muets d'avant chaque changement
+        this.onMute = null;
         this.onChange = onChange;
         this.onSelect = onSelect;
         this.duration = audio.samples.length / audio.rate;
@@ -352,6 +385,39 @@ class AudioCutter {
         this.changedAll();
     }
 
+    /** 🔇 La sélection devient muette (sautée dans les fichiers des mots). */
+    mute() {
+        const sel = this.selection;
+        if (!sel || sel.end - sel.start < 0.005) return false;
+        this.history.push(this.muted.map((m) => ({ ...m })));
+        this.muted = AudioCutter.merge([...this.muted, { ...sel }]);
+        this.mutedChanged();
+        return true;
+    }
+
+    /** 🔈 Ce qui est muet dans la sélection redevient audible. */
+    unmute() {
+        const sel = this.selection;
+        if (!sel || !this.muted.some((m) => m.start < sel.end && m.end > sel.start)) return false;
+        this.history.push(this.muted.map((m) => ({ ...m })));
+        this.muted = this.muted.flatMap((m) => AudioCutter.pieces(m.start, m.end, [sel]).map(([start, end]) => ({ start, end })));
+        this.mutedChanged();
+        return true;
+    }
+
+    /** ↶ Revenir au dernier état des morceaux muets. */
+    undo() {
+        if (!this.history.length) return false;
+        this.muted = this.history.pop();
+        this.mutedChanged();
+        return true;
+    }
+
+    mutedChanged() {
+        this.draw();
+        this.onMute?.(this.muted);
+    }
+
     /** L'élément i change de place avec j (la liste réordonnée) : les sons,
      *  eux, restent dans l'ordre de l'audio -- les mots s'y réalignent. */
     moveItem(i, j) {
@@ -464,6 +530,9 @@ class AudioCutter {
         });
         g.fillStyle = 'rgba(100,116,139,.22)';
         this.ignored.forEach((c) => g.fillRect(ox(c.start), 0, Math.max(2, ox(c.end) - ox(c.start)), h));
+        g.fillStyle = 'rgba(185,28,28,.35)';
+        this.muted.forEach((c) => g.fillRect(ox(c.start), 0, Math.max(2, ox(c.end) - ox(c.start)), h));
+        if (this.selection) { g.fillStyle = 'rgba(234,179,8,.45)'; g.fillRect(ox(this.selection.start), 0, Math.max(2, ox(this.selection.end) - ox(this.selection.start)), h); }
         this.wave(g, w, h, 0, this.duration, wave);
         const [zs, ze] = this.zoomRange();
         g.strokeStyle = edge; g.lineWidth = 1;
@@ -507,6 +576,23 @@ class AudioCutter {
             g.fillStyle = text;
             g.fillText('ignoré', Math.max(2, a + 3), 26);
         });
+        this.muted.forEach((m) => {
+            if (m.end < zs || m.start > ze) return;
+            const a = zx(m.start), b = zx(m.end);
+            g.save();
+            g.beginPath(); g.rect(a, 0, b - a, h); g.clip();
+            g.fillStyle = 'rgba(185,28,28,.10)'; g.fillRect(a, 0, b - a, h);
+            g.strokeStyle = 'rgba(185,28,28,.5)'; g.lineWidth = 1;
+            for (let x = a - h; x < b; x += 6) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + h, h); g.stroke(); }
+            g.restore();
+            g.fillStyle = '#B91C1C';
+            g.fillText('🔇 muet', Math.max(2, a + 3), 40);
+        });
+        if (this.selection && this.selection.end >= zs && this.selection.start <= ze) {
+            const a = zx(this.selection.start), b = zx(this.selection.end);
+            g.fillStyle = 'rgba(234,179,8,.28)'; g.fillRect(a, 0, b - a, h);
+            g.strokeStyle = '#CA8A04'; g.lineWidth = 1; g.strokeRect(a + 0.5, 0.5, Math.max(1, b - a - 1), h - 1);
+        }
         this.wave(g, w, h, zs, ze, wave);
         const c = this.cuts[this.current];
         if (c) {
@@ -548,6 +634,12 @@ class AudioCutter {
             const grip = (e.pointerType === 'touch' ? 22 : 8) * px;      // au doigt : plus large
             const c = this.cuts[this.current];
             this.zoom.setPointerCapture?.(e.pointerId);
+            if (this.selecting || e.altKey) {
+                // Sélectionner : glisser ; un clic dans un morceau muet le sélectionne.
+                drag = { edge: 'select', from: t };
+                e.preventDefault();
+                return;
+            }
             if (c && Math.abs(t - c.start) < grip && Math.abs(t - c.start) <= Math.abs(t - c.end)) drag = { edge: 'start' };
             else if (c && Math.abs(t - c.end) < grip) drag = { edge: 'end' };
             else {
@@ -564,7 +656,15 @@ class AudioCutter {
             const c = this.cuts[this.current];
             if (!drag) {
                 const px = (ze - zs) / (this.zoom.clientWidth || 600);
-                this.zoom.style.cursor = c && (Math.abs(t - c.start) < 8 * px || Math.abs(t - c.end) < 8 * px) ? 'ew-resize' : 'crosshair';
+                this.zoom.style.cursor = this.selecting ? 'text' : c && (Math.abs(t - c.start) < 8 * px || Math.abs(t - c.end) < 8 * px) ? 'ew-resize' : 'crosshair';
+                return;
+            }
+            if (drag.edge === 'select') {
+                if (Math.abs(t - drag.from) < 0.01) return;
+                drag.moved = true;
+                this.selection = { start: +Math.min(drag.from, t).toFixed(3), end: +Math.max(drag.from, t).toFixed(3) };
+                this.draw();
+                this.onSelection?.(this.selection);
                 return;
             }
             if (drag.edge === 'new') {
@@ -579,6 +679,15 @@ class AudioCutter {
             if (!drag) return;
             const d = drag;
             drag = null;
+            if (d.edge === 'select') {
+                if (!d.moved) {
+                    const m = this.muted.find((r) => d.from >= r.start && d.from <= r.end);
+                    this.selection = m ? { ...m } : null;
+                    this.draw();
+                    this.onSelection?.(this.selection);
+                }
+                return;
+            }
             if (this.free) {
                 // Un simple clic : le repère (où couper, d'où écouter).
                 if (d.edge === 'new' && !d.made) {
@@ -643,7 +752,7 @@ class AudioCutter {
 
     /** Écouter l'élément choisi (ou [from, to]) : seul ce morceau est copié
      *  pour la carte son, pas tout l'enregistrement. */
-    play(from = null, to = null) {
+    play(from = null, to = null, { raw = false } = {}) {
         this.stop();
         const c = this.cuts[this.current];
         if (from == null) {
@@ -653,8 +762,19 @@ class AudioCutter {
         if (!Context) return;
         this.ctx = this.ctx || new Context();
         this.ctx.resume?.();
-        const part = this.audio.samples.subarray(Math.floor(from * this.audio.rate), Math.ceil(to * this.audio.rate));
+        // Le mot tel qu'il sera dans son fichier : sans ses morceaux muets (raw : la sélection telle quelle).
+        const spans = raw ? [[from, to]] : AudioCutter.pieces(from, to, this.muted);
+        const rate = this.audio.rate;
+        const chunks = spans.map(([a, b]) => this.audio.samples.subarray(Math.floor(a * rate), Math.ceil(b * rate)));
+        const part = new Float32Array(chunks.reduce((n, p) => n + p.length, 0));
+        let o = 0;
+        chunks.forEach((p) => { part.set(p, o); o += p.length; });
         if (!part.length) return;
+        // La tête de lecture saute les morceaux muets.
+        const at = (elapsed) => {
+            for (const [a, b] of spans) { if (elapsed <= b - a) return a + elapsed; elapsed -= b - a; }
+            return to;
+        };
         const buffer = this.ctx.createBuffer(1, part.length, this.audio.rate);
         buffer.copyToChannel ? buffer.copyToChannel(part, 0) : buffer.getChannelData(0).set(part);
         const source = this.ctx.createBufferSource();
@@ -666,7 +786,7 @@ class AudioCutter {
         this.playing = source;
         const tick = () => {
             if (this.playing !== source) return;
-            this.cursor = from + (this.ctx.currentTime - began);
+            this.cursor = at(this.ctx.currentTime - began);
             this.draw();
             requestAnimationFrame(tick);
         };

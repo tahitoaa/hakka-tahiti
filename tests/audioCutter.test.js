@@ -168,3 +168,26 @@ test("moveItem / insertAt : la liste éditée dans l'outil, les sons restent dan
   assert.deepEqual(fake.items.map((i) => i.label), ["b", "x", "a"]);
   assert.deepEqual(fake.cuts.map((c) => c && c.start), [0, 2, 4], "le mot inséré prend le son suivant, la suite se décale");
 });
+
+test("pieces / clip : les morceaux muets sont sautés, l'audio ne change pas", () => {
+  const context = createContext({ Float32Array });
+  loadScripts(context, [{ file: "AudioCutter.js", exports: ["AudioCutter"] }]);
+  const A = context.AudioCutter;
+  assert.deepEqual(JSON.parse(JSON.stringify(A.pieces(0, 10, [{ start: 2, end: 3 }, { start: 8, end: 12 }]))), [[0, 2], [3, 8]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(A.merge([{ start: 3, end: 4 }, { start: 1, end: 2 }, { start: 1.5, end: 3 }]))), [{ start: 1, end: 4 }]);
+  const samples = new Float32Array(100).fill(1);
+  const audio = { rate: 10, samples };
+  const out = A.clip(audio, { start: 2, end: 8 }, { pad: 0, fade: 0, muted: [{ start: 4, end: 6 }] });
+  assert.equal(out.length, 40, "6 s moins 2 s muettes, à 10 Hz");
+  assert.equal(samples.every((v) => v === 1), true, "l'audio affiché n'est pas touché");
+  const fake = { muted: [], selection: { start: 1, end: 2 }, history: [], mutedChanged() {} };
+  assert.equal(A.prototype.mute.call(fake), true);
+  assert.deepEqual(JSON.parse(JSON.stringify(fake.muted)), [{ start: 1, end: 2 }]);
+  fake.selection = { start: 1.5, end: 3 };
+  A.prototype.unmute.call(fake);
+  assert.deepEqual(JSON.parse(JSON.stringify(fake.muted)), [{ start: 1, end: 1.5 }]);
+  A.prototype.undo.call(fake);
+  assert.deepEqual(JSON.parse(JSON.stringify(fake.muted)), [{ start: 1, end: 2 }], "↶ revient en arrière");
+  A.prototype.undo.call(fake);
+  assert.deepEqual(JSON.parse(JSON.stringify(fake.muted)), []);
+});
