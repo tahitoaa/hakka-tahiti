@@ -366,7 +366,14 @@ class RecordingSessions {
         <span class="rec-drop-hint">ou glissez-déposez les .wav sur la prise</span>
         <button type="button" class="rec-export-btn" data-names title="Un nom par ligne, dans l'ordre de la prise, sans numéro ni .wav : les étiquettes à poser dans Audacity">⤓ Noms (Audacity)</button>
         ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav des éléments, nommés pour la plateforme, et la liste des noms dans l'ordre">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
-        <button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>
+        ${(() => {
+          // Traitée seulement quand chaque élément a son fichier audio (recordings.api_session le vérifie aussi).
+          const missing = x.items.filter((it) => !it.audio).length;
+          const blocked = !processed && (missing > 0 || !x.items.length);
+          return `<button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}"${blocked ? ' disabled' : ''}
+            title="${blocked ? esc(x.items.length ? `${missing} élément${missing > 1 ? 's' : ''} sans fichier audio : découpez l'enregistrement ou joignez les .wav` : 'Prise vide') : ''}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>${
+            blocked && x.items.length ? `<span class="rec-drop-hint">${x.items.length > 1 ? `Traitée quand les ${x.items.length} éléments auront leur .wav (encore ${missing}).` : 'Traitée quand l’élément aura son .wav.'}</span>` : ''}`;
+        })()}
         <button type="button" class="rec-export-btn" data-delete title="Les éléments redeviennent « à déclarer » dans « Enregistrés »">Supprimer la déclaration</button>
       </div>
       <form class="rec-insert" data-insert>

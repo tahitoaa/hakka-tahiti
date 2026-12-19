@@ -381,6 +381,16 @@ def api_session(request, session_id):
         status = data["status"]
         if status not in dict(RecordingSession.STATUS_CHOICES):
             return JsonResponse({"error": "État invalide."}, status=400)
+        if status == RecordingSession.STATUS_PROCESSED and session.status != status:
+            # Traitée : chaque élément a son fichier audio (découpé ou joint).
+            items = list(session.items.all())
+            missing = [r.filename for r in items if not r.audios.exists()]
+            if not items:
+                return JsonResponse({"error": "Une prise vide ne peut pas être traitée."}, status=400)
+            if missing:
+                more = f" (et {len(missing) - 5} autres)" if len(missing) > 5 else ""
+                return JsonResponse({"error": f"Pas encore traitée : {len(missing)} élément(s) sans fichier audio — "
+                                              f"{', '.join(missing[:5])}{more}."}, status=400)
         session.status = status
         done = status == RecordingSession.STATUS_PROCESSED
         session.processed_by = request.user if done else None

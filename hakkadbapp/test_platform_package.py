@@ -168,7 +168,7 @@ class RecordingsPackageTest(TestCase):
         déclarés deviennent une prise datée (dans l'ordre), à traiter puis
         traitée ; un élément déclaré ne se décoche plus ; supprimer la
         déclaration les rend de nouveau à déclarer."""
-        from .models import RecordedItem, RecordingSession
+        from .models import RecordedAudio, RecordedItem, RecordingSession
 
         tick = lambda f: self.client.post("/api/a-enregistrer/enregistre", {"kind": "word", "filename": f, "done": True},
                                           content_type="application/json")
@@ -203,6 +203,12 @@ class RecordingsPackageTest(TestCase):
         post(f"/api/a-enregistrer/prises/{s2['id']}", {"action": "delete"})
         RecordedItem.objects.filter(filename__in=["c.wav", "d.wav"]).delete()
         post(url, {"order": ["word|a.wav", "word|b.wav"]})
+        # Traitée seulement quand chaque élément a son fichier audio.
+        refused = post(url, {"status": "processed"})
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("a.wav", refused.json()["error"])
+        for r in RecordedItem.objects.filter(filename__in=["a.wav", "b.wav"]):
+            RecordedAudio.objects.create(item=r, path=f"audio/{r.filename}")
         done = post(url, {"status": "processed"}).json()["session"]
         self.assertEqual((done["status"], done["processed_by"]), ("processed", "lecteur"))
         self.assertEqual([i["filename"] for i in post(url, {"remove": "word|a.wav"}).json()["session"]["items"]], ["b.wav"])
