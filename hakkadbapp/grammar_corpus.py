@@ -156,6 +156,19 @@ def api_corpus(request):
                   "items": items[(page - 1) * PAGE: page * PAGE]})
 
 
+PIN = re.compile(r"(%s)\(([^()\s]+)\)" % HAN.pattern)
+
+
+def _pinned(text):
+    """« 我食(sit8)飯 » -> (« 我食飯 », {« 食 »: « sit8 »}) : les lectures
+    épinglées par la méthode de saisie, retirées du texte et gardées pour les
+    mots d'un caractère (la première, si un caractère revient)."""
+    pins = {}
+    for m in PIN.finditer(text):
+        pins.setdefault(m.group(1), m.group(2))
+    return PIN.sub(r"\1", text), pins
+
+
 @require_POST
 @owner_required
 def api_enter(request):
@@ -166,10 +179,17 @@ def api_enter(request):
     except (json.JSONDecodeError, UnicodeDecodeError):
         return _bad("Demande invalide.")
     hanzi = " ".join(str(p.get("hanzi") or "").split())[:300]
+    # Écrite avec la méthode de saisie : une lecture choisie reste épinglée, 生(sen1).
+    hanzi, pins = _pinned(hanzi)
     if len(HAN.findall(hanzi)) < 1:
         return _bad("Pas de caractères à saisir.")
     finder = grammar_import.Finder()
-    if grammar_import._han_key(hanzi) in finder.by_han:
+    known = finder.by_han.get(grammar_import._han_key(hanzi))
+    if known:
+        if p.get("open_existing"):
+            return _json({"ok": True, "existing": True, "target_type": known["target_type"],
+                          "target_key": known["target_key"], "hanzi": known["hanzi"],
+                          "pinyin": known.get("pinyin") or "", "french": known.get("french") or ""})
         return _bad("Cette phrase est déjà dans le corpus.", 409)
     # Les mots d'après le lexique ; la ponctuation gardée, chaque signe à part (punctuation.py).
     words, readings = [], []
@@ -182,7 +202,7 @@ def api_enter(request):
             continue
         for t in grammar_analysis.segment({"hanzi": piece, "pinyin": ""}):
             words.append(t["t"])
-            readings.append(t["p"])
+            readings.append(pins.get(t["t"], t["p"]))
     with transaction.atomic():
         addition = LexiconAddition.objects.create(
             kind=LexiconAddition.KIND_EXPRESSION, status=LexiconAddition.STATUS_DRAFT,

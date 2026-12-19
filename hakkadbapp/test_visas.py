@@ -49,3 +49,44 @@ class VisaTest(TestCase):
         self.addition.delete()
         self.assertEqual(self.client.post("/api/visas/donner", json.dumps(
             {"target_type": "addition", "target_key": "999999", "opinion": "ok"}), content_type="application/json").status_code, 404)
+
+class ReopenOnEditTest(TestCase):
+    """Le hakka, le maillage, le français ou l'anglais modifiés : l'ajout
+    décidé repasse « À valider » et ses visas sont retirés, avec un avertissement."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ed")
+        self.client.force_login(self.user)
+        self.addition = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="我 食 飯",
+                                                       pinyin="ngai2 sit8 fan6", french="je mange", english="I eat")
+        for name, opinion in (("a", "ok"), ("b", "ko")):
+            Visa.objects.create(target_type="addition", target_key=str(self.addition.id),
+                                user=User.objects.create_user(name), opinion=opinion)
+
+    def update(self, **fields):
+        return self.client.post(f"/api/ajouts/{self.addition.id}", json.dumps(fields), content_type="application/json")
+
+    def test_french_edit_reopens_and_withdraws_visas(self):
+        data = self.update(french="je mange du riz").json()
+        self.addition.refresh_from_db()
+        self.assertEqual(self.addition.status, "review")
+        self.assertFalse(Visa.objects.exists())
+        self.assertEqual(data["visas_withdrawn"], 2)
+        self.assertIn("À valider", data["warning"])
+
+    def test_mesh_edit_counts(self):
+        self.update(hanzi="我 食飯")
+        self.addition.refresh_from_db()
+        self.assertEqual((self.addition.status, Visa.objects.count()), ("review", 0))
+
+    def test_other_fields_change_nothing(self):
+        data = self.update(themes="nourriture", observations="vu").json()
+        self.addition.refresh_from_db()
+        self.assertEqual((self.addition.status, Visa.objects.count(), data["warning"]), ("validated", 2, ""))
+
+    def test_review_keeps_status_loses_visas(self):
+        LexiconAddition.objects.filter(id=self.addition.id).update(status="review")
+        data = self.update(english="I eat rice").json()
+        self.addition.refresh_from_db()
+        self.assertEqual((self.addition.status, Visa.objects.count()), ("review", 0))
+        self.assertIn("visas retirés", data["warning"])

@@ -106,7 +106,15 @@ const Visas = (() => {
         }, true);
     }
 
+    /** Relus depuis le serveur (des visas retirés après une modification du contenu). */
+    function reload() {
+        if (!state && !loading) return Promise.resolve(null);
+        state = null;
+        return load().then((s) => { changed(); return s; }).catch(() => null);
+    }
+
     return {
+        reload,
         load,
         html,
         decide,
