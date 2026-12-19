@@ -48,3 +48,17 @@ test("the tables' characters: the new ones coloured, with what the lexicon says"
   assert.match(html, /^屋<span class="cr-new-reading" title="Lecture nouvelle : ka¹ — lexique : ga¹">家<\/span>/);
   assert.match(html, /<span class="cr-new-char" title="Caractère absent du lexique">花<\/span>$/);
 });
+
+test("a new reading of a known character: a visible ⚠ and a warning block", async () => {
+  const CR = await load();
+  assert.match(CR.markHanzi({ hanzi: "屋家", pinyin: "wuk5ka1" }), /cr-new-reading[^>]*>家<\/span><sup class="cr-warn"/);
+  // A new character is no reading warning.
+  assert.doesNotMatch(CR.markHanzi({ hanzi: "花", pinyin: "fa1" }), /cr-warn/);
+  assert.deepEqual(plain(CR.readingWarnings({ hanzi: "屋家花家", pinyin: "wuk5ka1fa1ka1" }).map((w) => [w.char, w.reading, w.known])),
+    [["家", "ka1", ["ga1"]]]);
+  const block = CR.readingWarning({ hanzi: "屋家", pinyin: "wuk5ka1" }, { live: true });
+  assert.match(block, /Lecture nouvelle d’un caractère du lexique/);
+  assert.match(block, /le lexique le lit <b>ga¹<\/b>/);
+  assert.equal(CR.readingWarning({ hanzi: "屋家", pinyin: "wuk5ga1" }), "");
+  assert.match(CR.notes({ hanzi: "屋家花", pinyin: "wuk5ka1fa1" }), /cr-reading-warning[\s\S]*cr-notes[\s\S]*caractère nouveau/);
+});

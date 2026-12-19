@@ -91,6 +91,15 @@
   /* New characters / new readings, in the tables and the « Caractères » step. */
   .cr-new-char { background: #fee2e2; color: #991b1b; border-radius: 0.2rem; box-shadow: inset 0 -2px #ef4444; }
   .cr-new-reading { background: #ffedd5; color: #9a3412; border-radius: 0.2rem; box-shadow: inset 0 -2px #f97316; }
+  .cr-warn { color: #c2410c; font-weight: 800; font-size: 0.45em; vertical-align: super; margin-left: 0.05em; font-family: system-ui, sans-serif; }
+  /* ⚠ A new reading of a character the lexicon already has: said plainly. */
+  .cr-reading-warning { margin: 0.4rem auto; padding: 0.5rem 0.75rem; max-width: 40rem; border-radius: 0.5rem; text-align: left;
+                        background: #fff7ed; border: 2px solid #f97316; color: #7c2d12; font-size: 0.9rem; }
+  .cr-reading-warning .cr-rw-title { font-weight: 800; color: #c2410c; }
+  .cr-reading-warning ul { margin: 0.25rem 0; padding-left: 0.2rem; list-style: none; }
+  .cr-reading-warning li { margin: 0.15rem 0; }
+  .cr-reading-warning .hanzi { font-size: 1.2rem !important; padding: 0 0.15rem; }
+  .cr-reading-warning .cr-rw-hint { font-size: 0.8rem; color: #9a3412; }
   .cr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   .cr-statuses { display: flex; flex-wrap: wrap; gap: 0.6rem; font-size: 0.85rem; color: #544D45; }
   .cr-statuses label { display: inline-flex; align-items: center; gap: 0.25rem; }

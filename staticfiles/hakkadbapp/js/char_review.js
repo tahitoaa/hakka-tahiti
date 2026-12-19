@@ -102,8 +102,44 @@ const CharReview = (() => {
             const title = (kind === 'new-char' ? 'Caractère absent du lexique'
                 : `Lecture nouvelle : ${sup(p.reading)} — lexique : ${known}`)
                 + (decision ? ` — ${decision.status === 'accepted' ? 'acceptée' : 'refusée'} par ${decision.by}` : '');
-            return `<span class="cr-${kind}" title="${esc(title)}">${esc(c)}</span>`;
+            // A new reading of a known character is the likely typo: a ⚠ seen
+            // without hovering, until a validator accepts it.
+            const warn = kind === 'new-reading' && decision?.status !== 'accepted'
+                ? '<sup class="cr-warn" aria-label="lecture nouvelle">⚠</sup>' : '';
+            return `<span class="cr-${kind}" title="${esc(title)}">${esc(c)}</span>${warn}`;
         }).join('');
+    }
+
+    /** [{char, reading, known, decision}]: the characters of the lexicon
+     *  given here a reading it doesn't know (a typo, or a reading to add). */
+    function readingWarnings(e) {
+        if (!data) return [];
+        const seen = new Set();
+        return pairs(e.hanzi, e.pinyin).filter((p) => {
+            const key = `${p.char}|${p.reading}`;
+            if (classify(p.char, p.reading) !== 'new-reading' || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        }).map((p) => ({ char: p.char, reading: p.reading, known: data.lexicon[p.char] || [],
+            decision: decisionOf(p.char, p.reading) }));
+    }
+
+    /** The ⚠ block for those readings, or '' (Suivi slideshow, Saisie). */
+    function readingWarning(e, { live = false } = {}) {
+        const list = readingWarnings(e).filter((w) => w.decision?.status !== 'accepted');
+        if (!list.length) return '';
+        const lines = list.map((w) => {
+            const refused = w.decision?.status === 'refused' ? ` · <strong>✕ refusée par ${esc(w.decision.by)}</strong>` : '';
+            return `<li><span class="hanzi cr-new-reading">${esc(w.char)}</span> lu <b>${esc(sup(w.reading))}</b> —
+                le lexique le lit <b>${esc(w.known.map(sup).join(', '))}</b>${refused}</li>`;
+        }).join('');
+        const plural = list.length > 1;
+        return `<div class="cr-reading-warning" role="alert">
+            <div class="cr-rw-title">⚠ ${plural ? `${list.length} lectures nouvelles` : 'Lecture nouvelle'} d’un caractère du lexique</div>
+            <ul>${lines}</ul>
+            <div class="cr-rw-hint">${live ? 'Vérifiez la lecture : faute de frappe, ou lecture à ajouter au lexique ?'
+                : 'Faute de frappe, ou lecture à ajouter au lexique ? À trancher dans l’étape « Caractères ».'}</div>
+        </div>`;
     }
 
     /** The new characters and readings of an addition spelled out (the
@@ -115,6 +151,8 @@ const CharReview = (() => {
             const kind = classify(p.char, p.reading);
             const key = `${p.char}|${p.reading}`;
             if (!kind || seen.has(key)) return '';
+            // An open new reading goes in the ⚠ block above the list.
+            if (kind === 'new-reading' && decisionOf(p.char, p.reading)?.status !== 'accepted') return '';
             seen.add(key);
             const decision = p.reading ? decisionOf(p.char, p.reading) : null;
             const decided = decision ? ` · ${decision.status === 'accepted' ? '✓ acceptée' : '✕ refusée'} par ${esc(decision.by)}` : '';
@@ -123,7 +161,7 @@ const CharReview = (() => {
                 : `<li><span class="hanzi cr-new-reading">${esc(p.char)}</span> ${esc(sup(p.reading))} lecture nouvelle
                     (lexique : ${esc((data.lexicon[p.char] || []).map(sup).join(', '))})${decided}</li>`;
         }).filter(Boolean);
-        return items.length ? `<ul class="cr-notes">${items.join('')}</ul>` : '';
+        return readingWarning(e) + (items.length ? `<ul class="cr-notes">${items.join('')}</ul>` : '');
     }
 
     // ---- the « Caractères » step ------------------------------------------
@@ -993,6 +1031,8 @@ const CharReview = (() => {
         classify,
         markHanzi,
         notes,
+        readingWarnings,
+        readingWarning,
         ready: () => !!data,
         /** The slideshow on the additions of `t` given (default: those of
          *  the « Caractères » step), from `startChar`; false when empty. */

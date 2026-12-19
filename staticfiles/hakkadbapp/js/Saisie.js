@@ -219,7 +219,7 @@
                 Visas.load().then(redraw).catch(() => {});
                 document.addEventListener('visas-change', redraw);
             }
-            if (typeof CharReview !== 'undefined') CharReview.load().then(redraw).catch(() => {});
+            if (typeof CharReview !== 'undefined') CharReview.load().then(() => { redraw(); this.renderReadingWarning(); }).catch(() => {});
             if (typeof Duplicates !== 'undefined') Duplicates.load().then(redraw).catch(() => {});
         }
 
@@ -525,6 +525,17 @@
                 <button type="button" data-switch-kind="${other}">${other === 'word' ? '📝 C’est un mot' : '💬 C’est une expression'}</button></div>` : '';
         }
 
+        /** ⚠ as soon as a character of the lexicon is given a reading the
+         *  lexicon doesn't know (char_review.js): a typo, or a reading to add. */
+        renderReadingWarning() {
+            const box = document.getElementById('saisie-reading-warning');
+            if (!box) return;
+            if (typeof CharReview === 'undefined' || !CharReview.ready()) { box.innerHTML = ''; return; }
+            const v = this.entry.values();
+            box.innerHTML = this.entry.syllables.length ? ''
+                : CharReview.readingWarning({ hanzi: v.hanzi, pinyin: v.pinyin }, { live: true });
+        }
+
         wrapSelectionAsText() {
             const input = this.el.text;
             const { text, caret } = SaisieEntry.wrapText(input.value, input.selectionStart ?? input.value.length,
@@ -564,6 +575,7 @@
 
         renderAll() {
             this.renderKindWarning();
+            this.renderReadingWarning();
             this.renderSlots();
             this.renderPreview();
             // A proposal made for other characters no longer applies.
