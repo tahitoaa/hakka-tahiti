@@ -150,3 +150,21 @@ test("splitLong: a passage too long to transcribe at once is cut at its quietest
   const out = [...AudioCutter.splitLong([{ start: 2, end: 25 }, { start: 26, end: 28 }], env, { maxLength: 15 })];
   assert.deepEqual(out.map((s) => [s.start, s.end]).map((p) => [...p]), [[2, 12], [12, 25], [26, 28]]);
 });
+
+test("moveItem / insertAt : la liste éditée dans l'outil, les sons restent dans l'ordre de l'audio", () => {
+  const context = createContext({});
+  loadScripts(context, [{ file: "AudioCutter.js", exports: ["AudioCutter"] }]);
+  const A = context.AudioCutter;
+  const found = [{ start: 0, end: 1 }, { start: 2, end: 3 }, { start: 4, end: 5 }];
+  const fake = {
+    items: [{ label: "a" }, { label: "b" }], cuts: [{ start: 0, end: 1 }, { start: 2, end: 3 }],
+    found, ignored: [], current: 0, changedAll() {},
+  };
+  A.prototype.moveItem.call(fake, 0, 1);
+  assert.deepEqual(fake.items.map((i) => i.label), ["b", "a"]);
+  assert.deepEqual(fake.cuts.map((c) => c.start), [0, 2], "les sons ne bougent pas");
+  assert.equal(fake.current, 1);
+  A.prototype.insertAt.call(fake, 1, { label: "x" });
+  assert.deepEqual(fake.items.map((i) => i.label), ["b", "x", "a"]);
+  assert.deepEqual(fake.cuts.map((c) => c && c.start), [0, 2, 4], "le mot inséré prend le son suivant, la suite se décale");
+});

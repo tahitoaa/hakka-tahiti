@@ -32,6 +32,27 @@ class RecordingSessions {
         return items.length && items.every((it) => it.audio) ? 'processed' : 'to_process';
     }
 
+    /** Ce qu'on peut insérer dans la prise x : ses propres éléments (pour les
+     *  déplacer), ceux qui sont cochés sans prise, et tout ce qui reste à
+     *  enregistrer (coché au passage) -- pas ceux d'une autre prise. */
+    static candidates(x, store) {
+        const itemKey = (it) => `${it.kind}|${it.filename}`;
+        const out = new Map(), elsewhere = new Set();
+        store.entries().forEach((e) => { if (e.session && e.session !== x.id) elsewhere.add(itemKey(e)); });
+        const add = (kind, r) => {
+            const k = itemKey({ kind, filename: r.filename });
+            if (!out.has(k) && !elsewhere.has(k)) out.set(k, { kind, filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french });
+        };
+        x.items.forEach((it) => add(it.kind, it));
+        store.entries().filter((e) => !e.session).forEach((e) => add(e.kind, e));
+        store.candidates().forEach((r) => add(r.kind, r));
+        return out;
+    }
+
+    static candLabel(c) {
+        return `${c.filename} · ${c.hanzi}${c.pinyin ? ` · ${c.pinyin}` : ''}`;
+    }
+
     /** « 2 prises · 35 éléments ». */
     static totalsText({ prises, items }) {
         return `${prises} prise${prises > 1 ? 's' : ''} · ${items} élément${items > 1 ? 's' : ''}`;
@@ -84,7 +105,9 @@ class RecordingSessions {
         const dlg = document.createElement('dialog');
         dlg.className = 'ac-dialog';
         dlg.innerHTML = `<header class="ac-head"><b>✂ Découper · Prise du ${esc(new Date(`${x.recorded_on}T12:00:00`).toLocaleDateString('fr-FR'))}${x.label ? ` · ${esc(x.label)}` : ''}</b>
-            <span class="ac-state" data-ac-state></span><button type="button" class="rec-undo" data-ac-close aria-label="Fermer">✕ Fermer</button></header>
+            <span class="ac-state" data-ac-state></span>
+            <button type="button" class="rec-undo ac-fs" data-ac-fs title="Plein écran (tout l'écran, sans le navigateur) ; Échap pour en sortir">⛶ Plein écran</button>
+            <button type="button" class="rec-undo" data-ac-close aria-label="Fermer">✕ Fermer</button></header>
           <div class="ac-tools">
             <label title="Plus bas : les mots doux sont trouvés, mais le bruit aussi. Plus haut : seulement les passages forts.">Sensibilité
               <input type="range" min="5" max="80" value="30" data-ac-sens></label>
@@ -98,6 +121,12 @@ class RecordingSessions {
             <button type="button" class="rec-undo" data-ac-reflow title="Les bornes de ce mot sont justes : les mots suivants reprennent les sons qui viennent après (touche R)">↧ Reprendre la suite après ce mot</button>
             <button type="button" class="rec-undo" data-ac-remove="bad" title="Le mot est dans l'audio mais mal enregistré : il sort de la prise (à réenregistrer), son son est ignoré, les autres ne bougent pas">✕ Retirer · mal enregistré</button>
             <button type="button" class="rec-undo" data-ac-remove="skip" title="Le mot n'a pas été lu : il sort de la prise (à réenregistrer), les mots suivants reprennent la suite">✕ Retirer · pas lu</button>
+            <form class="ac-insert" data-ac-insert>
+              <input name="what" list="ac-cands-${x.id}" placeholder="＋ mot lu, absent de la liste…" autocomplete="off" required
+                aria-label="Mot à insérer après le mot choisi" title="Fichier, caractères ou pinyin : le mot est inséré après le mot choisi et prend le son suivant">
+              <button type="submit" class="rec-undo">＋ Insérer après</button>
+              <datalist id="ac-cands-${x.id}"></datalist>
+            </form>
           </div>
           <div class="ac-main"><ol class="ac-list" data-ac-list></ol><div class="ac-view" data-ac-view><p class="ac-loading">Chargement de l'audio…</p></div></div>
           <p class="ac-help">Choisir un élément dans la liste ou sur l'onde ·
@@ -119,7 +148,9 @@ class RecordingSessions {
         const row = (it, n, c) => `<li data-ac-i="${n}" class="${c ? '' : 'is-empty'}">
             <span class="rec-n">${n + 1}</span><span class="hanzi">${esc(it.hanzi)}</span>
             <span class="ac-py">${esc(RecordingSessions.pinyin(it.pinyin))}</span><span class="rec-file">${esc(it.filename)}</span>
-            <span class="ac-time" data-ac-time>${time(c)}</span>${it.audio ? '<span class="ac-has" title="A déjà un fichier">✓</span>' : ''}</li>`;
+            <span class="ac-time" data-ac-time>${time(c)}</span>${it.audio ? '<span class="ac-has" title="A déjà un fichier">✓</span>' : ''}
+            <span class="ac-moves"><button type="button" class="rec-undo" data-ac-move="-1" ${n ? '' : 'disabled'} title="Monter : le mot prend le son d'avant" aria-label="Monter">↑</button><button
+              type="button" class="rec-undo" data-ac-move="1" ${n < items.length - 1 ? '' : 'disabled'} title="Descendre : le mot prend le son d'après" aria-label="Descendre">↓</button></span></li>`;
         const paint = () => {
             list.innerHTML = items.length ? items.map((it, n) => row(it, n, cutter.cuts[n])).join('') : '<li class="ac-none">Plus aucun mot dans la prise.</li>';
             const done = cutter.cuts.filter(Boolean).length;
@@ -222,7 +253,63 @@ class RecordingSessions {
                 view.focus();
             }
         }));
-        list.addEventListener('click', (e) => {
+        const form = $('[data-ac-insert]');
+        form.elements.what.addEventListener('focus', () => {
+            form.querySelector('datalist').innerHTML = [...RecordingSessions.candidates(x, store).values()]
+                .filter((c) => !items.some((it) => key(it) === key(c)))
+                .map((c) => `<option value="${esc(RecordingSessions.candLabel(c))}"></option>`).join('');
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const typed = form.elements.what.value.trim(), filename = typed.split(' · ')[0];
+            const all = [...RecordingSessions.candidates(x, store).values()].filter((c) => !items.some((it) => key(it) === key(c)));
+            const found = all.filter((c) => c.filename === filename);
+            const c = found.length === 1 ? found[0] : all.find((c) => RecordingSessions.candLabel(c) === typed);
+            if (!c) { alert(`« ${typed} » : rien à insérer sous ce nom. Choisissez dans la liste proposée.`); return; }
+            const at = items.length ? cutter.current + 1 : 0;
+            busy(true);
+            try {
+                const session = await store.updateSession(x.id, { add: c, at });
+                store.mark(c);
+                const added = session?.items.find((it) => key(it) === key(c)) || { ...c, audio: false };
+                sync(session);
+                items.splice(at, 0, added);
+                cutter.insertAt(at, { label: added.hanzi || added.filename });
+                form.reset();
+                dirty = true;
+                setState(`« ${added.hanzi || added.filename} » inséré : il prend le son suivant ; la découpe est à enregistrer`);
+            } catch (err) { alert(`Échec : ${err.message}`); } finally { busy(false); paint(); view.focus(); }
+        });
+        $('[data-ac-fs]').addEventListener('click', () => {
+            if (document.fullscreenElement) document.exitFullscreen?.();
+            else dlg.requestFullscreen?.().catch(() => {});
+        });
+        // La liste de la prise, éditée ici : réordonner, insérer (retirer : les boutons ✕ du mot choisi).
+        const sync = (session) => {
+            if (!session) return;
+            x = session;
+            const byKey = new Map(x.items.map((it) => [key(it), it]));
+            items = items.map((it) => byKey.get(key(it)) || it);
+        };
+        const busy = (on) => dlg.querySelectorAll('[data-ac-move], [data-ac-insert] button').forEach((b) => { b.disabled = on; });
+        list.addEventListener('click', async (e) => {
+            const mv = e.target.closest('[data-ac-move]');
+            if (mv) {
+                e.stopPropagation();
+                const n = Number(mv.closest('[data-ac-i]').dataset.acI), m = n + Number(mv.dataset.acMove);
+                if (m < 0 || m >= items.length) return;
+                const order = items.map(key);
+                [order[n], order[m]] = [order[m], order[n]];
+                busy(true);
+                try {
+                    sync(await store.updateSession(x.id, { order }));
+                    [items[n], items[m]] = [items[m], items[n]];
+                    cutter.moveItem(n, m);
+                    dirty = true;
+                    setState('Liste réordonnée : la découpe est à enregistrer');
+                } catch (err) { alert(`Échec : ${err.message}`); } finally { busy(false); paint(); }
+                return;
+            }
             const li = e.target.closest('[data-ac-i]');
             if (!li) return;
             cutter.select(Number(li.dataset.acI));
@@ -322,22 +409,8 @@ class RecordingSessions {
     const info = WavRecorder.wavInfo(await file.slice(0, 65536).arrayBuffer(), file.size);
     return info ? info.seconds : null;
   }
-  /** Ce qu'on peut insérer dans la prise x : ses propres éléments (pour les
-   *  déplacer), ceux qui sont cochés sans prise, et tout ce qui reste à
-   *  enregistrer (coché au passage) -- pas ceux d'une autre prise. */
-  function candidates(x) {
-    const out = new Map(), elsewhere = new Set();
-    store.entries().forEach((e) => { if (e.session && e.session !== x.id) elsewhere.add(itemKey(e)); });
-    const add = (kind, r) => {
-      const k = itemKey({ kind, filename: r.filename });
-      if (!out.has(k) && !elsewhere.has(k)) out.set(k, { kind, filename: r.filename, hanzi: r.hanzi, pinyin: r.pinyin, french: r.french });
-    };
-    x.items.forEach((it) => add(it.kind, it));
-    store.entries().filter((e) => !e.session).forEach((e) => add(e.kind, e));
-    store.candidates().forEach((r) => add(r.kind, r));
-    return out;
-  }
-  const label = (c) => `${c.filename} · ${c.hanzi}${c.pinyin ? ` · ${c.pinyin}` : ''}`;
+  const candidates = (x) => RecordingSessions.candidates(x, store);
+  const label = RecordingSessions.candLabel;
   function card(x) {
     const processed = RecordingSessions.status(x) === 'processed';
     const last = x.items.length - 1;

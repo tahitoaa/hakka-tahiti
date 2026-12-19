@@ -352,6 +352,25 @@ class AudioCutter {
         this.changedAll();
     }
 
+    /** L'élément i change de place avec j (la liste réordonnée) : les sons,
+     *  eux, restent dans l'ordre de l'audio -- les mots s'y réalignent. */
+    moveItem(i, j) {
+        if (j < 0 || j >= this.items.length || i === j) return;
+        [this.items[i], this.items[j]] = [this.items[j], this.items[i]];
+        this.current = j;
+        this.changedAll();
+    }
+
+    /** Un mot lu mais absent de la liste, inséré en i : il prend le son qui
+     *  suit le mot d'avant, et les suivants reprennent la suite. */
+    insertAt(i, item) {
+        this.items.splice(i, 0, item);
+        this.cuts.splice(i, 0, null);
+        this.cuts = AudioCutter.reflow(this.found, this.cuts, i, this.ignored);
+        this.current = i;
+        this.changedAll();
+    }
+
     /** L'élément i sort de la liste. Son son raté (ignore) : il est ignoré et
      *  les autres ne bougent pas ; pas lu : les suivants reprennent la suite. */
     removeAt(i, { ignore }) {
