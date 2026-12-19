@@ -137,7 +137,7 @@ class AdditionList {
             if (AdditionList.PUNCT_TOKEN.test(h)) return { punct: true, hanzi: chinese(h), pinyin: '' };
             const block = AdditionList.textBlock(h);
             if (block) return { text: true, hanzi: block[0], pinyin: '' };
-            return { hanzi: h.split(':')[0].replace(/\([^()]*\)/g, ''), pinyin: ps[i] };
+            return { hanzi: h.split(':')[0].replace(/\([^()]*\)/g, ''), pinyin: ps[i], ...(h.includes(':') ? { gloss: h.slice(h.indexOf(':') + 1) } : {}) };
         });
     }
 
@@ -1551,6 +1551,9 @@ class ValidationTable extends AdditionList {
    never skips an item: a second click within 450 ms is ignored, as are the
    repeated clicks of one gesture and held-down keys. */
 class ValidationShow {
+    static SENSES_API = '/api/ajouts/sens-des-mots';
+    static senses = new Map();     // « 屋家|wuk5ka1 » -> [{pinyin, french, english, from, same}]
+
     constructor(table) {
         this.table = table;
         this.dialog = document.getElementById('vs-dialog');
@@ -1657,7 +1660,9 @@ class ValidationShow {
               ${typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('addition', a.id, a.created_by) : ''}</div>
             ${cols ? `<div class="vs-cut" lang="zh">${colGroups.map((g) => `<span class="vs-wg">${g.map((w) => `<span class="vs-w${w.punct ? ' is-punct' : ''}${w.text ? ' is-text' : ''}">
                 <span class="vs-w-py">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '&nbsp;'}</span>
-                <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span></span>`).join('')}</span>`).join('')}${AdditionList.typeTag(a)}</div>`
+                <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span>
+                ${w.punct || w.text ? '' : `<span class="vs-w-fr" data-vs-sense="${cols.indexOf(w)}" lang="fr">${w.gloss ? esc(w.gloss) : '…'}</span>`}</span>`).join('')}</span>`).join('')}${AdditionList.typeTag(a)}</div>
+              <div class="vs-senses" data-vs-senses></div>`
             : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}${AdditionList.typeTag(a)}</div>`}
             ${a.kind === 'word' ? '<div class="vs-occurrences" data-vs-occurrences></div>' : ''}
             ${cols ? '' : `<div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>`}
@@ -1684,6 +1689,8 @@ class ValidationShow {
                 <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-vs-remark') : ''}
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : ''}
             <p class="vs-message" role="status">${esc(message)}</p>`;
+        // Le sens de chaque mot du découpage, et ses homonymes (mêmes caractères).
+        if (cols) this.showSenses(a, cols);
         // The expressions holding this word (fetched once per word).
         const occ = this.card.querySelector('[data-vs-occurrences]');
         if (occ) AdditionList.showOccurrences(occ, a.hanzi);
@@ -1704,6 +1711,56 @@ class ValidationShow {
         if (commentBtn) commentBtn.disabled = this.editing || this.commenting;
         if (this.editing) this.card.querySelector('[data-vs-field="french"]')?.focus();
         if (this.commenting) this.card.querySelector('[data-vs-comment]')?.focus();
+    }
+
+    /** Sous chaque mot du découpage, son français (le sens du lexique ou des
+     *  ajouts qui a la même lecture) ; ⚠ quand ces caractères ont d'autres
+     *  sens (homonymes) ou aucun : la liste dessous les montre tous, ✓ celui
+     *  de la lecture choisie, pour vérifier le maillage. */
+    async showSenses(a, cols) {
+        const esc = AdditionList.escapeHtml;
+        const words = cols.map((w, i) => ({ ...w, i })).filter((w) => !w.punct && !w.text);
+        const cache = ValidationShow.senses;
+        const key = (w) => `${w.hanzi}|${w.pinyin}`;
+        const missing = [...new Set(words.filter((w) => !cache.has(key(w))).map(key))];
+        try {
+            if (missing.length) {
+                const data = await AdditionList.request(ValidationShow.SENSES_API,
+                    { words: missing.map((k) => ({ hanzi: k.split('|')[0], pinyin: k.split('|')[1] })) });
+                data.words.forEach((w) => cache.set(key(w), w.senses));
+            }
+        } catch (err) {
+            words.forEach((w) => { const el = this.card.querySelector(`[data-vs-sense="${w.i}"]`); if (el && !w.gloss) el.textContent = ''; });
+            return;
+        }
+        if (this.current()?.id !== a.id) return;           // another card meanwhile
+        const french = (s) => s.french || (s.english ? `(${s.english})` : '—');
+        const ambiguous = [];
+        words.forEach((w) => {
+            const senses = cache.get(key(w)) || [];
+            const same = senses.filter((s) => s.same);
+            const meanings = new Set(senses.map((s) => (s.french || s.english).trim().toLowerCase()));
+            const el = this.card.querySelector(`[data-vs-sense="${w.i}"]`);
+            const col = el?.closest('.vs-w');
+            const homonyms = meanings.size > 1;
+            if (el) {
+                const text = w.gloss || [...new Set(same.map(french))].join(' / ') || (senses.length ? '' : 'absent du lexique');
+                el.innerHTML = `${esc(text)}${!same.length && senses.length ? '<b class="vs-w-warn">lecture absente du lexique</b>' : ''}`
+                    + `${homonyms ? `<b class="vs-w-hom" title="Ces caractères ont ${meanings.size} sens : voir la liste">⚠ ${meanings.size} sens</b>` : ''}`;
+                el.title = senses.map((s) => `${s.same ? '✓ ' : ''}${s.pinyin} : ${french(s)}${s.from === 'ajout' ? ' (ajout)' : ''}`).join('\n');
+            }
+            col?.classList.toggle('is-homonym', homonyms);
+            col?.classList.toggle('is-unknown', !same.length);
+            if (homonyms || (!same.length && senses.length)) ambiguous.push({ w, senses });
+        });
+        const box = this.card.querySelector('[data-vs-senses]');
+        if (!box) return;
+        const R = (p) => esc(AdditionList.platformPinyin(p));
+        box.innerHTML = ambiguous.length ? `<details open><summary>⚠ Homonymes à vérifier dans le découpage (${ambiguous.length})</summary>
+            <ul>${ambiguous.map(({ w, senses }) => `<li><span class="hanzi">${esc(w.hanzi)}</span> <b>${R(w.pinyin)}</b>
+              <ul>${senses.map((s) => `<li class="${s.same ? 'is-same' : ''}">${s.same ? '✓' : '·'} ${R(s.pinyin)} : ${esc(french(s))}
+                ${s.english && s.french ? `<i lang="en">${esc(s.english)}</i>` : ''}${s.from === 'ajout' ? ' <small>(ajout)</small>' : ''}</li>`).join('')}</ul></li>`).join('')}</ul>
+            <p class="vt-sub">✓ = la lecture du découpage. Si le sens ne convient pas, corrigez la lecture ou le maillage dans la Saisie (✎ Corriger).</p></details>` : '';
     }
 
     async onClick(e) {

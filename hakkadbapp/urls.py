@@ -148,6 +148,7 @@ urlpatterns = [
     path("api/ajouts/doublons-lexique", addition_duplicates.api_lexicon_twins, name="additions_lexicon_twins"),
     path("api/lexique-expressions", addition_duplicates.api_lexicon_expressions, name="lexicon_expressions"),
     path("api/ajouts/occurrences", additions.additions_occurrences, name="additions_occurrences"),
+    path("api/ajouts/sens-des-mots", additions.additions_word_senses, name="additions_word_senses"),
     path("api/ajouts/<int:addition_id>/fusionner", addition_merge.api_merge, name="addition_merge"),
     path("api/visas", visas.api_visas, name="visas"),
     path("api/visas/donner", visas.api_visa, name="visa_give"),
