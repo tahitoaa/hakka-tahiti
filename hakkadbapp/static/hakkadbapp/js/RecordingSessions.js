@@ -30,6 +30,19 @@ class RecordingSessions {
     }
 
     /** ▶ 1,4 s : écouter un .wav (clé « word|wuk5ka1.wav » ou « prise|3 »). */
+    /** Dans la liste, d'un coup d'œil : l'enregistrement de la séance (🎧 ou 🔇)
+     *  et combien d'éléments ont leur .wav. */
+    static audioBadges(x) {
+        const n = x.items.length, done = x.items.filter((it) => it.audio).length;
+        const session = x.audio
+            ? '<span class="rec-audio-badge is-yes" title="L\'enregistrement de la séance est joint">🎧 audio de séance</span>'
+            : '<span class="rec-audio-badge is-no" title="Aucun enregistrement de la séance joint">🔇 sans audio de séance</span>';
+        const cls = !n ? 'is-no' : done === n ? 'is-yes' : done ? 'is-part' : 'is-no';
+        const files = `<span class="rec-audio-badge ${cls}" title="Éléments qui ont leur propre .wav (découpé ou joint)">${
+            done === n && n ? '✓' : done ? '◐' : '○'} ${done} / ${n} .wav</span>`;
+        return session + files;
+    }
+
     static play(k, seconds) {
         return `<button type="button" class="rec-play" data-play="${k.replace(/"/g, '&quot;')}" title="Écouter">▶${
             seconds ? ` ${seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</button>`;
@@ -325,7 +338,8 @@ class RecordingSessions {
     const rows = x.items.map((it, n) => `<tr data-key="${esc(itemKey(it))}">
         <td class="rec-n">${String(n + 1).padStart(Math.max(2, String(x.items.length).length), '0')}</td>
         <td class="hanzi">${esc(it.hanzi)}</td><td class="rec-hk">${esc(RecordingSessions.pinyin(it.pinyin))}</td><td>${esc(it.french)}</td>
-        <td class="rec-file">${esc(it.filename)}${it.audio ? RecordingSessions.play(itemKey(it), it.seconds) : ''}</td>
+        <td class="rec-file">${esc(it.filename)}${it.audio ? RecordingSessions.play(itemKey(it), it.seconds)
+          : '<span class="rec-noaudio" title="Pas encore de .wav pour cet élément">sans audio</span>'}</td>
         <td class="text-gray-600 text-xs">${esc(when(it.at))}</td>
         <td class="rec-moves">
           <button type="button" class="rec-undo" data-move="-1" ${n ? '' : 'disabled'} title="Monter d'une place" aria-label="Monter">↑</button>
@@ -333,8 +347,9 @@ class RecordingSessions {
           <button type="button" class="rec-undo" data-after="${n + 1}" title="Insérer un élément juste après celui-ci">＋ après</button>
           <button type="button" class="rec-undo" data-remove="${esc(itemKey(it))}" title="Pas dans cet audio : le retirer de la prise (de nouveau à déclarer)">Retirer</button></td></tr>`).join('');
     return `<details class="rec-session" data-session="${x.id}"${opened.has(x.id) ? ' open' : ''}>
-      <summary><span class="rec-session-title">🎧 Prise du ${esc(day(x.recorded_on))}${x.label ? ` · ${esc(x.label)}` : ''}</span>
+      <summary><span class="rec-session-title">Prise du ${esc(day(x.recorded_on))}${x.label ? ` · ${esc(x.label)}` : ''}</span>
         <span class="rec-session-state${processed ? ' is-processed' : ''}">${processed ? '✓ traitée' : 'à traiter'}</span>
+        ${RecordingSessions.audioBadges(x)}
         <span class="rec-session-meta">${x.items.length} fichier${x.items.length > 1 ? 's' : ''}${x.by ? ` · déclarée par ${esc(x.by)}` : ''}${
           processed && x.processed_at ? ` · traitée le ${esc(when(x.processed_at))}${x.processed_by ? ` par ${esc(x.processed_by)}` : ''}` : ''}</span></summary>
       ${x.notes ? `<p class="rec-session-notes">${esc(x.notes)}</p>` : ''}
@@ -348,6 +363,7 @@ class RecordingSessions {
       <div class="rec-session-tools">
         <button type="button" class="rec-export-btn" data-attach title="L'enregistrement de la séance (à découper dans Audacity) et/ou les .wav découpés : un fichier qui porte le nom d'un élément lui est joint">📎 Joindre des .wav</button>
         <input type="file" accept=".wav,audio/wav,audio/x-wav,audio/wave" multiple hidden data-attach-input>
+        <span class="rec-drop-hint">ou glissez-déposez les .wav sur la prise</span>
         <button type="button" class="rec-export-btn" data-names title="Un nom par ligne, dans l'ordre de la prise, sans numéro ni .wav : les étiquettes à poser dans Audacity">⤓ Noms (Audacity)</button>
         ${x.items.some((it) => it.audio) ? `<button type="button" class="rec-export-btn" data-zip title="Les .wav des éléments, nommés pour la plateforme, et la liste des noms dans l'ordre">⤓ Fichiers .wav (zip) · ${x.items.filter((it) => it.audio).length}</button>` : ''}
         <button type="button" class="${processed ? 'rec-export-btn' : 'rec-declare-btn'}" data-status="${processed ? 'to_process' : 'processed'}">${processed ? '↺ De nouveau à traiter' : '✓ Marquer traitée'}</button>
@@ -469,13 +485,46 @@ class RecordingSessions {
   });
   // 📎 Joindre des .wav : un fichier au nom d'un élément devient le sien ; un
   // seul autre fichier devient l'enregistrement de la séance.
-  box.addEventListener('change', async (e) => {
+  box.addEventListener('change', (e) => {
     const input = e.target.closest('[data-attach-input]');
     if (!input || !input.files.length) return;
-    const d = input.closest('[data-session]'), id = Number(d.dataset.session);
-    const x = store.sessions().find((s) => s.id === id);
     const files = [...input.files];
     input.value = '';
+    attach(input.closest('[data-session]'), files);
+  });
+  // Glisser-déposer : des .wav lâchés sur une prise (ouverte ou non) y sont joints, comme par 📎.
+  let dragTarget = null;
+  const dropZone = (e) => (e.dataTransfer?.types || []).includes('Files') ? e.target.closest?.('[data-session]') : null;
+  box.addEventListener('dragover', (e) => {
+    const d = dropZone(e);
+    if (!d) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    if (dragTarget !== d) { dragTarget?.classList.remove('is-drop'); dragTarget = d; d.classList.add('is-drop'); }
+  });
+  box.addEventListener('dragleave', (e) => {
+    if (dragTarget && !dragTarget.contains(e.relatedTarget)) { dragTarget.classList.remove('is-drop'); dragTarget = null; }
+  });
+  box.addEventListener('drop', (e) => {
+    const d = dropZone(e);
+    if (!d) return;
+    e.preventDefault();
+    d.classList.remove('is-drop');
+    dragTarget = null;
+    const files = [...(e.dataTransfer.files || [])];
+    if (files.length) attach(d, files);
+  });
+  // Ailleurs dans la page, un fichier lâché ne doit pas l'ouvrir à la place de la page.
+  if (!RecordingSessions.dropGuard) {
+    RecordingSessions.dropGuard = true;
+    ['dragover', 'drop'].forEach((t) => window.addEventListener(t, (e) => {
+      if ((e.dataTransfer?.types || []).includes('Files') && !e.defaultPrevented) e.preventDefault();
+    }));
+  }
+  async function attach(d, files) {
+    const id = Number(d.dataset.session);
+    const x = store.sessions().find((s) => s.id === id);
+    if (!x) return;
     const notWav = files.filter((f) => !/\.wav$/i.test(f.name));
     if (notWav.length) { alert(`Seuls les .wav sont acceptés : ${notWav.map((f) => f.name).join(', ')}.`); return; }
     const forItems = [], others = [];
@@ -511,7 +560,7 @@ class RecordingSessions {
     button.textContent = label;
     render();
     if (failed.length) alert(`Envoi raté :\n${failed.join('\n')}`);
-  });
+  }
   // La liste des candidats n'est remplie qu'à la saisie (des centaines de mots).
   box.addEventListener('focusin', (e) => {
     const input = e.target.closest('[data-insert] [name="what"]');

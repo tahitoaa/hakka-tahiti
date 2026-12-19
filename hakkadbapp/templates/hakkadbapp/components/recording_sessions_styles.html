@@ -35,6 +35,13 @@
   .rec-session[open] > summary::before { content: "▾"; }
   .rec-session-title { font-weight: 700; color: #261F1C; }
   .rec-session-meta { font-size: 0.8rem; color: #6E655C; }
+  .rec-audio-badge { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 9999px; white-space: nowrap; }
+  .rec-audio-badge.is-yes { background: #D1FAE5; color: #065F46; }
+  .rec-audio-badge.is-part { background: #FEF3C7; color: #92400E; }
+  .rec-audio-badge.is-no { background: #F3F0EB; color: #6E655C; border: 1px dashed #C9BBA6; }
+  .rec-noaudio { margin-left: 0.4rem; font-size: 0.72rem; color: #8C8478; font-style: italic; }
+  .rec-drop-hint { font-size: 0.78rem; color: #8C8478; }
+  .rec-session.is-drop { outline: 3px dashed #9B1C1C; outline-offset: -3px; background: #FFF7ED; }
   .rec-session-state { font-size: 0.75rem; font-weight: 700; padding: 0.1rem 0.55rem; border-radius: 9999px; background: #FEF3C7; color: #92400E; }
   .rec-session-state.is-processed { background: #D1FAE5; color: #065F46; }
   .rec-session-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0 0.75rem 0.6rem; }
