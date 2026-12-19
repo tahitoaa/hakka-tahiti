@@ -253,6 +253,7 @@ class AudioCutter {
         this.selection = null;       // {start, end} : la sélection (mode « sélection »)
         this.selecting = false;      // glisser dans le zoom : sélectionner (sinon : les bornes du mot)
         this.history = [];           // ↶ : les morceaux muets d'avant chaque changement
+        this.segHistory = [];        // ↶ (free) : les segments d'avant chaque changement
         this.onMute = null;
         this.onChange = onChange;
         this.onSelect = onSelect;
@@ -302,6 +303,25 @@ class AudioCutter {
 
     // ---- segments libres (free) ----------------------------------------
 
+    /** Retenir les segments (et leurs locuteurs) avant un changement : ↶. */
+    snapshot() {
+        if (!this.free) return;
+        this.segHistory.push({ cuts: this.cuts.map((c) => (c ? { ...c } : null)),
+            items: this.items.map((it) => ({ ...it })), current: this.current });
+        if (this.segHistory.length > 200) this.segHistory.shift();
+    }
+
+    /** ↶ Revenir aux segments d'avant le dernier changement. */
+    undoSegments() {
+        const last = this.segHistory.pop();
+        if (!last) return false;
+        this.cuts = last.cuts;
+        this.items.splice(0, this.items.length, ...last.items);
+        this.current = Math.min(last.current, Math.max(0, this.items.length - 1));
+        this.changedAll();
+        return true;
+    }
+
     /** Un nouveau segment, à sa place dans l'ordre du temps ; son index. */
     insert(cut) {
         let i = this.cuts.findIndex((c) => c && c.start > cut.start);
@@ -323,6 +343,7 @@ class AudioCutter {
 
     remove(i = this.current) {
         if (!this.items.length) return;
+        this.snapshot();
         this.items.splice(i, 1);
         this.cuts.splice(i, 1);
         this.current = Math.max(0, Math.min(i, this.items.length - 1));
@@ -333,6 +354,7 @@ class AudioCutter {
     mergeNext() {
         const i = this.current, a = this.cuts[i], b = this.cuts[i + 1];
         if (!a || !b) return false;
+        this.snapshot();
         a.end = Math.max(a.end, b.end);
         this.items.splice(i + 1, 1);
         this.cuts.splice(i + 1, 1);
@@ -354,6 +376,7 @@ class AudioCutter {
         }
         if (t == null) t = (c.start + c.end) / 2;
         t = +t.toFixed(3);
+        this.snapshot();
         this.cuts.splice(i + 1, 0, { start: t, end: c.end });
         this.items.splice(i + 1, 0, { ...this.items[i] });
         c.end = t;
@@ -669,10 +692,14 @@ class AudioCutter {
             }
             if (drag.edge === 'new') {
                 if (Math.abs(t - drag.from) < 0.02 || (this.free && drag.inside)) return;
-                if (drag.create) { this.insert({ start: drag.from, end: t }); drag.create = false; drag.made = true; }
+                if (drag.create) { this.snapshot(); this.insert({ start: drag.from, end: t }); drag.create = false; drag.made = true; }
                 this.cuts[this.current] = { start: Math.min(drag.from, t), end: Math.max(drag.from, t) };
-            } else if (drag.edge === 'start') c.start = Math.min(t, c.end - 0.02);
-            else c.end = Math.max(t, c.start + 0.02);
+            } else {
+                // Une borne : les segments retenus une fois, au premier mouvement (↶).
+                if (!drag.snapped) { drag.snapped = true; this.snapshot(); }
+                if (drag.edge === 'start') c.start = Math.min(t, c.end - 0.02);
+                else c.end = Math.max(t, c.start + 0.02);
+            }
             this.draw();
         });
         const up = (e) => {
@@ -733,6 +760,7 @@ class AudioCutter {
         else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && c) {
             e.preventDefault();
             const d = e.key === 'ArrowLeft' ? -step : step;
+            this.snapshot();
             if (e.shiftKey) c.end = Math.max(c.start + 0.02, Math.min(this.duration, c.end + d));
             else c.start = Math.max(0, Math.min(c.end - 0.02, c.start + d));
             this.round();

@@ -191,3 +191,34 @@ test("pieces / clip : les morceaux muets sont sautés, l'audio ne change pas", (
   A.prototype.undo.call(fake);
   assert.deepEqual(JSON.parse(JSON.stringify(fake.muted)), []);
 });
+
+test("segments libres (transcription) : supprimer, fusionner, couper… et ↶ annuler", () => {
+  const context = createContext({});
+  loadScripts(context, [{ file: "AudioCutter.js", exports: ["AudioCutter"] }]);
+  const A = context.AudioCutter;
+  const fake = {
+    free: true, segHistory: [], pin: null, current: 0,
+    items: [{ speaker: 0 }, { speaker: 1 }, { speaker: 0 }],
+    cuts: [{ start: 0, end: 1 }, { start: 2, end: 3 }, { start: 4, end: 5 }],
+    changedAll() {}, select() {},
+  };
+  const P = A.prototype;
+  const call = (name, ...args) => P[name].call(fake, ...args);
+  fake.snapshot = () => P.snapshot.call(fake);
+  call("remove", 1);
+  assert.deepEqual(fake.cuts.map((c) => c.start), [0, 4]);
+  fake.current = 0;
+  call("mergeNext");
+  assert.deepEqual(JSON.parse(JSON.stringify(fake.cuts)), [{ start: 0, end: 5 }]);
+  assert.equal(fake.segHistory.length, 2);
+  call("undoSegments");
+  assert.deepEqual(fake.cuts.map((c) => c.start), [0, 4], "↶ : la fusion défaite");
+  call("undoSegments");
+  assert.deepEqual(fake.cuts.map((c) => c.start), [0, 2, 4], "↶ : le segment supprimé revient");
+  assert.deepEqual(fake.items.map((i) => i.speaker), [0, 1, 0], "avec son locuteur");
+  assert.equal(call("undoSegments"), false);
+  // Hors transcription (prises) : rien n'est retenu.
+  fake.free = false;
+  call("remove", 0);
+  assert.equal(fake.segHistory.length, 0);
+});

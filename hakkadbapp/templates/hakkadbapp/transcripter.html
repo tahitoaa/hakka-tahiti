@@ -56,9 +56,14 @@
         <input id="eaf-file-input" type="file" accept=".eaf,audio/*,video/*" multiple hidden>
       </label>
       <button id="eaf-new-open" type="button" class="eaf-btn eaf-btn-light" title="Créer un .eaf vide pour un enregistrement et ses participants">Nouveau fichier</button>
+      <label class="eaf-btn eaf-btn-light" title="Partir d'un enregistrement seul : le découper en segments (tours de parole), nommer les locuteurs, puis transcrire -- le fichier .eaf est créé avec les segments">
+        ✂ Segmenter un audio
+        <input id="eaf-segment-new-input" type="file" accept="audio/*,video/*,.wav,.mp3,.m4a,.ogg,.flac" hidden>
+      </label>
       <button id="eaf-reopen" type="button" class="eaf-btn eaf-btn-light" hidden></button>
       <div id="eaf-file-info" class="eaf-file-info">
-        Ouvrez (ou glissez-déposez) le dossier qui contient le fichier ELAN (.eaf) et son enregistrement audio.
+        Ouvrez (ou glissez-déposez) le dossier qui contient le fichier ELAN (.eaf) et son enregistrement audio,
+        ou partez d'un audio seul avec « ✂ Segmenter un audio ».
       </div>
     </div>
     <!-- Reading settings: same as Saisie and Écrire, one for the whole page (every segment): the menu
@@ -419,6 +424,18 @@
   .seg-none, .seg-loading { padding: 1.5rem; text-align: center; color: #64748b; cursor: default !important; box-shadow: none !important; }
   .seg-view { min-width: 0; padding: 0.75rem; outline: none; display: flex; flex-direction: column; gap: 0.5rem; }
   .seg-view:focus-visible { box-shadow: inset 0 0 0 2px #ea580c; }
+  /* Sur ordinateur : presque tout l'écran (⛶ : tout l'écran). */
+  @media (min-width: 900px) { .seg-dialog { width: calc(100vw - 2rem); height: calc(100dvh - 2rem); } }
+  .seg-dialog:fullscreen { width: 100vw; height: 100vh; max-width: none; max-height: none; border-radius: 0; }
+  .seg-sel { background: #FEFCE8; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+  .seg-mode { display: inline-flex; }
+  .seg-mode .eaf-btn { border-radius: 0; }
+  .seg-mode .eaf-btn:first-child { border-radius: 0.4rem 0 0 0.4rem; }
+  .seg-mode .eaf-btn:last-child { border-radius: 0 0.4rem 0.4rem 0; margin-left: -1px; }
+  .seg-mode .eaf-btn[aria-pressed="true"] { background: #261F1C; color: #fff; border-color: #261F1C; }
+  .seg-sel .eaf-btn:disabled { opacity: 0.45; }
+  .seg-sel-info { font-size: 0.8rem; color: #64748b; font-variant-numeric: tabular-nums; }
+  .seg-speaker-list { display: contents; }
   .seg-help { margin: 0; padding: 0.45rem 1rem; border-top: 1px solid #e2e8f0; font-size: 0.75rem; color: #64748b; }
   .seg-help kbd, .seg-speaker kbd { padding: 0 0.25rem; border: 1px solid #cbd5e1; border-radius: 0.25rem; background: #fff; color: #334155; }
   .ac { --ac-wave: #64748b; --ac-region: rgba(37, 99, 235, 0.14); --ac-active: rgba(234, 88, 12, 0.25); --ac-edge: #ea580c; --ac-text: #1e293b; }

@@ -635,17 +635,34 @@ class Segmenter {
     constructor(app) {
         this.app = app;
         $('eaf-segment-open').addEventListener('click', () => this.open());
+        // ✂ Segmenter un audio : un enregistrement seul, sans .eaf ni participants
+        // (le fichier est créé avec les segments, les locuteurs nommés au passage).
+        $('eaf-segment-new-input')?.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            e.target.value = '';
+            if (!file) return;
+            if (!MEDIA_RE.test(file.name)) { app.message(`« ${file.name} » n'est pas un enregistrement audio.`); return; }
+            if (!app.confirmDiscard()) return;
+            this.open({ audioFile: file });
+        });
     }
 
-    async open() {
+    /** Sans `audioFile` : l'audio du fichier ouvert, autour de ses segments.
+     *  Avec : un audio seul -- le .eaf n'existe qu'une fois les segments ajoutés. */
+    async open({ audioFile = null } = {}) {
         const app = this.app;
-        if (!app.eaf) return;
-        if (!app.audioFile) { app.message("Ouvrez d'abord l'enregistrement audio du fichier (dossier, ou « Fichiers… »)."); return; }
-        const speakers = app.eaf.speakers;
+        const fresh = !!audioFile;
+        if (!fresh && !app.eaf) return;
+        if (!fresh && !app.audioFile) { app.message("Ouvrez d'abord l'enregistrement audio du fichier (dossier, ou « Fichiers… »)."); return; }
+        const file = audioFile || app.audioFile;
+        const audioName = file.name;
+        // Un audio seul : ses locuteurs, à nommer et compléter ici.
+        const speakers = fresh ? [{ index: 0, participant: 'Locuteur 1' }] : app.eaf.speakers;
         const dlg = document.createElement('dialog');
         dlg.className = 'seg-dialog';
-        dlg.innerHTML = `<header class="seg-head"><b>✂ Segmenter l'audio · ${escapeHtml(app.audioName)}</b>
+        dlg.innerHTML = `<header class="seg-head"><b>✂ Segmenter l'audio · ${escapeHtml(audioName)}</b>
             <span class="seg-state" data-seg-state></span>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-full title="Plein écran (F)">⛶ Plein écran</button>
             <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-close>✕ Fermer</button></header>
           <div class="seg-tools">
             <label title="Plus bas : les voix douces sont trouvées, mais le bruit aussi">Sensibilité <input type="range" min="5" max="80" value="25" data-seg-sens></label>
@@ -654,9 +671,18 @@ class Segmenter {
             <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-redo>↻ Redécouper</button>
             <button type="button" class="eaf-btn eaf-btn-primary eaf-btn-sm" data-seg-apply disabled>✓ Ajouter les segments au fichier</button>
           </div>
-          <div class="seg-speakers" data-seg-speakers><span>Locuteur du segment :</span>${speakers.map((sp) =>
-            `<button type="button" class="seg-speaker" data-seg-speaker="${sp.index}" style="--c:${speakerColor(sp)}">
-               <kbd>${sp.index + 1}</kbd> ${escapeHtml(sp.participant)}</button>`).join('')}
+          <div class="seg-tools seg-sel">
+            <span class="seg-mode" role="group" aria-label="Glisser dans le zoom">
+              <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-mode="cut" aria-pressed="true" title="Glisser : poser les bornes d'un segment, ou en créer un dans le vide">↔ Segments</button>
+              <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-mode="select" aria-pressed="false" title="Glisser : sélectionner un passage pour l'écouter (ou Alt + glisser)">▭ Sélectionner</button>
+            </span>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-sel-play disabled title="Écouter la sélection (L)">▶ Lire la sélection</button>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-sel-make disabled title="Faire de la sélection un segment (N)">＋ Segment de la sélection</button>
+            <span class="seg-sel-info" data-seg-sel-info></span>
+            <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-undo disabled title="Annuler le dernier changement des segments (Ctrl+Z)">↶ Annuler</button>
+          </div>
+          <div class="seg-speakers" data-seg-speakers><span>Locuteur du segment :</span><span class="seg-speaker-list" data-seg-speaker-list></span>
+            ${fresh ? '<button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-add-speaker title="Un locuteur de plus (double-clic sur un locuteur : le renommer)">＋ Locuteur</button>' : ''}
             <span class="seg-ops">
               <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-op="split" title="Couper au repère ▼ (clic dans le zoom), sinon au plus calme (S)">✂ Couper</button>
               <button type="button" class="eaf-btn eaf-btn-light eaf-btn-sm" data-seg-op="merge" title="Fusionner avec le segment suivant (M)">⇥ Fusionner avec le suivant</button>
@@ -665,21 +691,32 @@ class Segmenter {
           <div class="seg-main"><ol class="seg-list" data-seg-list></ol><div class="seg-view" data-seg-view><p class="seg-loading">Lecture de l'audio…</p></div></div>
           <p class="seg-help"><kbd>Espace</kbd> écouter · <kbd>↑</kbd><kbd>↓</kbd> segment · <kbd>1</kbd>…<kbd>9</kbd> locuteur ·
             <kbd>←</kbd><kbd>→</kbd> début ±20 ms · <kbd>Maj</kbd>+<kbd>←</kbd><kbd>→</kbd> fin · <kbd>S</kbd> couper · <kbd>M</kbd> fusionner ·
-            <kbd>Suppr</kbd> supprimer · glisser dans le vide du zoom : un nouveau segment ; cliquer : un repère ▼ pour couper.
-            Les segments 🔒 sont déjà dans le fichier.</p>`;
+            <kbd>Suppr</kbd> supprimer · <kbd>L</kbd> lire la sélection · <kbd>N</kbd> segment de la sélection · <kbd>Ctrl</kbd>+<kbd>Z</kbd> annuler ·
+            glisser dans le vide du zoom : un nouveau segment ; cliquer : un repère ▼ pour couper ; <kbd>Alt</kbd>+glisser : sélectionner.
+            ${fresh ? 'Double-clic sur un locuteur : le renommer.' : 'Les segments 🔒 sont déjà dans le fichier.'}</p>`;
         document.body.appendChild(dlg);
         dlg.showModal();
         const q = (sel) => dlg.querySelector(sel);
         const list = q('[data-seg-list]'), view = q('[data-seg-view]');
         let cutter = null, dirty = false;
-        const close = () => { cutter?.destroy(); dlg.close(); dlg.remove(); };
+        const close = () => { if (document.fullscreenElement === dlg) document.exitFullscreen?.(); cutter?.destroy(); dlg.close(); dlg.remove(); };
+        q('[data-seg-full]').addEventListener('click', () => {
+            if (document.fullscreenElement) document.exitFullscreen?.();
+            else dlg.requestFullscreen?.().catch(() => {});
+        });
+        const paintSpeakers = () => {
+            q('[data-seg-speaker-list]').innerHTML = speakers.map((sp) =>
+                `<button type="button" class="seg-speaker" data-seg-speaker="${sp.index}" style="--c:${speakerColor(sp)}"
+                   ${fresh ? 'title="Double-clic : renommer"' : ''}><kbd>${sp.index + 1}</kbd> ${escapeHtml(sp.participant)}</button>`).join('');
+        };
+        paintSpeakers();
         const leave = () => !dirty || confirm('Les segments ne sont pas encore ajoutés au fichier. Fermer quand même ?');
         q('[data-seg-close]').addEventListener('click', () => { if (leave()) close(); });
         dlg.addEventListener('cancel', (e) => { e.preventDefault(); if (leave()) close(); });
 
         let audio;
         try {
-            const buffer = await app.audioFile.arrayBuffer();
+            const buffer = await file.arrayBuffer();
             q('.seg-loading').textContent = `Décodage de l'audio (${formatBytes(buffer.byteLength)})…`;
             await new Promise((r) => setTimeout(r, 30));
             audio = await AudioCutter.decode(buffer, SEGMENT_RATE);
@@ -688,7 +725,7 @@ class Segmenter {
             return;
         }
         const env = AudioCutter.envelope(audio.samples, audio.rate);
-        const locked = app.eaf.segments.map((sg) => ({ start: sg.start / 1000, end: sg.end / 1000, label: sg.speaker.id }));
+        const locked = fresh ? [] : app.eaf.segments.map((sg) => ({ start: sg.start / 1000, end: sg.end / 1000, label: sg.speaker.id }));
         const item = (speaker) => ({ speaker, label: speakers[speaker].participant, color: speakerColor(speakers[speaker]) });
         const auto = () => {
             const found = AudioCutter.detect(env, { sensitivity: Number(q('[data-seg-sens]').value) / 100,
@@ -701,9 +738,12 @@ class Segmenter {
         const time = (c) => (c ? `${AudioCutter.time(c.start)} → ${AudioCutter.time(c.end)} · ${(c.end - c.start).toFixed(1)} s` : '');
         const state = () => {
             const n = cutter.cuts.filter(Boolean).length;
-            q('[data-seg-apply]').textContent = `✓ Ajouter ${n} segment${n > 1 ? 's' : ''} au fichier`;
+            q('[data-seg-apply]').textContent = fresh ? `✓ Créer le fichier avec ${n} segment${n > 1 ? 's' : ''}`
+                : `✓ Ajouter ${n} segment${n > 1 ? 's' : ''} au fichier`;
             q('[data-seg-apply]').disabled = !n;
-            q('[data-seg-state]').textContent = `${n} nouveau${n > 1 ? 'x' : ''} · ${locked.length} déjà dans le fichier${dirty ? ' · pas encore ajoutés' : ''}`;
+            q('[data-seg-state]').textContent = `${n} ${fresh ? 'segment' : 'nouveau'}${n > 1 ? (fresh ? 's' : 'x') : ''}`
+                + `${fresh ? ` · ${speakers.length} locuteur${speakers.length > 1 ? 's' : ''}` : ` · ${locked.length} déjà dans le fichier`}${dirty ? ' · pas encore ajoutés' : ''}`;
+            q('[data-seg-undo]').disabled = !cutter.segHistory.length;
         };
         const paint = () => {
             list.innerHTML = cutter.items.length ? cutter.items.map((it, n) => `<li data-seg-i="${n}" style="--c:${it.color}">
@@ -735,6 +775,7 @@ class Segmenter {
         const setSpeaker = (sp) => {
             const it = cutter.items[cutter.current];
             if (!it || !speakers[sp]) return;
+            cutter.snapshot();
             Object.assign(it, item(sp));
             dirty = true;
             paint();
@@ -751,7 +792,78 @@ class Segmenter {
             cutter.play();
             view.focus();
         });
-        dlg.querySelectorAll('[data-seg-speaker]').forEach((b) => b.addEventListener('click', () => { setSpeaker(Number(b.dataset.segSpeaker)); view.focus(); }));
+        q('[data-seg-speakers]').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-seg-speaker]');
+            if (!b) return;
+            setSpeaker(Number(b.dataset.segSpeaker));
+            view.focus();
+        });
+        // Un audio seul : nommer ses locuteurs, en ajouter (au plus 9 : touches 1…9).
+        const rename = (sp) => {
+            const name = prompt('Nom du locuteur (ex. Annette Levin) :', sp.participant);
+            if (!name?.trim()) return;
+            sp.participant = name.trim();
+            cutter.items.forEach((it) => { if (it.speaker === sp.index) Object.assign(it, item(sp.index)); });
+            paintSpeakers();
+            paint();
+            cutter.draw();
+        };
+        if (fresh) {
+            q('[data-seg-speakers]').addEventListener('dblclick', (e) => {
+                const b = e.target.closest('[data-seg-speaker]');
+                if (b) rename(speakers[Number(b.dataset.segSpeaker)]);
+            });
+            q('[data-seg-add-speaker]').addEventListener('click', () => {
+                if (speakers.length >= 9) return;
+                const sp = { index: speakers.length, participant: `Locuteur ${speakers.length + 1}` };
+                speakers.push(sp);
+                paintSpeakers();
+                rename(sp);
+                select(cutter.current);
+                state();
+                view.focus();
+            });
+        }
+        // ▭ Sélectionner : écouter un passage, ou en faire un segment.
+        const selInfo = () => {
+            const sel = cutter.selection;
+            q('[data-seg-sel-play]').disabled = !sel;
+            q('[data-seg-sel-make]').disabled = !sel || sel.end - sel.start < 0.05;
+            q('[data-seg-sel-info]').textContent = sel ? `${AudioCutter.time(sel.start)} → ${AudioCutter.time(sel.end)} · ${(sel.end - sel.start).toFixed(2)} s` : '';
+        };
+        cutter.onSelection = selInfo;
+        const setMode = (selecting) => {
+            cutter.selecting = selecting;
+            dlg.querySelectorAll('[data-seg-mode]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.segMode === 'select') === selecting)));
+            view.focus();
+        };
+        dlg.querySelectorAll('[data-seg-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.segMode === 'select')));
+        const playSelection = () => {
+            const sel = cutter.selection;
+            if (sel) cutter.play(sel.start, sel.end, { raw: true });
+            view.focus();
+        };
+        const makeSegment = () => {
+            const sel = cutter.selection;
+            if (!sel || sel.end - sel.start < 0.05) return;
+            cutter.snapshot();
+            const cut = { start: +sel.start.toFixed(3), end: +sel.end.toFixed(3) };
+            // Les segments qu'elle recouvre lui laissent la place.
+            for (let i = cutter.cuts.length - 1; i >= 0; i--) {
+                const c = cutter.cuts[i];
+                if (c && c.start < cut.end && c.end > cut.start) { cutter.cuts.splice(i, 1); cutter.items.splice(i, 1); }
+            }
+            if (locked.some((l) => cut.start < l.end && cut.end > l.start)) { cutter.segHistory.pop(); app.message('La sélection empiète sur un segment déjà dans le fichier (🔒).'); return; }
+            cutter.insert(cut);
+            cutter.selection = null;
+            selInfo();
+            cutter.changedAll();
+            view.focus();
+        };
+        const undo = () => { if (cutter.undoSegments()) dirty = true; view.focus(); };
+        q('[data-seg-sel-play]').addEventListener('click', playSelection);
+        q('[data-seg-sel-make]').addEventListener('click', makeSegment);
+        q('[data-seg-undo]').addEventListener('click', undo);
         const op = (what) => {
             if (what === 'split') cutter.split(env);
             else if (what === 'merge') cutter.mergeNext();
@@ -760,7 +872,8 @@ class Segmenter {
         };
         dlg.querySelectorAll('[data-seg-op]').forEach((b) => b.addEventListener('click', () => op(b.dataset.segOp)));
         q('[data-seg-redo]').addEventListener('click', () => {
-            if (dirty && !confirm('Remplacer les segments affichés par un nouveau découpage automatique ?')) return;
+            if (dirty && !confirm('Remplacer les segments affichés par un nouveau découpage automatique ? (↶ Annuler pour revenir)')) return;
+            cutter.snapshot();
             const cuts = auto();
             cutter.items.splice(0, cutter.items.length, ...cuts.map(() => item(0)));
             cutter.setCuts(cuts);
@@ -771,15 +884,38 @@ class Segmenter {
         dlg.addEventListener('keydown', (e) => {
             e.stopPropagation();
             if (e.target.closest('input, select, textarea')) return;
+            if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); undo(); return; }
             if (e.ctrlKey || e.metaKey || e.altKey) return;
             if (/^[1-9]$/.test(e.key)) { e.preventDefault(); setSpeaker(Number(e.key) - 1); return; }
+            if (e.key === 'l' || e.key === 'L') { e.preventDefault(); playSelection(); return; }
+            if (e.key === 'n' || e.key === 'N') { e.preventDefault(); makeSegment(); return; }
+            if (e.key === 'f' || e.key === 'F') { e.preventDefault(); q('[data-seg-full]').click(); return; }
+            if (e.key === 'Escape' && cutter.selection) { e.preventDefault(); cutter.selection = null; selInfo(); cutter.draw(); return; }
             if (e.key === 's' || e.key === 'S') { e.preventDefault(); op('split'); return; }
             if (e.key === 'm' || e.key === 'M') { e.preventDefault(); op('merge'); return; }
-            if (view.contains(e.target) || !e.target.closest('button')) cutter.key(e);
+            // La vue d'onde a son propre clavier (AudioCutter.bind) : pas deux fois.
+            if (!view.contains(e.target) && !e.target.closest('button')) cutter.key(e);
         });
         q('[data-seg-apply]').addEventListener('click', () => {
             const segments = cutter.cuts.map((c, i) => (c ? { start: c.start * 1000, end: c.end * 1000, speaker: cutter.items[i].speaker } : null)).filter(Boolean);
             if (!segments.length) return;
+            if (fresh) {
+                // Le .eaf de l'audio seul : ses locuteurs (un tier chacun), puis ses segments.
+                const used = new Set();
+                const participants = speakers.map((sp) => {
+                    let tierId = sp.participant.split(/\s+/)[0] || `L${sp.index + 1}`;
+                    for (let n = 2; used.has(tierId); n++) tierId = `${sp.participant.split(/\s+/)[0]} ${n}`;
+                    used.add(tierId);
+                    return { name: sp.participant, tierId };
+                });
+                let annotator = '';
+                try { annotator = JSON.parse(localStorage.getItem(NEW_PREFS_KEY) || '{}').annotator || ''; } catch (err) { /* */ }
+                const xml = EafDocument.create({ participants, annotator, media: { name: audioName, mime: mediaMime(file) } });
+                app.dir = null;
+                app.fileHandle = null;
+                app.load(xml, audioName.replace(/\.[^.]+$/, '') + '.eaf');
+                app.setAudio(file);
+            }
             const added = app.eaf.addSegments(segments);
             app.dirty = true;
             app.close();
@@ -788,7 +924,9 @@ class Segmenter {
             app.scheduleDraft();
             dirty = false;
             close();
-            app.message(`${added} segment${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} au fichier, vides : enregistrez (Ctrl+S), puis transcrivez-les un par un.`);
+            app.message(fresh
+                ? `${app.eaf.fileName} créé avec ${added} segment${added > 1 ? 's' : ''} vide${added > 1 ? 's' : ''} : « Enregistrer » (Ctrl+S) le télécharge -- placez-le à côté de « ${audioName} ». Transcrivez maintenant les segments un par un.`
+                : `${added} segment${added > 1 ? 's' : ''} ajouté${added > 1 ? 's' : ''} au fichier, vides : enregistrez (Ctrl+S), puis transcrivez-les un par un.`);
             requestAnimationFrame(() => app.updateView());
         });
     }
