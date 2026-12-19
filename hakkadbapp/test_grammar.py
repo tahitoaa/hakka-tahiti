@@ -369,6 +369,17 @@ class CorpusTests(TestCase):
         docs = self.client.get(reverse("grammar_corpus"), {"source": "document", "q": "佢冇來"}).json()["items"]
         self.assertNotIn("佢冇來", [d["hanzi"] for d in docs])
 
+    def test_enter_a_written_sentence(self):
+        """Écrite avec la méthode de saisie : la lecture épinglée est gardée ;
+        une phrase déjà dans le corpus est rouverte plutôt que refusée."""
+        out = self.post("grammar_enter", hanzi="佢(ki2)行(hong2)。", source="Grammaire (phrase écrite)", open_existing=True).json()
+        addition = LexiconAddition.objects.get(id=out["id"])
+        self.assertEqual(addition.hanzi.split()[:2], ["佢", "行"])
+        self.assertEqual(addition.pinyin.split()[:2], ["ki2", "hong2"])
+        again = self.post("grammar_enter", hanzi="佢(ki2)行(hong2)。", open_existing=True).json()
+        self.assertTrue(again["existing"])
+        self.assertEqual((again["target_type"], again["target_key"]), ("addition", str(addition.id)))
+
     def test_induced_rules(self):
         self.analyse(self.a, [("佢", "PRO"), ("唔", "NÉG"), ("來", "V")])
         self.analyse(self.b, [("我", "PRO"), ("唔", "NÉG"), ("食", "V")])

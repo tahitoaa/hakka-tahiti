@@ -138,6 +138,8 @@
                     ④ groupes, des plus petits aux plus grands (GN, GP, puis GV, puis P) · ⑤ fonctions des groupes · ⑥ commentaire</p>
                   <h3 class="ga-h3">Analyse linéaire</h3>
                   <div class="ga-tokens">${this.tokens.map((t, i) => this.tokenHtml(t, i)).join('')}</div>
+                  ${this.tokens.some((t) => t.guessed) ? `<div class="ga-guess-bar">Catégories en pointillés : devinées d'après vos analyses.
+                    Changez-les dans leur liste, ou <button type="button" class="gr-btn" data-ga="keep-guesses">✓ Garder les catégories devinées</button></div>` : ''}
                   <div class="ga-bar">${bar}</div>
                   <h3 class="ga-h3">Arbre</h3>
                   <div class="ga-tree">${drawTree(this.tokens, this.groups, this.tags, { selectedGroup: this.selectedGroup, selection: sel })}</div>
@@ -161,7 +163,7 @@
             const sel = this.selection && this.selection[0] <= i && i <= this.selection[1];
             return `<div class="ga-tok${sel ? ' is-sel' : ''}">
                 <button type="button" class="ga-word" data-token="${i}" title="Sélectionner"><span lang="zh">${esc(t.t)}</span><small>${esc(t.p)}</small></button>
-                <select data-tf="c" data-i="${i}" class="${t.guessed ? 'is-guess' : ''}" aria-label="Catégorie de ${esc(t.t)}">${this.tags.options('category', t.c, 'catégorie ?')}</select>
+                <select data-tf="c" data-i="${i}" class="${t.guessed ? 'is-guess' : ''}" aria-label="Catégorie de ${esc(t.t)}${t.guessed ? ' (devinée)' : ''}"${t.guessed ? ' title="Catégorie devinée : choisissez-en une autre si elle ne convient pas"' : ''}>${this.tags.options('category', t.c, 'catégorie ?')}</select>
                 <select data-tf="f" data-i="${i}" aria-label="Fonction de ${esc(t.t)}">${this.tags.options('function', t.f, 'fonction ?')}</select>
                 <input data-tf="g" data-i="${i}" value="${esc(t.g)}" placeholder="glose" aria-label="Glose de ${esc(t.t)}">
               </div>`;
@@ -252,6 +254,7 @@
                 else if (act === 'split') this.split(this.selection[0]);
                 else if (act === 'join') this.join(this.selection[0]);
                 else if (act === 'restart') { this.tokens = this.draft.map((t) => ({ ...t })); this.groups = []; this.selection = null; this.selectedGroup = null; this.touch(); }
+                else if (act === 'keep-guesses') { this.tokens.forEach((t) => { delete t.guessed; }); this.touch(); }
                 else if (act === 'create-tag') { await this.createTag(); }
                 else if (act === 'cancel-tag') { this.pendingField = null; }
                 else if (act === 'save') { await this.save(); }
@@ -537,7 +540,17 @@
             this.open = null;   // index of the sentence being analysed
             this.editorEl = null;
             this.container.addEventListener('click', (e) => this.onClick(e));
-            this.container.addEventListener('submit', (e) => { e.preventDefault(); this.filters.page = 1; this.readFilters(); this.load(); });
+            this.newText = '';
+            this.newFrench = '';
+            this.container.addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (e.target.matches('.gc-new')) { this.write(); return; }
+                this.filters.page = 1; this.readFilters(); this.load();
+            });
+            this.container.addEventListener('input', (e) => {
+                if (e.target.name === 'sentence') this.newText = e.target.value;
+                else if (e.target.name === 'sentence-fr') this.newFrench = e.target.value;
+            });
             this.container.addEventListener('change', (e) => {
                 if (e.target.matches('.gc-filters select')) { this.filters.page = 1; this.readFilters(); this.load(); }
             });
@@ -582,6 +595,16 @@
             this.container.innerHTML = `
               <div class="gc">
                 <details class="gc-guide"${guideOpen ? ' open' : ''}><summary><b>Consignes : analyser une phrase, pas à pas</b></summary>${GUIDE}</details>
+                <form class="gc-new" autocomplete="off">
+                  <b>✍ Écrire une phrase à analyser</b>
+                  <div class="gr-find-wrap"><input name="sentence" type="text" value="${esc(this.newText)}" lang="zh" maxlength="300"
+                    placeholder="ngai2 sit8 fan6 → 我食飯 (tapez la lecture, choisissez les caractères)" autocapitalize="off" spellcheck="false"
+                    aria-label="Phrase, écrite avec la méthode de saisie"><div class="gc-new-sugg"></div></div>
+                  <input name="sentence-fr" type="text" value="${esc(this.newFrench)}" maxlength="500" placeholder="Traduction (facultatif)" aria-label="Traduction">
+                  <div class="gr-row"><button type="submit" class="gr-btn gr-btn-main">🌱 Analyser cette phrase</button>
+                    <span class="gr-meta">Elle devient un brouillon d'expression de la Saisie, à compléter ensuite.</span>
+                    <span class="gr-status gc-new-status" aria-live="polite">${esc(this.newStatus || '')}</span></div>
+                </form>
                 <form class="gc-filters gr-find">
                   <select name="source" aria-label="Source">${opt('', 'Toutes les sources', f.source)}${opt('expression', 'Expressions du lexique', f.source)}
                     ${opt('addition', 'Ajouts (Saisie)', f.source)}${opt('segment', 'Transcriptions', f.source)}${opt('document', 'Documents (à saisir)', f.source)}</select>
@@ -599,6 +622,7 @@
                   <button type="button" class="gr-btn" data-gc="next" ${this.page >= this.pages ? 'disabled' : ''}>›</button></div>` : ''}
               </div>`;
             this.attachIme?.(this.container.querySelector('[name=q]'), this.container.querySelector('.gc-sugg'));
+            this.attachIme?.(this.container.querySelector('[name=sentence]'), this.container.querySelector('.gc-new-sugg'), { pin: true });
             if (this.editorEl) this.container.querySelector('[data-gc-slot]')?.replaceWith(this.editorEl);
         }
 
@@ -636,6 +660,33 @@
             });
             this.render();
             this.editorEl.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        }
+
+        /** La phrase écrite : un brouillon de la Saisie (ou la phrase du corpus déjà là), ouvert pour l'analyse. */
+        async write() {
+            const hanzi = this.newText.trim();
+            const say = (text) => { this.newStatus = text; const el = this.container.querySelector('.gc-new-status'); if (el) el.textContent = text; };
+            if (!/\p{Script=Han}/u.test(hanzi)) { say('Tapez la lecture puis choisissez les caractères.'); return; }
+            if (/[a-zA-Z]/.test(hanzi.replace(/\([^()]*\)/g, ''))) {
+                say('Il reste des syllabes sans caractère : choisissez-les dans les suggestions.');
+                return;
+            }
+            say('Création…');
+            try {
+                const data = await this.call(this.api.enter, { hanzi, french: this.newFrench.trim(), source: 'Grammaire (phrase écrite)', open_existing: true });
+                const item = {
+                    hanzi: data.existing ? data.hanzi : hanzi.replace(/\([^()]*\)/g, ''), pinyin: data.pinyin || '', french: data.existing ? data.french : this.newFrench.trim(),
+                    target_type: data.target_type, target_key: data.target_key, state: 'todo', link: data.link || '',
+                    source: 'Grammaire', detail: data.existing ? 'déjà dans le corpus' : 'phrase écrite · brouillon de la Saisie',
+                    note: data.existing ? '' : `Brouillon créé. <a href="${esc(data.link)}" target="_blank" rel="noopener">Le compléter dans la Saisie</a> (lecture, traduction).`,
+                };
+                this.items = [item, ...this.items.filter((s) => !(s.target_type === item.target_type && s.target_key === item.target_key))];
+                this.newText = '';
+                this.newFrench = '';
+                this.newStatus = data.existing ? 'Cette phrase était déjà dans le corpus : la voici.' : '';
+                if (!data.existing) this.onChanged?.();
+                this.analyse(0);
+            } catch (err) { say(err.message); }
         }
 
         /** La phrase suivante à analyser : dans la liste, sinon à la page d'après. */

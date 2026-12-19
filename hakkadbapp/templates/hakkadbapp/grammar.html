@@ -81,7 +81,14 @@
   .ga-tok { display: flex; flex-direction: column; gap: 0.15rem; width: 8.2rem; padding: 0.3rem; border: 1px solid #E8DFD2; border-radius: 0.5rem; background: #fff; }
   .ga-tok.is-sel { border-color: #9B1C1C; box-shadow: 0 0 0 2px #FBE3E3; }
   .ga-tok select, .ga-tok input { width: 100%; font-size: 0.75rem; padding: 0.1rem 0.25rem; border: 1px solid #EFE6D8; border-radius: 0.3rem; background: #fff; }
-  .ga-tok select.is-guess { font-style: italic; color: #6E655C; }
+  .ga-tok select.is-guess { font-style: italic; color: #7A4A00; border: 1px dashed #D97706; background: #FFFBEB; }
+  .ga-guess-bar { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; font-size: 0.8rem; color: #7A4A00; margin-top: 0.35rem; }
+  .gc-new { display: grid; gap: 0.4rem; margin-bottom: 0.7rem; padding: 0.55rem 0.7rem; border: 1px solid #E8DFD2; border-radius: 0.6rem; background: #FFFCF7; }
+  .gc-new b { font-size: 0.88rem; }
+  .gc-new .gr-find-wrap { position: relative; }
+  .gc-new input { box-sizing: border-box; width: 100%; min-height: 2.4rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; padding: 0 0.55rem; background: #fff; }
+  .gc-new input[name=sentence] { font-size: 1.15rem; }
+  .gc-new .gr-row { margin-top: 0; }
   .ga-word { display: flex; flex-direction: column; align-items: center; border: 0; background: none; cursor: pointer; padding: 0.1rem; border-radius: 0.3rem; }
   .ga-word span { font-size: 1.2rem; line-height: 1.3; }
   .ga-word small { font-size: 0.72rem; color: #9B1C1C; }
@@ -492,7 +499,8 @@
     } catch (err) { button.disabled = false; status(err.message, true); }
   }
 
-  function attachIme(input, barEl) {
+  // `pin` : une lecture choisie reste écrite, 生(sen1) (une phrase à analyser) ; sinon le caractère seul (une recherche).
+  function attachIme(input, barEl, { pin = false } = {}) {
     if (!dico || !input || typeof SyllableInputModel === 'undefined') return;
     const model = new SyllableInputModel(dico);
     const bar = new SuggestionBar(barEl, {
@@ -500,9 +508,9 @@
       onSelect: (index) => {
         const s = model.suggestions[index];
         if (!s) return;
-        model.replace(s.for, s.pron.simp);
+        model.replace(s.for, pin && model.textFor ? model.textFor(s.pron, model.syllables[s.for]) : s.pron.simp);
         input.value = model.text;
-        update();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
       },
     });
     const update = () => { model.parse(input.value); bar.render(model.suggestions); };
