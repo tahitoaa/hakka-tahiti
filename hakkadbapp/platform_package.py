@@ -47,6 +47,7 @@ Le champ « audio » d'un nouvel enregistrement est rempli par le navigateur
 avec le nom du fichier : la plateforme crée son propre identifiant d'audio à
 l'import. Un audio de la plateforme garde son champ « audio » (inchangé) et
 son fichier part dans le zip sous son nom."""
+import hashlib
 import json
 import re
 
@@ -54,7 +55,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
 from .audio_names import HAN_RE, audio_key, homophone_label, homophones_with_audio, safe_stem
-from .models import LexiconAddition, RecordedItem
+from .models import ExportedItem, LexiconAddition, RecordedItem
 from .permissions import owner_required
 
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".ogg", ".webm", ".aac", ".flac")
@@ -375,6 +376,9 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
         if n > 1:
             warnings.append(f"{name} : {n} éléments ont ce nom de fichier (homophones), ils recevront le même audio.")
 
+    # Déjà dans un zip, à l'identique (même JSON, même audio) : laissé de côté.
+    mark_exported(items.values())
+
     themes = {}
     for it in items.values():
         for theme_id in it["payload"].get("themes") or []:
@@ -385,6 +389,72 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
             "unmatched": sorted(n for n in names if n not in matched),
             "platform_files_used": len(used_platform), "warnings": warnings,
             "stored": len(online), "stored_used": len({it["file"] for it in items.values() if it.get("stored")})}
+
+
+def signature(it):
+    """Ce qui partirait pour cet élément : son JSON (et ses corrections). Un
+    ajout modifié, une nouvelle correction : autre signature. L'audio n'y est
+    pas (il dépend des dossiers choisis) : un élément ne part jamais sans."""
+    data = [it["payload"], sorted(it.get("changes") or [])]
+    return hashlib.sha1(json.dumps(data, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def last_import_at():
+    """La date du dernier import de la plateforme (Traces avec son instantané), ou None."""
+    from .models import Traces
+
+    return (Traces.objects.exclude(platform_data=None).order_by("-timestamp")
+            .values_list("timestamp", flat=True).first())
+
+
+def awaiting_import(exported_at, last=None):
+    """Un export n'est pas un import : il reste « en attente » jusqu'au prochain
+    import de la plateforme, seul à dire ce qu'e-reo a reçu. Après cet import,
+    un élément toujours proposé ne l'a pas été : l'export ne compte plus."""
+    return bool(exported_at) and (last is None or exported_at > last)
+
+
+def mark_exported(items):
+    """Chaque élément reçoit « signature » et, s'il a été exporté depuis le
+    dernier import : « exported » {at, by, same} -- same : rien n'a changé
+    depuis (laissé de côté). Exporté avant le dernier import et encore là :
+    « exported » {at, by, same: False, lost: True} -- e-reo ne l'a pas reçu."""
+    items = list(items)
+    last = last_import_at()
+    done = {e.item_id: e for e in ExportedItem.objects.filter(item_id__in=[it["id"] for it in items])
+            .select_related("exported_by")}
+    for it in items:
+        it["signature"] = signature(it)
+        e = done.get(it["id"])
+        if not e:
+            it["exported"] = None
+            continue
+        pending = awaiting_import(e.exported_at, last)
+        it["exported"] = {"at": e.exported_at.isoformat(), "same": pending and e.signature == it["signature"],
+                          "lost": not pending,
+                          "by": (e.exported_by.get_full_name() or e.exported_by.username) if e.exported_by else ""}
+
+
+@require_POST
+@owner_required
+def exported(request):
+    """Le zip est fait : ses éléments sont notés exportés (le prochain zip les
+    laisse de côté tant qu'ils n'ont pas changé).
+    POST {"items": [{id, kind, origin, signature}]} → {"exported": n}"""
+    try:
+        data = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"error": "Requête illisible."}, status=400)
+    n = 0
+    for it in (data.get("items") or [])[:20000]:
+        item_id, sig = str(it.get("id") or "")[:64], str(it.get("signature") or "")[:40]
+        if not item_id or not sig:
+            continue
+        ExportedItem.objects.update_or_create(item_id=item_id, defaults={
+            "kind": str(it.get("kind") or "")[:12], "origin": str(it.get("origin") or "")[:12],
+            "signature": sig, "exported_by": request.user})
+        n += 1
+    return JsonResponse({"exported": n})
 
 
 def relink_additions(words, expressions):

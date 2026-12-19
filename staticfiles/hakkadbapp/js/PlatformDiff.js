@@ -56,7 +56,9 @@
     }
 
     function renderExport(r) {
-        const items = r.items || [];
+        // Déjà dans un zip, à l'identique : plus « à envoyer » (en attente de l'import d'e-reo).
+        const sent = (r.items || []).filter((i) => i.exported?.same);
+        const items = (r.items || []).filter((i) => !i.exported?.same);
         const corr = items.filter((i) => i.origin === 'platform');
         const words = items.filter((i) => i.origin === 'addition' && i.kind === 'word');
         const exprs = items.filter((i) => i.origin === 'addition' && i.kind === 'expression');
@@ -70,7 +72,8 @@
             ${group('Corrections (même identifiant)', corr.length, corr.map((i) => `<li>${label(i)}<br>${i.changes.map(esc).join('<br>')}</li>`))}
             ${group('Mots nouveaux', words.length, words.map((i) => `<li>${label(i)}</li>`))}
             ${group('Expressions nouvelles', exprs.length, exprs.map((i) => `<li>${label(i)}<br><small>${esc(Object.entries(i.payload.components || {}).map(([k, v]) => `${k} → ${v}`).join(' ; ') || 'aucun mot relié')}</small></li>`))}
-            ${group('Autres avertissements', warnings.length - nRisk, warnings.filter((w) => !risky(w)).map((w) => `<li>${esc(w)}</li>`))}`;
+            ${group('Autres avertissements', warnings.length - nRisk, warnings.filter((w) => !risky(w)).map((w) => `<li>${esc(w)}</li>`))}
+            ${group('Déjà exportés, en attente de l’import d’e-reo', sent.length, sent.map((i) => `<li>${label(i)} <small>📦 ${new Date(i.exported.at).toLocaleDateString('fr-FR')}</small></li>`))}`;
     }
 
     window.PlatformDiff = { render };

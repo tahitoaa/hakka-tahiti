@@ -348,8 +348,10 @@ class AdditionList {
         if (filter === 'open') return AdditionList.OPEN_STATUSES.includes(a.status);
         // « Validés » : en attente de la plateforme ; un ajout qu'elle a reçu
         // (dernier import) est dans le lexique, à l'étape « Sur e-reo ».
-        if (filter === 'validated') return a.status === 'validated' && !a.on_platform;
-        if (filter === 'on_platform') return a.status === 'validated' && !!a.on_platform;
+        // Chaque ajout à une seule étape : encore à enregistrer ou dans une
+        // prise (RecordBoard, « recording »), il n'est compté que là.
+        if (filter === 'validated') return a.status === 'validated' && !a.on_platform && !this.recording?.has(a.id);
+        if (filter === 'on_platform') return a.status === 'validated' && !!a.on_platform && !this.recording?.has(a.id);
         return a.status === filter;
     }
 
@@ -1160,7 +1162,8 @@ class ValidationTable extends AdditionList {
                 aria-label="Sélectionner ${esc(a.hanzi)}"></td>
             ${this.withPhoneDuplicate(a, AdditionList.entryCells(a, { editable: this.inlineEdit && a.status === 'draft' }))}
             <td class="vt-meta vt-who">${who} <span class="vt-sub">${date}</span>${a.source ? `<div class="vt-src" title="Source : ${esc(a.source)}">📄 ${esc(a.source)}</div>` : ''}</td>
-            <td class="vt-st"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.statusLabels[a.status] || a.status)}</span>${AdditionList.incompleteBadge(a)}${
+            <td class="vt-st"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.statusLabels[a.status] || a.status)}</span>${
+                a.exported_at && !a.on_platform ? `<span class="vt-exported" title="Parti dans un zip pour e-reo le ${esc(new Date(a.exported_at).toLocaleString('fr-FR'))} : il passera « Sur e-reo » quand un import de la plateforme le contiendra">📦 exporté, en attente d’import</span>` : ''}${AdditionList.incompleteBadge(a)}${
                 typeof Visas !== 'undefined' && Visas.ready() && a.status !== 'rejected' ? `<div>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}${
                 typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id)) : ''}</td>
             <td class="vt-ia"><button type="button" class="vt-ia-btn ${remarks.length ? 'has-remarks' : ''}" data-remark="expand"
@@ -2584,6 +2587,14 @@ document.addEventListener('DOMContentLoaded', () => {
         table.upsert = (addition) => { upsertRec(addition); relire(); };
         const bulkRec = table.bulk.bind(table);
         table.bulk = async (...args) => { await bulkRec(...args); relire(); };
+        // Les ajouts validés encore à enregistrer ou dans une prise : comptés
+        // à ces étapes, plus dans « Validés » ni « Sur e-reo ».
+        recSteps.listeners.push(() => {
+            table.recording = new Set(recSteps.items
+                .filter((it) => it.addition && RecordBoard.recordable(it) && ['todo', 'inprise'].includes(RecordBoard.state(it)))
+                .map((it) => it.addition));
+            table.render();
+        });
         if (REC[step]) openRec(REC[step]);
         else table.loaded?.then(() => recSteps.load()).catch(() => {});
     }

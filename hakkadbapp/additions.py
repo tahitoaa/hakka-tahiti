@@ -51,7 +51,19 @@ def _additions_json(additions):
     """_addition_json pour une liste : « sur la plateforme » en deux requêtes."""
     additions = list(additions)
     on = on_platform_ids([a.platform_id for a in additions])
-    return [_addition_json(a, on) for a in additions]
+    sent = _exported([a.platform_id for a in additions])
+    return [_addition_json(a, on, sent) for a in additions]
+
+
+def _exported(platform_ids):
+    """{platform_id: date du zip pour e-reo qui l'a emporté depuis le dernier import} (ExportedItem)."""
+    from .models import ExportedItem
+    from .platform_package import awaiting_import, last_import_at
+
+    # Seulement les exports pas encore vus par un import (un export n'est pas un import).
+    last = last_import_at()
+    return {pid: at for pid, at in ExportedItem.objects.filter(item_id__in=[p for p in platform_ids if p])
+            .values_list("item_id", "exported_at") if awaiting_import(at, last)}
 
 
 def _licence_warning(a):
@@ -63,9 +75,12 @@ def _licence_warning(a):
         return ""
 
 
-def _addition_json(a, on_platform=None):
+def _addition_json(a, on_platform=None, exported=None):
     if on_platform is None:
         on_platform = on_platform_ids([a.platform_id])
+    if exported is None:
+        exported = _exported([a.platform_id])
+    sent = exported.get(a.platform_id)
     return {
         "id": a.id,
         "kind": a.kind,
@@ -82,6 +97,8 @@ def _addition_json(a, on_platform=None):
         "platform_id": a.platform_id,
         # Validé et reçu par la plateforme (dernier import) : déjà dans le lexique.
         "on_platform": a.status == LexiconAddition.STATUS_VALIDATED and a.platform_id in on_platform,
+        # Parti dans un zip pour e-reo depuis sa dernière modification : en attente de l'import.
+        "exported_at": sent.isoformat() if sent and sent >= a.updated_at else None,
         "created_by": a.created_by.username if a.created_by else "",
         "by_ai": bool(a.created_by and a.created_by.username == AI_USERNAME),
         "ai_pending": a.ai_pending,

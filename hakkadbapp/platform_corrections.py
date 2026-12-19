@@ -96,9 +96,11 @@ def corrections(steps=None):
 
 
 def open_count():
-    """The remarks still to deal with (en attente + à faire), for the Suivi step."""
-    return ReviewComment.objects.filter(target_type__in=[ReviewComment.TARGET_WORD, ReviewComment.TARGET_EXPRESSION],
-                                        status__in=ReviewComment.PENDING).count()
+    """The entries with a remark still to deal with (en attente + à faire), for
+    the Suivi step: an entry counts once, however many remarks it has."""
+    return (ReviewComment.objects.filter(target_type__in=[ReviewComment.TARGET_WORD, ReviewComment.TARGET_EXPRESSION],
+                                         status__in=ReviewComment.PENDING)
+            .values("target_type", "target_id").distinct().count())
 
 
 def page(request):

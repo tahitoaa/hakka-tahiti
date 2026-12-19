@@ -33,7 +33,9 @@ const EreoCorrections = (() => {
             el.querySelectorAll('[data-on]').forEach((x) => { x.hidden = !x.dataset.on.split(' ').includes(el.dataset.status); });
         });
         q('[data-pc-empty]').hidden = shown().length > 0;
-        onCount(items().filter((el) => ['attente', 'todo'].includes(el.dataset.status)).length);
+        // Une entrée comptée une fois, quel que soit le nombre de ses remarques.
+        onCount(new Set(items().filter((el) => ['attente', 'todo'].includes(el.dataset.status))
+            .map((el) => `${el.dataset.targetType}|${el.dataset.targetId}`)).size);
         const url = new URL(location.href);
         url.searchParams.set('etape', 'ereo');
         url.searchParams.set('statut', step);

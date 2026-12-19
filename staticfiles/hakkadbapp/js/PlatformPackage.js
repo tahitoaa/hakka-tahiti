@@ -274,7 +274,12 @@
                         item.stored.seconds ? ` · ${item.stored.seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</small>`
                 : ` <small>🔊 ${esc(item.has_audio ? (platformPaths.get(item.platform_file) || item.platform_file)
                     : (files.get(item.file)?.webkitRelativePath || item.file))}</small>`;
-        const changes = item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
+        const when = item.exported ? new Date(item.exported.at).toLocaleDateString('fr-FR') : '';
+        const changes = (item.exported ? `<span class="plat-change" style="color:${item.exported.same ? '#5b21b6' : '#9a3412'}">📦 ${item.exported.same
+                ? `déjà exporté le ${when}${item.exported.by ? ` par ${esc(item.exported.by)}` : ''} : en attente de l’import d’e-reo`
+                : item.exported.lost ? `exporté le ${when}, mais absent de l’import d’e-reo qui a suivi : à renvoyer`
+                : `exporté le ${when}, modifié depuis : à renvoyer`}</span>` : '')
+            + item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
             + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
         return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
             ${esc(item.label)}</label> <small>${kind}</small>${audio}${changes}</div>`;
@@ -292,9 +297,11 @@
     }
 
     function render() {
-        const added = [], addedItems = [], fixes = [], fixItems = [], audio = [], audioItems = [];
+        const added = [], addedItems = [], fixes = [], fixItems = [], audio = [], audioItems = [], sent = [], sentItems = [];
         result.items.forEach((item, i) => {
-            if (item.origin === 'addition') { added.push(row(item, i, !item.duplicate)); addedItems.push(item); }
+            // Déjà dans un zip, à l'identique : à part, non coché (à renvoyer seulement si l'import a échoué).
+            if (item.exported?.same) { sent.push(row(item, i, false)); sentItems.push(item); }
+            else if (item.origin === 'addition') { added.push(row(item, i, !item.duplicate)); addedItems.push(item); }
             else if (item.changes.length) { fixes.push(row(item, i, true)); fixItems.push(item); }
             else { audio.push(row(item, i, true)); audioItems.push(item); }
         });
@@ -305,6 +312,8 @@
         lists.corrections.innerHTML = step(fixes, fixItems, 'Aucune correction « À faire ».',
             platformIndex ? 'audio introuvable dans ce dossier' : 'choisissez le dossier des audios de la plateforme');
         lists.other.innerHTML = [
+            sent.length ? `<details class="plat-section"><summary>📦 Déjà exportés, en attente de l’import d’e-reo : non cochés (${sent.length})</summary>
+                <p class="plat-hint">À recocher seulement si e-reo ne les a pas reçus.</p>${step(sent, sentItems, '', '')}</details>` : '',
             result.unmatched.length && files.size ? `<details class="plat-section"><summary>Enregistrements sans élément correspondant (${result.unmatched.length})</summary>
                 <p class="plat-mono">${result.unmatched.map(esc).join('<br>')}</p></details>` : '',
             result.warnings.length ? `<details class="plat-section"><summary>Avertissements (${result.warnings.length})</summary>
@@ -364,7 +373,8 @@
             if (currentFile) current.add(currentFile);
         }
         // Une expression ajoutée dont un mot ajouté reste hors du zip (pas d'audio) : son maillage pointerait dans le vide.
-        const added = new Set(result.items.filter((it) => it.origin === 'addition').map((it) => it.id));
+        // (Un mot déjà exporté dans un zip précédent n'y manque pas.)
+        const added = new Set(result.items.filter((it) => it.origin === 'addition' && !it.exported?.same).map((it) => it.id));
         const missing = [];
         Object.entries(expressions).forEach(([id, p]) => Object.entries(p.components || {}).forEach(([target, wid]) => {
             if (added.has(wid) && !words[wid]) missing.push(`${id} : le mot ajouté « ${target} » n'est pas dans ce zip (pas d'audio ?)`);
@@ -417,9 +427,23 @@
         a.download = `pour-ereo-${new Date().toISOString().slice(0, 10)}.zip`;
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        // Notés exportés : le prochain zip les laisse de côté tant qu'ils ne changent pas.
+        let noted = '';
+        try {
+            const r = await fetch('/api/plateforme/paquet/exporte', {
+                method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+                body: JSON.stringify({ items: picked.map(({ item }) => ({ id: item.id, kind: item.kind, origin: item.origin, signature: item.signature })) }),
+            });
+            if (!r.ok) throw new Error(r.status);
+            const now = new Date().toISOString();
+            picked.forEach(({ item }) => { item.exported = { at: now, by: '', same: true, lost: false }; picks.delete(item.id); });
+            render();
+        } catch (err) {
+            noted = ' — ⚠ non notés comme exportés (ils seront proposés au prochain zip)';
+        }
         status.textContent = `Zip prêt : ${plural(Object.keys(words).length, 'mot')}, `
             + `${plural(Object.keys(expressions).length, 'expression')}, ${plural(audio.size + current.size, 'audio')}`
-            + `${missing.length ? ` — ⚠ ${plural(missing.length, 'expression')} sans un de ses mots ajoutés (voir warnings.txt)` : ''}.`;
+            + `${missing.length ? ` — ⚠ ${plural(missing.length, 'expression')} sans un de ses mots ajoutés (voir warnings.txt)` : ''}${noted}.`;
         go.disabled = false;
     });
 })();

@@ -326,6 +326,49 @@ class RecordingsPackageTest(TestCase):
         r = build(additions=True)
         self.assertEqual([(i["id"], i["file"], i["origin"]) for i in r["items"]], [(a.platform_id, "", "addition")])
 
+    def test_exported_items_are_left_out_until_they_change(self):
+        """Un élément parti dans un zip est noté (ExportedItem) : le prochain
+        zip le marque « déjà exporté, à l'identique » tant que son JSON ne
+        change pas ; modifié, il est à renvoyer. Le Suivi le montre 📦."""
+        import json
+
+        from .additions import _additions_json
+        from .models import ExportedItem
+
+        owner = User.objects.create_superuser("own", password="pw")
+        a = LexiconAddition.objects.create(kind="word", status="validated", hanzi="屋下", pinyin="wuk5 ha1", french="chez soi")
+        a.refresh_from_db()
+        item = build(["wuk5ha1.wav"], additions=True)["items"][0]
+        self.assertIsNone(item["exported"])
+        self.assertEqual(_additions_json([a])[0]["exported_at"], None)
+        self.client.force_login(owner)
+        r = self.client.post("/api/plateforme/paquet/exporte", json.dumps({"items": [
+            {"id": item["id"], "kind": "word", "origin": "addition", "signature": item["signature"]}]}),
+            content_type="application/json")
+        self.assertEqual(r.json(), {"exported": 1})
+        again = build(["wuk5ha1.wav"], additions=True)["items"][0]
+        self.assertTrue(again["exported"]["same"])
+        self.assertTrue(_additions_json([a])[0]["exported_at"])
+        # Le français change : à renvoyer.
+        a.french = "chez nous"
+        a.save()
+        changed = build(["wuk5ha1.wav"], additions=True)["items"][0]
+        self.assertFalse(changed["exported"]["same"])
+        self.assertIsNone(_additions_json([a])[0]["exported_at"])
+        self.assertEqual(ExportedItem.objects.count(), 1)
+        # Un export n'est pas un import : le prochain import de la plateforme
+        # ne le contient pas -- e-reo ne l'a pas reçu, il est à renvoyer.
+        a.french = "chez soi"
+        a.save()
+        self.assertTrue(build(["wuk5ha1.wav"], additions=True)["items"][0]["exported"]["same"])
+        Traces.objects.create(platform_data=PLATFORM)
+        lost = build(["wuk5ha1.wav"], additions=True)["items"][0]["exported"]
+        self.assertEqual((lost["same"], lost["lost"]), (False, True))
+        self.assertIsNone(_additions_json([a])[0]["exported_at"])
+        # Réservé au propriétaire.
+        self.client.logout()
+        self.assertNotEqual(self.client.post("/api/plateforme/paquet/exporte", "{}", content_type="application/json").status_code, 200)
+
     def test_only_items_with_their_audio_are_exportable(self):
         """Une correction ou un ajout n'est exportable qu'avec son audio :
         l'audio actuel de la plateforme (dossier nommé par le champ

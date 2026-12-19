@@ -932,3 +932,22 @@ class RecordedAudio(models.Model):
 
     def __str__(self):
         return f"{self.item} par {self.user or '?'}"
+
+
+class ExportedItem(models.Model):
+    """An element put in a zip for e-reo (« Préparer un zip pour e-reo »):
+    the next zip leaves it out (unchecked, under « Déjà exportés ») as long as
+    what would leave is the same -- same JSON, same audio (``signature``).
+    An addition edited since, a new correction or a new recording changes
+    the signature: it is proposed again."""
+
+    item_id = models.CharField(max_length=64, unique=True)
+    kind = models.CharField(max_length=12)
+    origin = models.CharField(max_length=12)
+    signature = models.CharField(max_length=40)
+    exported_at = models.DateTimeField(auto_now=True)
+    exported_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL,
+                                    null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.item_id} ({self.exported_at:%Y-%m-%d})"

@@ -28,9 +28,6 @@
     <button type="button" class="st-step st-review" data-filter="review" aria-pressed="true" data-label="À valider">
       <span class="st-dot">↑</span><span class="st-name">À valider</span><span class="st-n" data-count></span></button>
     <span class="st-arrow" aria-hidden="true">→</span>
-    <button type="button" class="st-step st-validated" data-filter="validated" aria-pressed="false" data-label="Validés">
-      <span class="st-dot">✓</span><span class="st-name">Validés</span><span class="st-n" data-count></span></button>
-    <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
     <!-- L'enregistrement (RecordBoard.js) : ajouts validés et entrées du lexique sans audio, puis les prises. -->
     <span class="st-rec-group">
       <button type="button" class="st-step st-rec" data-rec-step="a_enregistrer" aria-pressed="false"
@@ -42,14 +39,22 @@
         <span class="st-dot">🎧</span><span class="st-name">Prises</span><span class="st-n" data-rec-count="prises" title="Éléments dans les prises à traiter">…</span></button>
     </span>
     <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
-    <button type="button" class="st-step st-ereo" data-ereo-step aria-pressed="false" title="Remarques sur les entrées déjà dans le lexique : à corriger sur la plateforme e-reo">
+    <!-- Chaque élément à une seule étape : Validés = audio prêt, en attente d'e-reo ; Sur e-reo = reçu par la plateforme. -->
+    <span class="st-out-group">
+      <button type="button" class="st-step st-validated" data-filter="validated" aria-pressed="false" data-label="Validés"
+              title="Validés dont l’audio est prêt (ou repris d’un homophone), pas encore reçus par e-reo : à exporter">
+        <span class="st-dot">✓</span><span class="st-name">Validés</span><span class="st-n" data-count></span></button>
+      <span class="st-arrow" aria-hidden="true">→</span>
+      <button type="button" class="st-step st-validated st-onplat" data-filter="on_platform" aria-pressed="false" data-label="Sur e-reo"
+              title="Ajouts validés que la plateforme a reçus (dernier import) : ils sont maintenant dans le lexique">
+        <span class="st-dot">☁</span><span class="st-name">Sur e-reo</span><span class="st-n" data-count></span></button>
+    </span>
+    <span class="st-arrow st-arrow-hide" aria-hidden="true">→</span>
+    <button type="button" class="st-step st-ereo" data-ereo-step aria-pressed="false" title="Entrées du lexique qui ont une correction à faire sur la plateforme e-reo (une entrée comptée une fois, quel que soit le nombre de remarques)">
       <span class="st-dot">🛠</span><span class="st-name">Corrections e-reo</span><span class="st-n" data-ereo-count>{{ ereo_count }}</span></button>
     <button type="button" class="st-step st-chars st-side" data-chars-step aria-pressed="false"
             title="Les caractères des ajouts en cours (brouillons, à valider, validés) : leurs lectures comparées au lexique et aux dictionnaires">
       <span class="st-dot">字</span><span class="st-name">Caractères</span><span class="st-n" data-chars-count>…</span></button>
-    <button type="button" class="st-step st-validated st-side" data-filter="on_platform" aria-pressed="false" data-label="Sur e-reo"
-            title="Ajouts validés que la plateforme a reçus (dernier import) : ils sont maintenant dans le lexique">
-      <span class="st-dot">☁</span><span class="st-name">Sur e-reo</span><span class="st-n" data-count></span></button>
     <button type="button" class="st-step st-rejected st-side" data-filter="rejected" aria-pressed="false" data-label="Rejetés">
       <span class="st-dot">✕</span><span class="st-name">Rejetés</span><span class="st-n" data-count></span></button>
   </nav>
