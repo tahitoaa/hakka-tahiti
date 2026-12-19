@@ -142,6 +142,56 @@ def lock_translations(addition):
             setattr(addition, field, value)
 
 
+# Le contenu d'un ajout : le hakka (caractères -- le maillage d'une expression,
+# un mot par espace -- et lecture), le français, l'anglais. Le modifier rouvre
+# l'examen : un ajout validé ou rejeté repasse « À valider », et les visas
+# (favorables ou défavorables), donnés sur l'ancien contenu, sont retirés.
+CONTENT_FIELDS = {"hanzi": "caractères", "pinyin": "lecture", "french": "français", "english": "anglais"}
+
+
+def content_of(addition):
+    return {f: " ".join((getattr(addition, f) or "").split()) for f in CONTENT_FIELDS}
+
+
+def content_changes(before, addition):
+    """Les champs du contenu modifiés depuis `before` (content_of) ; le
+    maillage compte : « 屋家 » -> « 屋 家 » est une modification."""
+    after = content_of(addition)
+    return [f for f in CONTENT_FIELDS if before[f] != after[f]]
+
+
+def reopen(addition, before):
+    """Après une modification du contenu : l'ajout validé ou rejeté repasse
+    « À valider » (sans l'enregistrer) ; renvoie (champs modifiés, ancien
+    statut s'il a changé)."""
+    changed = content_changes(before, addition)
+    if changed and addition.status in (LexiconAddition.STATUS_VALIDATED, LexiconAddition.STATUS_REJECTED):
+        old = addition.status
+        addition.status = LexiconAddition.STATUS_REVIEW
+        return changed, old
+    return changed, None
+
+
+def withdraw_visas(addition):
+    """Les visas de l'ajout retirés ; renvoie leur nombre."""
+    deleted, _ = Visa.objects.filter(target_type=Visa.TARGET_ADDITION, target_key=str(addition.id)).delete()
+    return deleted
+
+
+def reopen_warning(addition, changed, old_status, visas):
+    """Le message d'avertissement, ou "" quand rien n'a été rouvert."""
+    if not changed or not (old_status or visas):
+        return ""
+    labels = dict(LexiconAddition.STATUS_CHOICES)
+    what = ", ".join(CONTENT_FIELDS[f] for f in changed)
+    parts = []
+    if old_status:
+        parts.append(f"« {addition.hanzi} » n'est plus {labels[old_status].lower()} : il repasse « À valider »")
+    if visas:
+        parts.append(f"{visas} visa{'s' if visas > 1 else ''} retiré{'s' if visas > 1 else ''} (donné{'s' if visas > 1 else ''} sur l'ancien contenu)")
+    return f"⚠ Modification ({what}) : " + " ; ".join(parts) + "."
+
+
 def _apply_payload(addition, payload):
     """Copies the known fields from a JSON payload onto `addition`; returns
     an error message, or None when everything is valid."""
@@ -387,6 +437,7 @@ def addition_update(request, addition_id):
     if error:
         return error
     old_status = addition.status
+    before = content_of(addition)
     message = _apply_payload(addition, payload)
     if message:
         return JsonResponse({"error": message}, status=400)
@@ -396,12 +447,18 @@ def addition_update(request, addition_id):
     message = incomplete_refused(addition, addition.status) if addition.status != old_status else None
     if message:
         return JsonResponse({"error": message}, status=400)
+    # Contenu modifié : de nouveau à examiner (après les droits : c'est la
+    # modification qui rouvre, pas une décision de celui qui modifie).
+    changed, reopened = reopen(addition, before)
     addition.updated_by = request.user
-    words, message = _save_with_new_words(request, addition, payload)
-    if message:
-        return JsonResponse({"error": message}, status=400)
-    return JsonResponse({"ok": True, "addition": _addition_json(addition),
-                         "words": _additions_json(words)})
+    with transaction.atomic():
+        words, message = _save_with_new_words(request, addition, payload)
+        if message:
+            return JsonResponse({"error": message}, status=400)
+        visas = withdraw_visas(addition) if changed else 0
+    return JsonResponse({"ok": True, "addition": _addition_json(addition), "words": _additions_json(words),
+                         "warning": reopen_warning(addition, changed, reopened, visas),
+                         "visas_withdrawn": visas})
 
 
 @require_POST
@@ -588,8 +645,29 @@ def set_pinyin(addition, user, pinyin=None, keep=False):
         note = f"Lecture corrigée après vérification : {old or '(vide)'} → {new}."
     addition.observations = f"{(addition.observations or '').strip()} {note}".strip()
     addition.updated_by = user
-    addition.save(update_fields=["pinyin", "observations", "updated_by", "updated_at"])
+    if keep:
+        addition.save(update_fields=["observations", "updated_by", "updated_at"])
+        return addition
+    # Une lecture corrigée : l'ajout repasse « À valider », ses visas retirés.
+    if addition.status in (LexiconAddition.STATUS_VALIDATED, LexiconAddition.STATUS_REJECTED):
+        addition.status = LexiconAddition.STATUS_REVIEW
+    addition.save(update_fields=["pinyin", "observations", "status", "validated_at", "updated_by", "updated_at"])
+    addition.visas_withdrawn = withdraw_visas(addition)
     return addition
+
+
+def _bulk_warning(additions, statuses):
+    """L'avertissement d'une modification en lot : les ajouts repassés
+    « À valider » et les visas retirés, ou ""."""
+    reopened = [a for a in additions if statuses[a.id] != a.status]
+    visas = sum(getattr(a, "visas_withdrawn", 0) for a in additions)
+    parts = []
+    if reopened:
+        names = ", ".join(a.hanzi for a in reopened[:5]) + ("…" if len(reopened) > 5 else "")
+        parts.append(f"{len(reopened)} ajout(s) repassé(s) « À valider » ({names})")
+    if visas:
+        parts.append(f"{visas} visa(s) retiré(s)")
+    return "⚠ Contenu modifié : " + " ; ".join(parts) + "." if parts else ""
 
 
 @require_POST
@@ -636,6 +714,7 @@ def additions_bulk(request):
         if payload["action"] == "set-pinyin":
             if len(additions) != 1 or not (payload.get("keep") is True or isinstance(payload.get("pinyin"), str)):
                 return JsonResponse({"error": "Demande invalide."}, status=400)
+        statuses = {a.id: a.status for a in additions}
         with transaction.atomic():
             for a in additions:
                 if payload["action"] == "apply-pinyin":
@@ -645,7 +724,8 @@ def additions_bulk(request):
                 else:
                     set_pinyin(a, request.user, payload.get("pinyin"), keep=payload.get("keep") is True)
         return JsonResponse({"ok": True, "additions": _additions_json(additions),
-                             "report": [pinyin_report(a) for a in additions]})
+                             "report": [pinyin_report(a) for a in additions],
+                             "warning": _bulk_warning(additions, statuses)})
 
     if payload.get("action") == "toggle-kind":
         from .assistant import known_words
@@ -654,15 +734,22 @@ def additions_bulk(request):
         if not is_validator(request.user) and any(a.status in decided for a in additions):
             return JsonResponse({"error": "Seuls les validateurs peuvent modifier un ajout validé ou rejeté."}, status=403)
         known = known_words(include_additions=False)
+        statuses = {a.id: a.status for a in additions}
         with transaction.atomic():
             for addition in additions:
+                before = content_of(addition)
                 message = toggle_kind(addition, known)
                 if message:
                     transaction.set_rollback(True)
                     return JsonResponse({"error": message}, status=400)
+                # Le maillage change (屋家 <-> 屋 家) : de nouveau à examiner.
+                changed, _old = reopen(addition, before)
                 addition.updated_by = request.user
-                addition.save(update_fields=["kind", "hanzi", "pinyin", "input_text", "updated_by", "updated_at"])
-        return JsonResponse({"ok": True, "additions": _additions_json(additions)})
+                addition.save(update_fields=["kind", "hanzi", "pinyin", "input_text", "status", "validated_at",
+                                             "updated_by", "updated_at"])
+                addition.visas_withdrawn = withdraw_visas(addition) if changed else 0
+        return JsonResponse({"ok": True, "additions": _additions_json(additions),
+                             "warning": _bulk_warning(additions, statuses)})
 
     status = payload.get("status")
     if status not in STATUSES:

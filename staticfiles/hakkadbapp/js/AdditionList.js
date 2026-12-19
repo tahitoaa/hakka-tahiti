@@ -224,7 +224,33 @@ class AdditionList {
         const response = await fetch(url, options);
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || `Erreur ${response.status}`);
+        if (data.warning) {
+            AdditionList.warn(data.warning);
+            if (typeof Visas !== 'undefined') Visas.reload?.();
+        }
         return data;
+    }
+
+    /** Un avertissement du serveur (ajout repassé « À valider », visas
+     *  retirés…), en bandeau en bas de l'écran, fermé d'un clic. */
+    static warn(text) {
+        let box = document.getElementById('addition-warning');
+        if (!box) {
+            box = document.createElement('div');
+            box.id = 'addition-warning';
+            box.setAttribute('role', 'alert');
+            box.style.cssText = 'position:fixed;left:50%;bottom:1rem;transform:translateX(-50%);z-index:1000;max-width:min(40rem,calc(100vw - 2rem));'
+                + 'box-sizing:border-box;display:flex;gap:0.6rem;align-items:flex-start;padding:0.7rem 0.9rem;border:1px solid #D97706;'
+                + 'border-radius:0.6rem;background:#FFFBEB;color:#7A4A00;font-size:0.9rem;line-height:1.4;box-shadow:0 6px 20px rgba(0,0,0,.15)';
+            box.innerHTML = '<span data-text style="flex:1"></span><button type="button" aria-label="Fermer" '
+                + 'style="border:0;background:none;font-size:1.1rem;line-height:1;cursor:pointer;color:inherit">✕</button>';
+            box.querySelector('button').addEventListener('click', () => { box.hidden = true; });
+            document.body.appendChild(box);
+        }
+        box.querySelector('[data-text]').textContent = text;
+        box.hidden = false;
+        clearTimeout(AdditionList._warnTimer);
+        AdditionList._warnTimer = setTimeout(() => { box.hidden = true; }, 12000);
     }
 
     /** Runs `task` while `button` shows a spinner and `busyLabel`, the
@@ -1834,6 +1860,7 @@ class DocumentImport {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || `Erreur ${response.status}`);
+        if (data.warning) AdditionList.warn(data.warning);
         return data;
     }
 

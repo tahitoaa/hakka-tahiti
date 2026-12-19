@@ -24,6 +24,13 @@
     /* The form, and the drafts under it. What is proposed is handled on
        the "Validation" page (AdditionList.js). */
     class SaisiePage {
+        static CONTENT_LABELS = { hanzi: 'les caractères (ou le maillage)', pinyin: 'la lecture', french: 'le français', english: 'l’anglais' };
+
+        /** Le contenu qui fait repasser un ajout « À valider » (additions.CONTENT_FIELDS), espaces resserrés. */
+        static content(a) {
+            return Object.fromEntries(Object.keys(SaisiePage.CONTENT_LABELS).map((f) => [f, String(a[f] || '').split(/\s+/).filter(Boolean).join(' ')]));
+        }
+
         constructor() {
             this.dico = new Dictionary({ containerId: '#pron-list', itemSelector: 'li' });
             this.entry = new SaisieEntry(this.dico);
@@ -1050,6 +1057,14 @@
             }
 
             const payload = { ...this.values(), input_text: this.el.text.value.trim(), status, new_words: newWords };
+            // Le hakka, le maillage, le français ou l'anglais d'un ajout décidé changent : il repasse « À valider ».
+            if (this.editingId && ['validated', 'rejected'].includes(this.editingStatus) && this.editingContent) {
+                const now = SaisiePage.content(payload);
+                const changed = Object.keys(now).filter((f) => now[f] !== this.editingContent[f]);
+                if (changed.length && !window.confirm(`Cet ajout est ${this.editingStatus === 'validated' ? 'validé' : 'rejeté'}. `
+                    + `Modifier ${changed.map((f) => SaisiePage.CONTENT_LABELS[f]).join(', ')} le fait repasser « À valider » `
+                    + 'et retire ses visas (favorables et défavorables). Continuer ?')) return;
+            }
             const buttons = [...this.el.form.querySelectorAll('button[type="submit"]'), this.el.cancel];
             this.setStatus('');
             await whileBusy(button, status === 'review' ? 'Envoi pour validation…' : 'Enregistrement…', async () => {
@@ -1099,6 +1114,7 @@
         edit(addition) {
             this.editingId = addition.id;
             this.editingStatus = addition.status;
+            this.editingContent = SaisiePage.content(addition);
             const label = this.statusLabels[addition.status] || addition.status;
             this.el.title.textContent = addition.status === 'draft' ? 'Modifier l’ajout' : `Modifier l’ajout (${label})`;
             this.el.cancel.hidden = false;
@@ -1249,7 +1265,9 @@
             save.dataset.status = status;
             // An addition already proposed keeps its status: the button only saves the changes.
             save.innerHTML = status === 'draft' ? save.dataset.label
-                : `✓ Enregistrer les modifications <small class="font-normal opacity-80">(statut inchangé : ${escapeHtml(this.statusLabels[status] || status)})</small>`;
+                : `✓ Enregistrer les modifications <small class="font-normal opacity-80">(${['validated', 'rejected'].includes(status)
+                    ? `${escapeHtml(this.statusLabels[status] || status)} ; « À valider » si le hakka, le maillage ou une traduction change`
+                    : `statut inchangé : ${escapeHtml(this.statusLabels[status] || status)}`})</small>`;
             if (propose) propose.hidden = status !== 'draft';
         }
 

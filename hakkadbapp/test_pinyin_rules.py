@@ -3,6 +3,8 @@ examples of Wen Fa's pronunciation guide (February 2026).
 
 Run with: python manage.py test hakkadbapp.test_pinyin_rules
 """
+from unittest import mock
+
 from django.test import SimpleTestCase
 
 from hakkadbapp.pinyin_rules import normalize, normalize_note, violations
@@ -106,7 +108,8 @@ class CheckPinyinTests(SimpleTestCase):
         self.assertEqual(pinyin_report(self.addition(""))["problems"], ["lecture vide"])
         self.assertEqual(pinyin_report(self.addition("wuk5ka1"))["problems"], [])
 
-    def test_corrected_by_hand(self):
+    @mock.patch("hakkadbapp.additions.withdraw_visas", return_value=0)   # the visas: test_visas.ReopenOnEditTest
+    def test_corrected_by_hand(self, _withdraw):
         from hakkadbapp.additions import set_pinyin
 
         a = self.addition("gok3")
