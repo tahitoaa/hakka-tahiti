@@ -38,20 +38,33 @@
   .an-legend dd { margin: 0; color: #544D45; }
   .an-status { font-size: 0.85rem; color: #8C8478; margin: 0.25rem 0 0.75rem; }
   .an-empty { color: #8C8478; font-size: 0.95rem; }
+  .an-field { position: relative; flex: 1; min-width: 0; display: flex; }
+  .an-cats { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0 0.2rem; }
+  .an-cat { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; padding: 0.35rem 0.5rem; border: 1px solid #E8DFD2; border-radius: 0.5rem; background: #FFFCF7; }
+  .an-cat b { font-size: 1.25rem; font-weight: 400; }
+  .an-cat small { font-size: 0.72rem; color: #8C8478; }
+  .an-cat select { max-width: 11rem; min-height: 2rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; font-size: 0.82rem; }
+  .an-cat.is-guess { border: 1px dashed #D97706; background: #FFFBEB; }
+  .an-cat.is-guess select { font-style: italic; color: #7A4A00; }
+  .an-cat.is-chosen { border-color: #1F7A3A; background: #F0FDF4; }
+  .an-cats-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: baseline; font-size: 0.85rem; color: #544D45; margin-top: 0.6rem; }
+  .an-cats-head button { font-size: 0.8rem; color: #9B1C1C; text-decoration: underline; background: none; border: 0; cursor: pointer; }
 </style>
 
 <div class="an-page">
   <h1 class="text-2xl font-bold">Analyser une phrase
     <details class="help-tip"><summary>ⓘ</summary>
-      Tapez une phrase en caractères (佢唔食飯) ; des espaces peuvent imposer le découpage en mots.
+      Tapez une phrase en caractères (佢唔食飯), ou sa lecture (ki2 m2 siit8 fan6) puis choisissez les caractères
+      dans les suggestions (Tab, Entrée) ; des espaces peuvent imposer le découpage en mots.
+      Sous l'arbre, la catégorie de chaque mot : changez-la (une catégorie devinée surtout) et l'arbre est recalculé.
       L'arbre est tiré des phrases déjà analysées dans la grammaire du site : chaque groupe d'un arbre analysé
       montre de quoi un groupe peut être fait. Un mot jamais analysé reçoit une catégorie devinée, signalée
       « deviné ». Plus il y a de phrases analysées, plus l'analyseur en reconnaît. Aucune IA.
     </details>
   </h1>
   <form id="an-form" class="an-form" action="" method="get">
-    <input id="an-phrase" name="phrase" type="text" value="{{ phrase }}" placeholder="佢唔食飯" autocomplete="off"
-           lang="zh" aria-label="Phrase en caractères">
+    <div class="an-field"><input id="an-phrase" name="phrase" type="text" value="{{ phrase }}" placeholder="佢唔食飯 ou ki2 m2 siit8 fan6" autocomplete="off"
+           autocapitalize="off" spellcheck="false" lang="zh" aria-label="Phrase en caractères, ou sa lecture"><div id="an-sugg"></div></div>
     <button type="submit">Analyser</button>
   </form>
   {% if examples %}
@@ -63,6 +76,12 @@
   <div id="an-result"></div>
 </div>
 
+{% include "hakkadbapp/components/data.html" with pronunciations=pronunciations words=words %}
+<script src="{% static 'hakkadbapp/js/Word.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/Sentence.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/Dictionary.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/Pronunciation.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/CharacterInput.js' %}"></script>
 <script src="{% static 'hakkadbapp/vendor/tumu-kin/tumu-kin.js' %}"></script>
 <script>
 (function () {
@@ -71,6 +90,43 @@
   const esc = K.esc;
   const URLS = { grammar: "{% url 'analyseur_grammaire' %}", words: "{% url 'analyseur_mots' %}" };
   let state = null;   // {tags, grammar, rules: [{title, pattern, parts}]}
+  let current = null; // {phrase, words} : la phrase affichée, pour la recalculer
+  let chosen = {};    // {n° du mot: catégorie choisie} : remplace celle de l'analyse (ou devinée)
+  const STRONG = 1000; // une catégorie choisie : quasi certaine pour l'analyseur
+
+  // La méthode de saisie (comme « Écrire ») : lecture tapée -> caractères.
+  (function attachIme() {
+    const input = $('an-phrase');
+    let dico = null;
+    try { dico = new Dictionary({ containerId: '#pron-list', itemSelector: 'li' }); } catch (e) { return; }
+    if (typeof SyllableInputModel === 'undefined') return;
+    const model = new SyllableInputModel(dico);
+    const bar = new SuggestionBar($('an-sugg'), {
+      anchorTo: input,
+      onSelect: (index) => {
+        const s = model.suggestions[index];
+        if (!s) return;
+        model.replace(s.for, s.pron.simp);
+        input.value = model.text;
+        update();
+      },
+    });
+    const update = () => { model.parse(input.value); bar.render(model.suggestions); };
+    input.addEventListener('input', update);
+    input.addEventListener('keydown', (event) => {
+      if (!bar.active) return;
+      if (event.key === 'Tab') { event.preventDefault(); bar.move(event.shiftKey ? -1 : 1); }
+      else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); bar.onSelect(bar.highlight); }
+      else if (event.key === 'Escape') { bar.dismiss(); }
+      else if (event.altKey && /^Digit[1-9]$/.test(event.code)) { event.preventDefault(); bar.onSelect(Number(event.code.slice(5)) - 1); }
+    });
+  })();
+
+  /** Les catégories de mot (étiquettes « category »), en <option>. */
+  function categoryOptions(tags, value) {
+    return '<option value="">catégorie ?</option>' + tags.of('category').map(({ tag, depth }) =>
+      `<option value="${tag.id}"${tag.id === value ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(depth)}${esc(tag.code)}${tag.name && tag.name !== tag.code ? ` — ${esc(tag.name)}` : ''}</option>`).join('');
+  }
 
   async function getJSON(url) {
     const r = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -98,9 +154,18 @@
 
   function show(phrase, words, s) {
     const { tags, grammar, rules } = s;
-    const a = K.chartParse(grammar, words, { isA: (c, wanted) => tags.isA(c, wanted) });
+    current = { phrase, words };
+    // Une catégorie choisie remplace ce que les analyses disent du mot.
+    const forced = words.map((w, i) => (chosen[i] !== undefined ? { ...w, cats: { [chosen[i]]: STRONG } } : w));
+    const a = K.chartParse(grammar, forced, { isA: (c, wanted) => tags.isA(c, wanted) });
     if (!a) { $('an-result').innerHTML = '<p class="an-empty">Aucun mot reconnu.</p>'; return; }
-    const tokens = a.tokens.map((t, i) => ({ ...t, g: a.guessed[i] ? 'deviné' : '' }));
+    const tokens = a.tokens.map((t, i) => ({ ...t, g: chosen[i] !== undefined ? 'choisi' : a.guessed[i] ? 'deviné' : '' }));
+    const cats = `<div class="an-cats-head"><b>Catégories des mots</b>
+          <span>en pointillés : devinées ; changez-en une, l'arbre est recalculé.</span>
+          ${Object.keys(chosen).length ? '<button type="button" data-an-reset>Revenir aux catégories proposées</button>' : ''}</div>
+        <div class="an-cats">${a.tokens.map((t, i) => `<label class="an-cat${chosen[i] !== undefined ? ' is-chosen' : a.guessed[i] || t.c === null || t.c === undefined ? ' is-guess' : ''}">
+            <b lang="zh">${esc(t.t)}</b><small>${chosen[i] !== undefined ? 'choisie' : a.guessed[i] ? 'devinée' : t.c === null || t.c === undefined ? 'inconnue : à choisir' : 'd\'après les analyses'}</small>
+            <select data-an-cat="${i}" aria-label="Catégorie de ${esc(t.t)}">${categoryOptions(tags, t.c)}</select></label>`).join('')}</div>`;
     const guessed = tokens.filter((_t, i) => a.guessed[i]);
     const followed = rules.filter((r) => { const c = K.conformity(r.parts, a, tags); return c && c.ok; });
     const legend = used(a, tags);
@@ -112,6 +177,7 @@
                        : '<span class="an-badge is-part" title="Aucune construction connue ne couvre toute la phrase">Analyse partielle</span>'}
         </div>
         <div class="an-tree">${K.drawTree(tokens, a.groups, tags, { lang: 'zh' })}</div>
+        ${cats}
         <div class="an-bracket" lang="zh">${esc(K.bracketed(tokens, a.groups, tags))}</div>
         ${a.complete ? '' : `<p class="an-note">Aucune construction déjà analysée ne couvre toute la phrase :
             voici les groupes reconnus. Analyser des phrases semblables dans la grammaire du site étend l'analyseur.</p>`}
@@ -142,8 +208,20 @@
     }
   }
 
+  $('an-result').addEventListener('change', (e) => {
+    const i = e.target.dataset?.anCat;
+    if (i === undefined || !current || !state) return;
+    if (e.target.value === '') delete chosen[i]; else chosen[i] = Number(e.target.value);
+    show(current.phrase, current.words, state);
+  });
+  $('an-result').addEventListener('click', (e) => {
+    if (!e.target.closest('[data-an-reset]') || !current) return;
+    chosen = {};
+    show(current.phrase, current.words, state);
+  });
   $('an-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    chosen = {};
     const phrase = $('an-phrase').value;
     history.replaceState(null, '', phrase.trim() ? `?phrase=${encodeURIComponent(phrase.trim())}` : location.pathname);
     analyse(phrase);

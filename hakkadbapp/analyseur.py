@@ -113,10 +113,14 @@ def examples(limit=4):
 
 @require_GET
 def page(request):
-    return render(request, "hakkadbapp/analyseur.html", {
+    from .views import get_all_data  # les lectures du lexique (publiques) : la méthode de saisie, comme « Écrire »
+
+    context = get_all_data()
+    context.update({
         "page": "analyseur", "title": "Analyseur", "examples": examples(),
         "phrase": (request.GET.get("phrase") or "")[:MAX_PHRASE],
     })
+    return render(request, "hakkadbapp/analyseur.html", context)
 
 
 @require_GET
