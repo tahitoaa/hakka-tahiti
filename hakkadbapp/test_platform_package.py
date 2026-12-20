@@ -326,6 +326,24 @@ class RecordingsPackageTest(TestCase):
         r = build(additions=True)
         self.assertEqual([(i["id"], i["file"], i["origin"]) for i in r["items"]], [(a.platform_id, "", "addition")])
 
+    def test_sense_hints_stay_out_of_names_and_export(self):
+        """Le maillage « 屋家:maison 行 » : à enregistrer sous « 屋家行.wav »
+        (Parcours, À enregistrer, zip) et envoyé à e-reo sans « :maison »."""
+        from .parcours import addition_key
+        from .recordings import to_record
+
+        a = LexiconAddition.objects.create(kind="expression", status="validated", hanzi="屋家:maison 行:marcher",
+                                           pinyin="wuk5ka1 hang2", french="la maison marche")
+        a.refresh_from_db()
+        self.assertEqual(addition_key(a), "expression|屋家行.wav")
+        _w, expressions, _c, _d = to_record()
+        row = next(r for r in expressions if r["french"] == "la maison marche")
+        self.assertEqual((row["filename"], row["hanzi"]), ("屋家行.wav", "屋家 行"))
+        item = next(i for i in build(["屋家行.wav"], additions=True)["items"] if i["id"] == a.platform_id)
+        self.assertEqual(item["file"], "屋家行.wav")
+        self.assertNotIn(":", item["payload"]["translations"]["target"])
+        self.assertIn("屋家行", item["payload"]["translations"]["target"])
+
     def test_exported_items_are_left_out_until_they_change(self):
         """Un élément parti dans un zip est noté (ExportedItem) : le prochain
         zip le marque « déjà exporté, à l'identique » tant que son JSON ne

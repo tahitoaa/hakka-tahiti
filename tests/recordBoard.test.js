@@ -81,14 +81,20 @@ test("cut: l'expression mot par mot, sinon d'un seul bloc", () => {
   assert.match(R.cutHtml({ hanzi: "我 屋家", pinyin: "ngai2 wuk5ka1" }), /<span class="rec-word"><ruby class="hanzi">我.*<\/span><span class="rec-word"><ruby class="hanzi">屋/);
 });
 
-test("counts: Prises = les éléments des prises à traiter, pas le nombre de prises", () => {
+test("counts: chaque élément à une seule étape -- Prises = les éléments des prises à traiter, découpés ou non", () => {
   const R = load();
   const board = Object.create(R.prototype);
-  board.items = items;
-  board.sessions = [
-    { id: 1, status: "to_process", items: [{}, {}, {}] },
-    { id: 2, status: "to_process", items: [{}, {}] },
-    { id: 3, status: "processed", items: [{}, {}, {}, {}] },
+  const s1 = { id: 1, status: "to_process" }, done = { id: 3, status: "processed" };
+  board.items = [
+    ...items,
+    { id: "6", step: "prise", kind: "word", rec: { audio: false, session: s1 }, filename: "a.wav" },
+    // Déjà découpé, sa prise pas encore traitée : toujours dans « Prises », pas dans « Validés ».
+    { id: "7", step: "pret", kind: "word", rec: { audio: true, session: s1 }, filename: "b.wav" },
+    { id: "8", step: "pret", kind: "word", rec: { audio: true, session: done }, filename: "c.wav" },
   ];
-  assert.equal(board.counts().prises, 5);
+  board.sessions = [];
+  assert.deepEqual(JSON.parse(JSON.stringify(board.counts())), { a_enregistrer: 2, prises: 2 });
+  assert.equal(R.journeyStep(board.items[6]), "prises");
+  assert.equal(R.journeyStep(board.items[7]), "");
+  assert.equal(R.journeyStep(items[4]), "");     // à valider : pas une étape d'enregistrement
 });

@@ -18,7 +18,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from .audio_names import wav_name
+from .audio_names import platform_hanzi, wav_name
 from .models import LexiconAddition, RecordedItem, ReviewComment
 from .permissions import AI_USERNAME, is_editor, is_validator
 
@@ -39,7 +39,7 @@ def addition_key(a):
     """La clé « kind|fichier.wav » de l'audio d'un ajout, celle de to_record."""
     if a.kind == LexiconAddition.KIND_WORD:
         return f"word|{wav_name(a.pinyin)}"
-    return f"expression|{wav_name(''.join(a.hanzi.split()))}"
+    return f"expression|{wav_name(''.join(platform_hanzi(a.hanzi).split()))}"
 
 
 def _user(u):

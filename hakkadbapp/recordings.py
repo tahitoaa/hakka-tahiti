@@ -25,7 +25,7 @@ from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .audio_names import audio_key, homophone_label, homophones_with_audio, wav_name
+from .audio_names import audio_key, homophone_label, homophones_with_audio, platform_hanzi, wav_name
 from . import transcripts
 from .models import Expression, LexiconAddition, RecordedAudio, RecordedItem, RecordingSession, Word
 from .permissions import is_editor
@@ -118,14 +118,16 @@ def to_record():
     for a in validated.values():
         if a.platform_id in platform_words or a.platform_id in platform_expressions or a.platform_id in in_lexicon:
             continue
-        hanzi = "".join(a.hanzi.split())
+        # (Sans les indices de sens du maillage : « 屋家:maison » → 屋家.)
+        shown = platform_hanzi(a.hanzi)
+        hanzi = "".join(shown.split())
         if a.kind == LexiconAddition.KIND_WORD:
             words.append({"hanzi": hanzi, "pinyin": "".join(a.pinyin.split()), "french": a.french, "theme": a.themes,
                           "filename": wav_name(a.pinyin), "origin": "Ajout validé",
                           "example": _example_from_lexicon(hanzi, lexicon_expressions), "_order": order(a, "", "")})
         else:
-            expressions.append({"hanzi": a.hanzi, "pinyin": a.pinyin, "french": a.french, "theme": a.themes,
-                                "furigana": furigana(a.hanzi, a.pinyin),
+            expressions.append({"hanzi": shown, "pinyin": a.pinyin, "french": a.french, "theme": a.themes,
+                                "furigana": furigana(shown, a.pinyin),
                                 "filename": wav_name(hanzi), "origin": "Ajout validé", "_order": order(a, "", "")})
     # A word reading like a platform word that has an audio: covered by it.
     homophones = homophones_with_audio(platform_words)

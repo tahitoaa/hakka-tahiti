@@ -9,6 +9,7 @@ const EreoCorrections = (() => {
     let step = null;
     let seems = false;   // « ✓ Semble corrigé » : seulement celles déjà corrigées sur e-reo, semble-t-il
     let onCount = () => {};
+    let loading = null;  // le chargement en cours (le diaporama l'attend)
 
     const q = (sel) => box.querySelector(sel);
     const items = () => [...box.querySelectorAll('.pc-item')];
@@ -108,10 +109,25 @@ const EreoCorrections = (() => {
         /** Shows the panel in `el` (loaded the first time); `count(n)`: the open remarks. */
         show(el, count) {
             onCount = count || onCount;
-            if (box === el) { render(); return; }
+            if (box === el) { render(); return loading || Promise.resolve(); }
             box = el;
             box.addEventListener('click', onClick);
-            load();
+            loading = load().finally(() => { loading = null; });
+            return loading;
+        },
+        /** Le diaporama : les remarques à traiter (en attente, à faire), dans l'ordre de la liste. */
+        pending() {
+            return box ? items().filter((el) => ['attente', 'todo'].includes(el.dataset.status)) : [];
+        },
+        item(id) {
+            return box?.querySelector(`.pc-item[data-id="${id}"]`) || null;
+        },
+        /** Une action du diaporama, faite par le bouton de la liste (même effet, même message). */
+        async act(id, action) {
+            const b = box?.querySelector(`.pc-item[data-id="${id}"] [data-pc="${action}"]`);
+            if (!b) return false;
+            await onClick({ target: b });
+            return true;
         },
     };
 })();

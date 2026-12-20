@@ -41,6 +41,19 @@ class RecordBoard {
         return 'todo';
     }
 
+    /** Dans une prise pas encore traitée (l'étape « 🎧 Prises », découpé ou non). */
+    static inPrise(it) {
+        return it.rec?.session?.status === 'to_process';
+    }
+
+    /** L'étape du Suivi où l'élément compte, une seule : 'a_enregistrer',
+     *  'prises', ou '' (prêt : il compte dans « Validés » / « Sur e-reo »). */
+    static journeyStep(it) {
+        if (!RecordBoard.recordable(it)) return '';
+        if (RecordBoard.inPrise(it)) return 'prises';
+        return RecordBoard.state(it) === 'todo' ? 'a_enregistrer' : '';
+    }
+
     static themes(it) {
         return String(it.theme || '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
     }
@@ -208,9 +221,10 @@ class RecordBoard {
     }
 
     counts() {
-        return { a_enregistrer: RecordBoard.filter(this.items, { state: 'todo' }).length,
-            // Le nombre d'éléments dans les prises à traiter (pas le nombre de prises).
-            prises: this.sessions.filter((x) => x.status === 'to_process').reduce((n, x) => n + (x.items || []).length, 0) };
+        // Chaque élément à une seule étape (journeyStep) : les mêmes que le diaporama.
+        // Prises : le nombre d'éléments dans les prises à traiter (pas le nombre de prises).
+        const n = (step) => this.items.filter((it) => RecordBoard.journeyStep(it) === step).length;
+        return { a_enregistrer: n('a_enregistrer'), prises: n('prises') };
     }
 
     renderCounts() {

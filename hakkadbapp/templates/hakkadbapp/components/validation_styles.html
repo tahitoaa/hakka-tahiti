@@ -515,10 +515,25 @@
      buttons in a fixed bar -- they never move from one item to the next. */
   .vs-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; inset: 0; padding: 0; border: 0;
                border-radius: 0; background: #fff; color: #261F1C; }
-  .vs-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .vs-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+  .vs-dialog .vs-steps:empty + .vs-card { grid-row: 2 / 4; }
   .vs-dialog::backdrop { background: rgb(38 31 28 / .6); }
   .vs-head { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.9rem; background: var(--color-brand, #9B1C1C); color: #fff; }
   .vs-head b { font-variant-numeric: tabular-nums; }
+  /* Les étapes du parcours, dans le diaporama : on passe de l'une à l'autre. */
+  .vs-steps { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; padding: 0.35rem 0.6rem; background: #FBF7F1; border-bottom: 1px solid #E8DFD2; }
+  .vs-steps:empty { display: none; }
+  .vs-step { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.6rem; border: 1px solid #E8DFD2; border-radius: 9999px; background: #fff;
+             font-size: 0.78rem; font-weight: 600; color: #544D45; white-space: nowrap; }
+  .vs-step[aria-pressed="true"] { background: #261F1C; border-color: #261F1C; color: #fff; }
+  .vs-step-n { min-width: 1.2rem; padding: 0 0.3rem; border-radius: 9999px; background: #F0EBE3; color: #544D45; font-size: 0.7rem; text-align: center; }
+  .vs-rec-banner { margin: 0.3rem auto; padding: 0.3rem 0.7rem; max-width: 36rem; border-radius: 0.5rem; background: #FDE2E2; color: #9B1C1C; font-size: 0.85rem; text-align: center; }
+  .vs-rec-banner code { font-size: 0.8rem; }
+  .vs-ereo-target { font-size: 2.2rem !important; }
+  .vs-ereo-diff { margin: 0.5rem auto; max-width: 36rem; text-align: center; font-size: 1.05rem; }
+  .vs-ereo-diff dt { font-size: 0.8rem; color: #6E655C; }
+  .vs-ereo-diff del { color: #991b1b; } .vs-ereo-diff ins { color: #065f46; text-decoration: none; font-weight: 700; }
+  .vs-ereo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.6rem; }
   .vs-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #fff; font-size: 1.1rem; }
   .vs-card { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 0.6rem; text-align: center;
              min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1rem 1.25rem; transition: opacity .12s ease; }

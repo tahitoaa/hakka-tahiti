@@ -1555,14 +1555,28 @@ class ValidationTable extends AdditionList {
    repeated clicks of one gesture and held-down keys. */
 class ValidationShow {
     static SENSES_API = '/api/ajouts/sens-des-mots';
+    // Toutes les étapes du parcours, dans l'ordre du Suivi : le diaporama passe de l'une à l'autre.
+    static STEPS = [
+        { id: 'draft', label: '📝 Brouillons', count: '[data-filter="draft"] [data-count]' },
+        { id: 'review', label: '↑ À valider', count: '[data-filter="review"] [data-count]' },
+        { id: 'a_enregistrer', label: '🎙 À enregistrer', count: '[data-rec-count="a_enregistrer"]', rec: true },
+        { id: 'prises', label: '🎧 Prises', count: '[data-rec-count="prises"]', rec: true },
+        { id: 'validated', label: '✓ Validés', count: '[data-filter="validated"] [data-count]' },
+        { id: 'on_platform', label: '☁ Sur e-reo', count: '[data-filter="on_platform"] [data-count]' },
+        { id: 'ereo', label: '🛠 Corrections e-reo', count: '[data-ereo-count]' },
+        { id: 'rejected', label: '✕ Rejetés', count: '[data-filter="rejected"] [data-count]' },
+    ];
     static senses = new Map();     // « 屋家|wuk5ka1 » -> [{pinyin, french, english, from, same}]
 
     constructor(table) {
         this.table = table;
         this.dialog = document.getElementById('vs-dialog');
         this.card = document.getElementById('vs-card');
-        this.ids = [];
+        this.ids = [];               // un id d'ajout, ou {type: 'rec'|'ereo', …}
         this.pos = 0;
+        this.step = null;
+        // Posé par la page (Suivi) : {currentStep(), goStep(step), rec (RecordBoard), ereo: {panel, count}}.
+        this.ctx = null;
         this.lockedUntil = 0;
         this.editing = false;
         this.commenting = false;
@@ -1582,8 +1596,129 @@ class ValidationShow {
         });
     }
 
+    entry() {
+        return this.ids[this.pos];
+    }
+
     current() {
-        return this.table.additions.find((a) => a.id === this.ids[this.pos]);
+        const e = this.entry();
+        const id = typeof e === 'object' && e ? e.addition : e;
+        return id == null ? undefined : this.table.additions.find((a) => a.id === id);
+    }
+
+    static stepOf(id) {
+        return ValidationShow.STEPS.find((s) => s.id === id) || null;
+    }
+
+    /** Les éléments d'une étape, dans l'ordre de sa liste. */
+    async entriesFor(step) {
+        const def = ValidationShow.stepOf(step);
+        if (def?.rec) {
+            const rec = this.ctx?.rec;
+            if (!rec) return [];
+            if (!rec.started) await rec.load();
+            return rec.items.filter((it) => RecordBoard.journeyStep(it) === step)
+                .map((it) => ({ type: 'rec', key: it.key, addition: it.addition }));
+        }
+        if (step === 'ereo') {
+            if (typeof EreoCorrections === 'undefined' || !this.ctx?.ereo?.panel) return [];
+            await EreoCorrections.show(this.ctx.ereo.panel, this.ctx.ereo.count);
+            return EreoCorrections.pending().map((el) => ({ type: 'ereo', id: el.dataset.id }));
+        }
+        // Les ajouts : ceux de la liste affichée (recherche, filtres) quand c'est son étape.
+        if (step === this.table.filter) return this.table.visible().map((a) => a.id);
+        return this.table.additions.filter((a) => (!this.table.scope || this.table.scope(a)) && this.table.matchesFilter(a, step)).map((a) => a.id);
+    }
+
+    /** Passer à une autre étape sans quitter le diaporama (la page suit). */
+    async switchStep(step) {
+        if (step === this.step) return;
+        this.ctx?.goStep?.(step);
+        await this.open(null, step);
+    }
+
+    renderSteps() {
+        const nav = document.getElementById('vs-steps');
+        if (!nav) return;
+        const esc = AdditionList.escapeHtml;
+        // Sans le Suivi (Saisie) : les étapes d'ajouts seulement.
+        nav.innerHTML = ValidationShow.STEPS.filter((s) => this.ctx || (!s.rec && s.id !== 'ereo')).map((s) => {
+            const n = document.querySelector(s.count)?.textContent.trim();
+            return `<button type="button" class="vs-step" data-vs-step="${s.id}" aria-pressed="${s.id === this.step}">${esc(s.label)}${
+                n && n !== '…' ? ` <span class="vs-step-n">${esc(n)}</span>` : ''}</button>`;
+        }).join('');
+    }
+
+    /** Une diapo qui n'est pas un ajout : les boutons d'ajout s'effacent. */
+    showAddButtons(show) {
+        const box = this.dialog.querySelector('.vs-actions');
+        if (box) box.hidden = !show;
+        const keys = this.dialog.querySelector('.vs-keys');
+        if (keys) keys.hidden = !show;
+    }
+
+    navButtons() {
+        this.dialog.querySelector('[data-vs-nav="-1"]').disabled = this.pos <= 0;
+        this.dialog.querySelector('[data-vs-nav="1"]').disabled = this.pos >= this.ids.length - 1;
+    }
+
+    head(text) {
+        const esc = AdditionList.escapeHtml;
+        const label = ValidationShow.stepOf(this.step)?.label || this.table.statusLabels[this.table.filter] || 'Ajouts';
+        document.getElementById('vs-count').innerHTML = `<span class="cf-mode">${esc(text)}</span>${esc(label)}`
+            + (this.ids.length ? ` · <b>${this.pos + 1} / ${this.ids.length}</b>` : '');
+    }
+
+    /** 🎙 / 🎧 : un élément à enregistrer ou dans une prise (RecordBoard). */
+    recLine(it) {
+        const esc = AdditionList.escapeHtml;
+        const s = it.rec?.session;
+        if (RecordBoard.inPrise(it)) {
+            return `🎧 Dans la prise du ${s?.on ? esc(new Date(s.on).toLocaleDateString('fr-FR')) : '?'} : à découper · <code>${esc(it.filename)}</code>`;
+        }
+        return `🎙 À enregistrer${it.rec ? ' (coché, pas encore dans une prise)' : ''} · <code>${esc(it.filename)}</code>`;
+    }
+
+    renderRec(e) {
+        const esc = AdditionList.escapeHtml;
+        const it = this.ctx?.rec?.items.find((x) => x.key === e.key);
+        this.head('Enregistrement');
+        this.showAddButtons(false);
+        if (!it) { this.card.innerHTML = '<p class="vs-empty">Cet élément n’est plus à cette étape.</p>'; this.navButtons(); return; }
+        const versions = it.rec?.versions?.length || 0;
+        this.card.innerHTML = `
+            <div class="vs-meta"><span class="vt-status">${esc(it.origin || 'Lexique')}</span>
+              <span>${it.kind === 'word' ? 'Mot' : 'Expression'}${it.theme ? ` · ${esc(it.theme)}` : ''}</span></div>
+            <div class="vs-rec-banner">${this.recLine(it)}${versions ? ` · ${versions} version${versions > 1 ? 's' : ''}` : ''}</div>
+            <div class="hanzi vs-hanzi">${esc(it.hanzi)}</div>
+            <div class="vs-pinyin">${esc(AdditionList.platformPinyin(it.pinyin))}</div>
+            <div class="vs-french">${esc(it.french) || '<i>sans traduction</i>'}</div>
+            ${it.example?.target ? `<div class="vs-obs">Exemple : <span class="hanzi">${esc(it.example.target)}</span>${it.example.french ? ` — ${esc(it.example.french)}` : ''}</div>` : ''}
+            <p class="vs-quick"><button type="button" class="saisie-btn saisie-btn-neutral" data-vs-goto>${
+                RecordBoard.inPrise(it) ? '🎧 Ouvrir les prises' : '🎙 Aller l’enregistrer'}</button></p>`;
+        this.navButtons();
+    }
+
+    renderEreo(e) {
+        const esc = AdditionList.escapeHtml;
+        const el = typeof EreoCorrections !== 'undefined' ? EreoCorrections.item(e.id) : null;
+        this.head('Correction');
+        this.showAddButtons(false);
+        if (!el) { this.card.innerHTML = '<p class="vs-empty">Cette remarque n’existe plus.</p>'; this.navButtons(); return; }
+        const status = el.dataset.status;
+        const said = { attente: '🕓 En attente', todo: '📌 À faire sur e-reo', fait: '✓ Faite sur e-reo', rejete: '✕ Rejetée' }[status] || status;
+        const text = (sel) => el.querySelector(sel)?.textContent.trim() || '';
+        // Les actions de la liste qui valent pour cet état (sauf copier et couper l'IA).
+        const acts = [...el.querySelectorAll('[data-pc]')].filter((b) => !['mute', 'copy'].includes(b.dataset.pc)
+            && (b.dataset.on || '').split(' ').includes(status));
+        this.card.innerHTML = `
+            <div class="vs-meta"><span class="vt-status">${esc(said)}</span><span>${esc(text('.pc-badge'))} · ${esc(text('.pc-head .pc-meta'))}</span></div>
+            <div class="hanzi vs-hanzi vs-ereo-target">${esc(text('.pc-target'))}</div>
+            ${el.querySelector('.pc-diff') ? `<div class="vs-ereo-diff">${el.querySelector('.pc-diff').innerHTML}</div>` : ''}
+            ${text('.pc-why') ? `<div class="vs-french vs-ereo-why">${esc(text('.pc-why'))}</div>` : ''}
+            <div class="vs-obs">${esc([...el.querySelectorAll('.pc-head')].pop()?.textContent.replace(/\s+/g, ' ').trim() || '')}</div>
+            <div class="vs-ereo-actions">${acts.map((b) => `<button type="button" class="${esc(b.className)}" data-vs-pc="${esc(b.dataset.pc)}">${esc(b.textContent.trim())}</button>`).join('')}</div>`;
+        this.navButtons();
     }
 
     /** Keys (computer): ← → (and ↑ ↓, Page↑ Page↓) previous / next, Début / Fin
@@ -1608,10 +1743,12 @@ class ValidationShow {
         }
     }
 
-    open(startId = null) {
-        this.ids = this.table.visible().map((a) => a.id);
-        if (!this.ids.length) { this.table.setStatus('Aucun ajout à afficher avec ce filtre.', true); return; }
-        this.pos = Math.max(0, startId === null ? 0 : this.ids.indexOf(startId));
+    /** Le diaporama sur une étape (celle de la page par défaut), à partir d'un ajout. */
+    async open(startId = null, step = null) {
+        this.step = step || this.ctx?.currentStep?.() || this.table.filter;
+        this.ids = await this.entriesFor(this.step);
+        const at = startId === null ? -1 : this.ids.findIndex((e) => e === startId || (typeof e === 'object' && e?.addition === startId));
+        this.pos = Math.max(0, at);
         this.editing = false;
         this.commenting = false;
         this.render();
@@ -1637,11 +1774,22 @@ class ValidationShow {
     }
 
     render(message = '') {
+        this.renderSteps();
+        const e = this.entry();
+        if (e === undefined) {
+            this.head('Diaporama');
+            this.showAddButtons(false);
+            this.card.innerHTML = '<p class="vs-empty">Rien à cette étape : choisissez-en une autre ci-dessus.</p>';
+            this.navButtons();
+            return;
+        }
+        if (e?.type === 'ereo') { this.renderEreo(e); return; }
+        if (e?.type === 'rec' && !e.addition) { this.renderRec(e); return; }
         const a = this.current();
         const esc = AdditionList.escapeHtml;
-        const head = document.getElementById('vs-count');
-        if (!a) { this.card.innerHTML = '<p class="vs-empty">Cet ajout n’existe plus.</p>'; return; }
-        head.innerHTML = `<span class="cf-mode">Par ajout</span>${esc(this.table.statusLabels[this.table.filter] || 'Ajouts')} · <b>${this.pos + 1} / ${this.ids.length}</b>`;
+        this.showAddButtons(true);
+        if (!a) { this.card.innerHTML = '<p class="vs-empty">Cet ajout n’existe plus.</p>'; this.navButtons(); return; }
+        this.head(e?.type === 'rec' ? 'Enregistrement' : 'Par ajout');
         const date = new Date(a.updated_at).toLocaleDateString('fr-FR');
         const author = a.by_ai ? '🤖 IA' : esc(a.created_by || '?');
         const edited = a.updated_by && a.updated_by !== a.created_by ? `, modifié par ${esc(a.updated_by)}` : '';
@@ -1692,13 +1840,15 @@ class ValidationShow {
                 <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-vs-remark') : ''}
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : ''}
             <p class="vs-message" role="status">${esc(message)}</p>`;
+        // Un ajout validé à enregistrer, ou dans une prise : où il en est.
+        const recIt = e?.type === 'rec' ? this.ctx?.rec?.items.find((x) => x.key === e.key) : null;
+        if (recIt) this.card.querySelector('.vs-meta')?.insertAdjacentHTML('afterend', `<div class="vs-rec-banner">${this.recLine(recIt)}</div>`);
         // Le sens de chaque mot du découpage, et ses homonymes (mêmes caractères).
         if (cols) this.showSenses(a, cols);
         // The expressions holding this word (fetched once per word).
         const occ = this.card.querySelector('[data-vs-occurrences]');
         if (occ) AdditionList.showOccurrences(occ, a.hanzi);
-        this.dialog.querySelector('[data-vs-nav="-1"]').disabled = this.pos === 0;
-        this.dialog.querySelector('[data-vs-nav="1"]').disabled = this.pos === this.ids.length - 1;
+        this.navButtons();
         const decider = AdditionList.canValidate();
         const decided = (s) => ['validated', 'rejected'].includes(s);
         this.dialog.querySelectorAll('[data-vs-status]').forEach((b) => {
@@ -1770,7 +1920,22 @@ class ValidationShow {
         const b = e.target.closest('button');
         if (b?.dataset.vs === 'close') { this.dialog.close(); return; }
         if (!b || e.detail > 1) return;                       // the 2nd click of a double click
+        if (b.dataset.vsStep) { this.switchStep(b.dataset.vsStep); return; }
         if (b.dataset.vsNav) { this.move(Number(b.dataset.vsNav)); return; }
+        if (b.hasAttribute('data-vs-goto')) { this.ctx?.goStep?.(this.step); this.dialog.close(); return; }
+        if (b.dataset.vsPc) {
+            if (this.locked()) return;
+            const entry = this.entry();
+            b.disabled = true;
+            await EreoCorrections.act(entry.id, b.dataset.vsPc);
+            this.render();
+            // Traitée (faite, rejetée) : la suivante.
+            const el = EreoCorrections.item(entry.id);
+            if (el && !['attente', 'todo'].includes(el.dataset.status) && this.pos < this.ids.length - 1) {
+                setTimeout(() => this.move(1, { force: true }), 600);
+            }
+            return;
+        }
         if (b.dataset.vs === 'edit') { this.editing = true; this.render(); return; }
         if (b.dataset.vs === 'cancel') { this.editing = false; this.commenting = false; this.render(); return; }
         if (b.dataset.vs === 'comment') { this.commenting = true; this.editing = false; this.render(); return; }
@@ -1794,9 +1959,10 @@ class ValidationShow {
         }
     }
 
+    /** Par la table (upsert) : les étapes d'enregistrement suivent -- un ajout
+     *  validé ici passe « À enregistrer » sans recharger la page. */
     replace(addition) {
-        this.table.additions = this.table.additions.map((x) => (x.id === addition.id ? addition : x));
-        this.table.render();
+        this.table.upsert(addition);
     }
 
     async decide(a, status, button) {
@@ -2443,6 +2609,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // character (char_review.js) -- the main way to validate; « Un par un »
     // keeps the slideshow of one addition at a time.
     document.getElementById('cs-open')?.addEventListener('click', async () => {
+        // Hors des étapes d'ajouts (enregistrement, corrections e-reo) : une diapo par élément.
+        const here = window.validationShow?.ctx?.currentStep?.();
+        if (here && !['draft', 'review', 'validated', 'on_platform', 'rejected'].includes(here)) { window.validationShow.open(); return; }
         try {
             await Promise.all([CharReview.load(), table.loaded]);
         } catch (err) { /* the one-by-one slideshow instead */ }
@@ -2567,6 +2736,23 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const step = new URLSearchParams(location.search).get('etape');
     if (step === 'ereo' || step === 'caracteres') showPanel(step);
+    // ▶ Diaporama : il suit l'étape affichée, et passe d'une étape à l'autre (la page suit).
+    if (window.validationShow) {
+        window.validationShow.ctx = {
+            rec: recSteps,
+            ereo: { panel: $('ereo-panel'), count: ereoCount },
+            currentStep() {
+                if (recSteps && !$('rec-panel')?.hidden) return recSteps.view === 'prises' ? 'prises' : 'a_enregistrer';
+                if ($('ereo-panel') && !$('ereo-panel').hidden) return 'ereo';
+                return table.filter;
+            },
+            goStep(to) {
+                if (to === 'ereo') { if (ereoStep) showPanel('ereo'); return; }
+                if (to === 'a_enregistrer' || to === 'prises') { this.goRec?.(to); return; }
+                table.el.filters.querySelector(`[data-filter="${to}"]`)?.click();
+            },
+        };
+    }
 
     // 🎙 Les étapes d'enregistrement : ?etape=a-enregistrer|prise|pret|prises.
     if (recSteps) {
@@ -2591,12 +2777,13 @@ document.addEventListener('DOMContentLoaded', () => {
         // à ces étapes, plus dans « Validés » ni « Sur e-reo ».
         recSteps.listeners.push(() => {
             table.recording = new Set(recSteps.items
-                .filter((it) => it.addition && RecordBoard.recordable(it) && ['todo', 'inprise'].includes(RecordBoard.state(it)))
+                .filter((it) => it.addition && RecordBoard.journeyStep(it))
                 .map((it) => it.addition));
             table.render();
         });
         if (REC[step]) openRec(REC[step]);
         else table.loaded?.then(() => recSteps.load()).catch(() => {});
+        if (window.validationShow) window.validationShow.ctx.goRec = openRec;
     }
 
     // « ✎ Saisir » : la page Saisie dans un cadre (?cadre=1), chargée à la

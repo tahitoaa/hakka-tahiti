@@ -9,6 +9,15 @@ import re
 import unicodedata
 
 HAN_RE = re.compile(r"[㐀-鿿豈-﫿𠀀-𯿿]")
+# Le maillage d'une expression précise parfois le sens d'un mot (« 屋家:maison ») :
+# une aide pour la Saisie, ni dans les caractères de la plateforme ni dans le nom du .wav.
+SENSE_HINT_RE = re.compile(r"(?<=[㐀-鿿豈-﫿𠀀-𯿿]):[^\s«»]*")
+
+
+def platform_hanzi(text):
+    """Les caractères d'un ajout tels que la plateforme les reçoit : sans les
+    indices de sens du maillage (« 屋家:maison 行:marcher » → « 屋家 行 »)."""
+    return SENSE_HINT_RE.sub("", str(text or ""))
 
 
 def safe_stem(text):

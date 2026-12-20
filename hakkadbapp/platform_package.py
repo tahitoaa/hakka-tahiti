@@ -54,7 +54,7 @@ import re
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
-from .audio_names import HAN_RE, audio_key, homophone_label, homophones_with_audio, safe_stem
+from .audio_names import HAN_RE, audio_key, homophone_label, homophones_with_audio, platform_hanzi, safe_stem
 from .models import ExportedItem, LexiconAddition, RecordedItem
 from .permissions import owner_required
 
@@ -140,7 +140,8 @@ def _addition_payloads(additions, platform_words, theme_id_by_name, warnings):
             }, translations["target"])
             continue
         tokens = _expression_tokens(a, syllables)
-        hanzi_all = chinese_line("".join(a.hanzi.split()))
+        # Sans les indices de sens du maillage (« 屋家:maison ») : ni sur e-reo, ni dans le nom du .wav.
+        hanzi_all = chinese_line("".join(platform_hanzi(a.hanzi).split()))
         if tokens is None:
             warnings.append(f"« {a.hanzi} » : le pinyin ne correspond pas aux caractères, pinyin repris tel quel.")
             pinyin = " ".join(syllables)
@@ -207,7 +208,7 @@ def _corrections(platform_words, platform_expressions, warnings):
 def _content_key(kind, hanzi, pinyin):
     """Mêmes caractères et même pinyin, sans signe ni espace (comme
     relink_additions)."""
-    return kind, safe_stem(hanzi), safe_stem(pinyin).lower()
+    return kind, safe_stem(platform_hanzi(hanzi)), safe_stem(pinyin).lower()
 
 
 def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
@@ -313,7 +314,7 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
             a = by_id[item_id]
             # Un mot d'après son pinyin, sinon ses caractères ; une expression
             # d'après ses caractères, sinon son pinyin.
-            keys = (a.pinyin, a.hanzi) if kind == "word" else (a.hanzi, a.pinyin)
+            keys = (a.pinyin, a.hanzi) if kind == "word" else (platform_hanzi(a.hanzi), a.pinyin)
             name = next((files_by_key[k] for k in map(_key, keys) if k and k in files_by_key), None)
             if name:
                 matched.add(name)
@@ -467,7 +468,7 @@ def relink_additions(words, expressions):
     from .views import split_target
 
     def key(kind, hanzi, pinyin):
-        return kind, safe_stem(hanzi), safe_stem(pinyin).lower()
+        return kind, safe_stem(platform_hanzi(hanzi)), safe_stem(pinyin).lower()
 
     found = {}
     for kind, corpus in (("word", words), ("expression", expressions)):
