@@ -154,6 +154,26 @@ class AdditionList {
      *  `opts`: docHanzi (the document's form), rawPinyin (shown when there is
      *  no reading yet), warn, aiFrench / aiEnglish (badges). */
     /** The required fields still missing (same rule as additions.missing_fields). */
+    /** Avant de valider : les lectures nouvelles de caractères du lexique
+     *  qu'aucun validateur n'a acceptées (char_review.js) -- faute de frappe,
+     *  ou lecture à ajouter ? Dites, une confirmation : true pour valider. */
+    static confirmReadings(additions) {
+        if (typeof CharReview === 'undefined' || !CharReview.ready()) return true;
+        const sup = (r) => String(r || '').replace(/[1-8]$/, (d) => '¹²³⁴⁵⁶⁷⁸'[d - 1]);
+        const lines = [];
+        additions.forEach((a) => {
+            const open = CharReview.readingWarnings(a).filter((w) => w.decision?.status !== 'accepted');
+            if (!open.length) return;
+            lines.push(`• ${AdditionList.platformHanzi(a.hanzi)} : ${open.map((w) => `${w.char} lu ${sup(w.reading)}`
+                + ` (le lexique : ${w.known.map(sup).join(', ')})${w.decision?.status === 'refused' ? ' — lecture REFUSÉE' : ''}`).join(' ; ')}`);
+        });
+        if (!lines.length) return true;
+        const more = lines.length > 8 ? `\n… et ${lines.length - 8} autre(s)` : '';
+        return confirm(`⚠ Lecture nouvelle non tranchée d'un caractère du lexique :\n\n${lines.slice(0, 8).join('\n')}${more}\n\n`
+            + 'Faute de frappe, ou lecture à ajouter au lexique ? Elle n’a pas été acceptée dans l’étape « Caractères ».\n'
+            + 'Valider quand même (l’ajout partira à l’enregistrement) ?');
+    }
+
     static missing(e) {
         const out = [['hanzi', 'caractères'], ['pinyin', 'pinyin'], ['french', 'français'], ['english', 'anglais']]
             .filter(([f]) => !String(e[f] || '').trim()).map(([, label]) => label);
@@ -560,6 +580,7 @@ class AdditionList {
         if (!addition) return;
         if (action === 'edit') return this.onEdit(addition);
         if (action === 'delete' && !confirm(`Supprimer « ${addition.hanzi} » (${addition.french}) ?`)) return;
+        if (action === 'status' && status === 'validated' && !AdditionList.confirmReadings([addition])) return;
         const row = button?.closest('[data-id]');
         row?.classList.add('is-busy');
         const group = row ? [...row.querySelectorAll('button')] : [];
@@ -1282,6 +1303,7 @@ class ValidationTable extends AdditionList {
         const ids = [...this.selected];
         if (!ids.length) return;
         if (action === 'delete' && !confirm(`Supprimer ${ids.length} ajout${ids.length > 1 ? 's' : ''} ? C'est définitif.`)) return;
+        if (action === 'validated' && !AdditionList.confirmReadings(this.additions.filter((a) => ids.includes(a.id)))) return;
         const labels = ValidationTable.BULK[action];
         const rows = ids.map((id) => this.el.list.querySelector(`tr[data-id="${id}"]`)).filter(Boolean);
         rows.forEach((r) => r.classList.add('is-busy'));
@@ -1966,6 +1988,7 @@ class ValidationShow {
     }
 
     async decide(a, status, button) {
+        if (status === 'validated' && !AdditionList.confirmReadings([a])) return;
         const done = { validated: '✓ Validé', rejected: '✕ Rejeté', draft: '↺ Renvoyé en brouillon', review: '↑ Remis à valider' };
         await this.run(button, '…', async () => {
             const data = await AdditionList.request(`${AdditionList.API}${a.id}`, { status });

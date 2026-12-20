@@ -817,6 +817,7 @@ const CharReview = (() => {
 
     async function setStatus(ids, status, button) {
         if (show.busy) return;
+        if (status === 'validated' && !AdditionList.confirmReadings(ids.map(addition).filter(Boolean))) return;
         show.busy = true;
         const done = { validated: 'validé', rejected: 'rejeté', draft: 'renvoyé en brouillon', review: 'proposé' }[status];
         let failed = [];

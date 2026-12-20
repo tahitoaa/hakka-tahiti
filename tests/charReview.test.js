@@ -62,3 +62,23 @@ test("a new reading of a known character: a visible ⚠ and a warning block", as
   assert.equal(CR.readingWarning({ hanzi: "屋家", pinyin: "wuk5ga1" }), "");
   assert.match(CR.notes({ hanzi: "屋家花", pinyin: "wuk5ka1fa1" }), /cr-reading-warning[\s\S]*cr-notes[\s\S]*caractère nouveau/);
 });
+
+test("confirmReadings: valider une lecture nouvelle non tranchée demande confirmation", async () => {
+  const asked = [];
+  const context = createContext({
+    document: makeDocumentStub(),
+    localStorage: { getItem: () => null, setItem: () => {} },
+    fetch: async () => ({ ok: true, json: async () => ({ lexicon: { 屋: ["wuk5"], 家: ["ga1"] }, chars: {} }) }),
+    confirm: (msg) => { asked.push(msg); return false; },
+  });
+  loadScripts(context, [
+    { file: "AdditionList.js", exports: ["AdditionList"] },
+    { file: "char_review.js", exports: ["CharReview"] },
+  ]);
+  await context.CharReview.load();
+  const AL = context.AdditionList;
+  assert.equal(AL.confirmReadings([{ hanzi: "屋家", pinyin: "wuk5ga1" }]), true);
+  assert.equal(asked.length, 0, "rien à demander pour une lecture du lexique");
+  assert.equal(AL.confirmReadings([{ hanzi: "屋家", pinyin: "wuk5ka1" }]), false, "refusé : on ne valide pas");
+  assert.match(asked[0], /家 lu ka¹ \(le lexique : ga¹\)/);
+});

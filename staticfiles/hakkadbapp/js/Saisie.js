@@ -1068,6 +1068,11 @@
                 }
             }
 
+            // Valider une lecture nouvelle non tranchée d'un caractère du lexique : on le dit d'abord.
+            if (status === 'validated' && status !== this.editingStatus) {
+                const v = this.values();
+                if (!AdditionList.confirmReadings([{ hanzi: v.hanzi, pinyin: v.pinyin }])) return;
+            }
             const payload = { ...this.values(), input_text: this.el.text.value.trim(), status, new_words: newWords };
             // Le hakka, le maillage, le français ou l'anglais d'un ajout décidé changent : il repasse « À valider ».
             if (this.editingId && ['validated', 'rejected'].includes(this.editingStatus) && this.editingContent) {
