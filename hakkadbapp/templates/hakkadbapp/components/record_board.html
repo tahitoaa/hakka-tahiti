@@ -245,8 +245,25 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   .rec-serie-form label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; }
   .rec-serie-form input { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 0.45rem; border: 1px solid #4A413A; background: #2A2420; color: #F5EFE6; }
   .rec-show[data-theme="light"] .rec-serie-form input { background: #fff; border-color: #DDD0BD; color: #261F1C; }
-  .rb-modes-lbl { font-size: 0.85rem; font-weight: 600; color: #544D45; }
-  .rec-show-btn.rb-btn-mot { background: #9B1C1C; }
+  /* Les filtres de « À valider » (aussi hors du Suivi, d'où ces règles). */
+  .rb-facets { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 0.8rem; margin: 0.35rem 0; }
+  .rb-facets label { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0 0.15rem 0 0.55rem; min-height: 2rem;
+    border: 1px solid #DDD0BD; border-radius: 9999px; background: #fff; color: #544D45; }
+  .rb-facets label.is-on { border-color: #9B1C1C; background: #FBF0E6; color: #9B1C1C; font-weight: 600; }
+  .rb-facets select { border: 0; background: transparent; font: inherit; color: #261F1C; max-width: 11rem; padding: 0.15rem 0.2rem; }
+  /* Les deux façons d'enregistrer, puis l'après-prise : des boutons qui disent ce qu'ils font. */
+  .rb-tools { align-items: stretch; }
+  .rb-way { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.5rem; flex: 1 1 22rem; }
+  .rb-way-lbl { flex-basis: 100%; font-size: 0.8rem; font-weight: 600; color: #544D45; }
+  .rb-tool { flex: 1 1 12rem; display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; text-align: left;
+    padding: 0.5rem 0.8rem; border-radius: 0.6rem; border: 1px solid #DDD0BD; background: #fff; color: #261F1C; }
+  .rb-tool b { font-size: 0.9rem; }
+  .rb-tool small { font-size: 0.75rem; color: #6B6259; line-height: 1.3; }
+  .rb-tool:hover:not(:disabled) { border-color: #9B1C1C; background: #FBF0E6; }
+  .rb-tool:disabled { opacity: 0.5; cursor: not-allowed; }
+  .rb-tool-serie { border-color: #1F2937; }
+  .rb-tool-mot { border-color: #9B1C1C; }
+  .rb-tool-mot b { color: #9B1C1C; }
   /* Les versions dans le studio. */
   .rec-show-vers { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; font-size: 0.85rem; }
 </style>
@@ -261,8 +278,11 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
       <input id="rb-q" type="search" placeholder="Rechercher…" aria-label="Rechercher" hidden
              class="min-h-9 w-full sm:w-72 px-3 py-1.5 border border-gray-300 rounded-md text-base bg-white">
       <div class="rb-states" id="rb-states" role="group" aria-label="État"></div>
-      <span id="rb-filters" class="rb-bar"></span>
     </div>
+    <details class="vt-settings rb-settings" open>
+      <summary>⚙ Filtres<span id="rb-settings-summary"></span></summary>
+      <div class="vt-settings-body"><div id="rb-filters" class="vt-facets rb-facets" aria-label="Filtres"></div></div>
+    </details>
     <div class="rb-tools" id="rb-tools"></div>
     <form class="rec-declare" id="rb-declare" hidden>
       <p class="rec-declare-what" data-declare-what></p>

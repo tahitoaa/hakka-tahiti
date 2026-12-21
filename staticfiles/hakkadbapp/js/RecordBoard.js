@@ -140,6 +140,7 @@ class RecordBoard {
         this.started = false;
         this.view = 'a_enregistrer';
         this.f = { state: 'todo', kind: 'word', theme: '', origin: '', query: '' };
+        this.facets = {};            // comme « À valider » : facette -> valeur choisie ('' = toutes)
         this.limit = RecordBoard.PAGE;
         this.player = new Audio();
         this.search = search || this.$('#rb-q');
@@ -179,6 +180,12 @@ class RecordBoard {
         this.sessions = data.sessions || [];
         this.recorded = new Map((data.recorded || []).map((r) => [`${r.kind}|${r.filename}`, r]));
         this.editor = !!data.editor;
+        // Les filtres d'un ajout viennent de la table du Suivi : on redessine quand elle arrive.
+        const t = typeof window !== 'undefined' ? window.validationTable : null;
+        if (t?.loaded?.then && !this.tableWatched) {
+            this.tableWatched = true;
+            t.loaded.then(() => { if (this.items.length) this.render(); }).catch(() => {});
+        }
     }
 
     async load() {
@@ -252,34 +259,102 @@ class RecordBoard {
         this.renderRows();
     }
 
+    // Les filtres de « À valider » (ValidationTable.FACETS) : un élément tiré d'un
+    // ajout prend ses valeurs ; une entrée du lexique : « Lexique ».
+    static FACETS = [['origin', 'Origine'], ['author', 'Auteur'], ['theme', 'Thème'], ['dup', 'Doublons'], ['visa', 'Visas']];
+
+    /** L'ajout d'un élément (la table du Suivi), ou null. */
+    static additionOf(it) {
+        const t = typeof window !== 'undefined' ? window.validationTable : null;
+        return it.addition && t ? t.additions.find((a) => a.id === it.addition) || null : null;
+    }
+
+    /** Bascule « Masquer les 👍 » : la table du Suivi le porte et prévient tout le monde. */
+    static toggleApproved() {
+        const t = typeof window !== 'undefined' ? window.validationTable : null;
+        if (!t) return;
+        if (typeof t.setHideApproved === 'function') t.setHideApproved(!t.hideApproved);
+        else { t.hideApproved = !t.hideApproved; document.dispatchEvent(new CustomEvent('hide-approved-change')); }
+    }
+
+    static facetValues(it, facet) {
+        if (facet === 'theme') { const t = RecordBoard.themes(it); return t.length ? t : ['Sans thème']; }
+        const a = RecordBoard.additionOf(it);
+        if (a && typeof ValidationTable !== 'undefined') return ValidationTable.facetValues(a, facet);
+        return [{ origin: it.origin || 'Lexique', author: '—', dup: '—', visa: 'Sans visa' }[facet] || '—'];
+    }
+
+    /** « Masquer les 👍 » (le réglage de la table du Suivi, commun à tous les diaporamas). */
+    static hidden(it) {
+        const t = typeof window !== 'undefined' ? window.validationTable : null;
+        if (!t?.hideApproved || typeof ValidationTable === 'undefined') return false;
+        const a = RecordBoard.additionOf(it);
+        return !!a && ValidationTable.approved(ValidationTable.visaCounts(a));
+    }
+
+    /** Les filtres (facettes) et « Masquer les 👍 », sans l'état ni l'onglet. */
+    passes(it, except = '') {
+        return !RecordBoard.hidden(it) && Object.entries(this.facets).every(([f, v]) => !v || f === except
+            || RecordBoard.facetValues(it, f).includes(v));
+    }
+
+    renderFacets() {
+        const box = this.$('#rb-filters');
+        if (!box) return;
+        const e = RecordBoard.escape;
+        const base = RecordBoard.filter(this.items, { ...this.f, kind: '' });
+        const selects = RecordBoard.FACETS.map(([facet, label]) => {
+            const counts = new Map();
+            base.filter((it) => this.passes(it, facet)).forEach((it) => RecordBoard.facetValues(it, facet).forEach((v) => counts.set(v, (counts.get(v) || 0) + 1)));
+            const current = this.facets[facet] || '';
+            if (current && !counts.has(current)) counts.set(current, 0);
+            const options = [...counts].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'fr'))
+                .map(([v, n]) => `<option value="${e(v)}" ${v === current ? 'selected' : ''}>${e(v)} (${n})</option>`).join('');
+            return `<label class="${current ? 'is-on' : ''}"><span>${label}</span><select data-facet="${facet}">
+                <option value="">Tous</option>${options}</select></label>`;
+        }).join('');
+        const t = window.validationTable;
+        const approved = typeof ValidationTable !== 'undefined'
+            ? base.filter((it) => { const a = RecordBoard.additionOf(it); return a && ValidationTable.approved(ValidationTable.visaCounts(a)); }).length : 0;
+        const hide = t && (approved || t.hideApproved) ? `<button type="button" class="vt-facets-hide" data-hide-approved aria-pressed="${!!t.hideApproved}"
+            title="Ne pas revoir les ajouts qui ont un visa favorable et aucun défavorable (tableaux et tous les diaporamas)">${t.hideApproved ? '👍 masqués' : 'Masquer les 👍'} (${approved})</button>` : '';
+        const active = Object.values(this.facets).some(Boolean) || t?.hideApproved;
+        box.innerHTML = hide + selects + (active ? '<button type="button" class="vt-facets-reset" data-facets-reset>✕ Effacer</button>' : '');
+        const summary = this.$('#rb-settings-summary');
+        if (summary) summary.textContent = [...Object.values(this.facets).filter(Boolean), t?.hideApproved ? '👍 masqués' : ''].filter(Boolean).map((v) => ` · ${v}`).join('');
+    }
+
     renderBar() {
         const e = RecordBoard.escape;
-        const base = RecordBoard.filter(this.items, { ...this.f, state: '', kind: '' });
+        const base = RecordBoard.filter(this.items, { ...this.f, state: '', kind: '' }).filter((it) => this.passes(it));
         const byState = RecordBoard.values(base, (it) => RecordBoard.state(it));
         const n = Object.fromEntries(byState);
         this.$('#rb-states').innerHTML = RecordBoard.STATES
             .filter(([s]) => s !== 'covered' || n.covered)
             .map(([s, label]) => `<button type="button" data-state="${s}" aria-pressed="${this.f.state === s}">${label} <small>${s ? n[s] || 0 : base.length}</small></button>`).join('');
-        const select = (name, label, options) => `<select data-f="${name}" aria-label="${label}"${this.f[name] ? ' class="is-on"' : ''}>
-            <option value="">${label}</option>${options.map(([v, c]) => `<option value="${e(v)}"${this.f[name] === v ? ' selected' : ''}>${e(v)} (${c})</option>`).join('')}</select>`;
-        this.$('#rb-filters').innerHTML = select('theme', 'Tous les thèmes', RecordBoard.values(this.items, RecordBoard.themes))
-            + select('origin', 'Toutes les origines', RecordBoard.values(this.items, (it) => it.origin));
-        const shown = RecordBoard.filter(this.items, { ...this.f, kind: '' });
+        this.renderFacets();
+        const shown = RecordBoard.filter(this.items, { ...this.f, kind: '' }).filter((it) => this.passes(it));
         const kinds = { word: shown.filter((it) => it.kind === 'word').length, expression: shown.filter((it) => it.kind === 'expression').length };
         this.$('#rb-kinds').innerHTML = [['word', 'Mots'], ['expression', 'Expressions']].map(([k, label]) =>
             `<button type="button" role="tab" data-kind-tab="${k}" aria-selected="${this.f.kind === k}">${label} <span class="vt-kinds-n">${kinds[k]}</span></button>`).join('');
         const undeclared = [...this.recorded.values()].filter((r) => !r.session).length;
+        const lines = this.visible().length;
+        // Deux façons d'enregistrer les lignes affichées, puis ce qui suit une prise en série.
         this.$('#rb-tools').innerHTML = `
-          <span class="rb-modes-lbl">Enregistrer les lignes affichées :</span>
-          <button type="button" class="rec-show-btn" data-tool="serie" title="Une seule prise pour toute la série (au micro ici, ou sur un enregistreur) : on marque chaque élément lu, puis on déclare la prise">🎧 1. Une prise (série)</button>
-          <button type="button" class="rec-show-btn rb-btn-mot" data-tool="mot" title="Un fichier par élément, au micro ici, envoyé tout de suite">🎙 2. Mot à mot</button>
-          <button type="button" class="rec-export-btn" data-tool="names" title="Les noms de fichiers des lignes affichées (onglet et filtres), un par ligne, sans .wav : pour renommer dans Audacity">⤓ Noms (Audacity)</button>
-          <button type="button" class="rec-declare-btn" data-tool="declare" ${undeclared ? '' : 'disabled'}
-            title="Les éléments cochés ✓, pas encore dans une prise, forment un enregistrement daté à découper dans Audacity">🎧 Déclarer la prise (${undeclared})</button>`;
+          <div class="rb-way"><span class="rb-way-lbl">Enregistrer ${lines > 1 ? `les ${lines} lignes affichées` : 'la ligne affichée'} :</span>
+            <button type="button" class="rb-tool rb-tool-serie" data-tool="serie"><b>🎧 Tout d’une traite (une prise)</b>
+              <small>Un seul enregistrement pour la série, ici ou sur un enregistreur : cocher chaque élément lu, puis déclarer la prise</small></button>
+            <button type="button" class="rb-tool rb-tool-mot" data-tool="mot"><b>🎙 Élément par élément</b>
+              <small>Un fichier par mot ou expression, au micro ici, envoyé aussitôt (rien à découper)</small></button></div>
+          <div class="rb-way"><span class="rb-way-lbl">Après une prise en série :</span>
+            <button type="button" class="rb-tool rb-tool-declare" data-tool="declare" ${undeclared ? '' : 'disabled'}><b>📋 Déclarer la prise (${undeclared} coché${undeclared > 1 ? 's' : ''})</b>
+              <small>Les éléments cochés ✓ forment un enregistrement daté, à découper ensuite dans « 🎧 Prises »</small></button>
+            <button type="button" class="rb-tool rb-tool-names" data-tool="names"><b>⤓ Copier les noms de fichiers</b>
+              <small>Un nom par ligne affichée, sans .wav, pour nommer les morceaux dans Audacity</small></button></div>`;
     }
 
     visible() {
-        return RecordBoard.filter(this.items, this.f);
+        return RecordBoard.filter(this.items, this.f).filter((it) => this.passes(it));
     }
 
     renderRows() {
@@ -477,6 +552,13 @@ class RecordBoard {
             const k = ev.target.closest('[data-kind-tab]');
             if (k) { this.f.kind = k.dataset.kindTab; this.limit = RecordBoard.PAGE; this.render(); return; }
             if (ev.target.closest('#rb-more')) { this.limit += RecordBoard.PAGE; this.renderRows(); return; }
+            if (ev.target.closest('[data-hide-approved]')) { RecordBoard.toggleApproved(); return; }
+            if (ev.target.closest('[data-facets-reset]')) {
+                this.facets = {};
+                const t = window.validationTable;
+                if (t?.hideApproved) RecordBoard.toggleApproved(); else { this.limit = RecordBoard.PAGE; this.render(); }
+                return;
+            }
             const tool = ev.target.closest('[data-tool]');
             if (tool) return this.tool(tool.dataset.tool);
             if (ev.target.closest('[data-declare-cancel]')) { this.$('#rb-declare').hidden = true; return; }
@@ -498,6 +580,8 @@ class RecordBoard {
         this.root.addEventListener('change', async (ev) => {
             const sel = ev.target.closest('select[data-f]');
             if (sel) { this.f[sel.dataset.f] = sel.value; this.limit = RecordBoard.PAGE; this.render(); return; }
+            const facet = ev.target.closest('select[data-facet]');
+            if (facet) { this.facets[facet.dataset.facet] = facet.value; this.limit = RecordBoard.PAGE; this.render(); return; }
             const box = ev.target.closest('[data-done]');
             if (!box) return;
             const it = this.rowItem(box);
@@ -604,6 +688,7 @@ class RecordBoard {
             if (what === 'done') { this.serieRead(); return; }
             if (ev.detail <= 1) this.studioMove(Number(what));   // detail 2+ : le même double clic
         });
+        document.addEventListener('hide-approved-change', () => { this.limit = RecordBoard.PAGE; if (this.items) this.render(); });
         document.addEventListener('keydown', (ev) => {
             if (!dialog.open || ev.repeat || !s.mode) return;
             if (ev.target.closest('select, audio, input, textarea')) return;

@@ -592,7 +592,9 @@ const CharReview = (() => {
         if (!data || !table) return false;
         if (!additions) {
             const chars = characters().filter(matches).sort(sorter);
-            additions = [...new Set(chars.flatMap((c) => [...c.readings.values(), c.unaligned].flat()))].filter((a) => state.statuses.has(a.status));
+            // « Masquer les 👍 » (le réglage de la table, commun à tous les diaporamas).
+            const hidden = (a) => table.hideApproved && typeof ValidationTable !== 'undefined' && ValidationTable.approved(ValidationTable.visaCounts(a));
+            additions = [...new Set(chars.flatMap((c) => [...c.readings.values(), c.unaligned].flat()))].filter((a) => state.statuses.has(a.status) && !hidden(a));
             prepare(additions);
             // The table's order, not the slideshow's own.
             show.keys = chars.map((c) => c.char).filter((ch) => show.keys.includes(ch));
@@ -879,6 +881,7 @@ const CharReview = (() => {
     function onShowClick(e) {
         const d = show.dialog;
         if (e.target.closest('[data-cs="close"]')) { d.close(); return; }
+        if (e.target.closest('[data-vs-hide-approved]')) { show.steps?.toggleApproved?.(); return; }
         const step = e.target.closest('[data-vs-step]');
         if (step) {
             if (step.dataset.vsStep !== 'caracteres') { d.close(); show.steps?.go(step.dataset.vsStep); }

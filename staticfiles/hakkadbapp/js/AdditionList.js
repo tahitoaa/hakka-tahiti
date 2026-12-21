@@ -641,6 +641,15 @@ class ValidationTable extends AdditionList {
     }
 
     /** Déjà vu et approuvé (« Masquer les 👍 ») : un 👍 au moins, aucun 👎. */
+    /** « Masquer les 👍 » : commun au tableau, à « À enregistrer » et à tous les diaporamas. */
+    setHideApproved(on) {
+        this.hideApproved = !!on;
+        if (this.hideApproved && this.facets.visa === '👍 Favorables') this.facets.visa = '';   // l'un exclut l'autre
+        this.limit = ValidationTable.PAGE;
+        this.render();
+        if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('hide-approved-change', { detail: { on: this.hideApproved } }));
+    }
+
     static approved(n) {
         return !!n && n.ok > 0 && n.ko === 0;
     }
@@ -706,19 +715,12 @@ class ValidationTable extends AdditionList {
         });
         this.el.facets?.addEventListener('click', (event) => {
             if (event.target.closest('[data-source-rename]')) { this.renameSource(); return; }
-            if (event.target.closest('[data-hide-approved]')) {
-                this.hideApproved = !this.hideApproved;
-                if (this.hideApproved && this.facets.visa === '👍 Favorables') this.facets.visa = '';   // l'un exclut l'autre
-                this.limit = ValidationTable.PAGE;
-                this.render();
-                return;
-            }
+            if (event.target.closest('[data-hide-approved]')) { this.setHideApproved(!this.hideApproved); return; }
             if (!event.target.closest('[data-facets-reset]')) return;
             this.facets = {};
             this.groupBy = '';
             this.sortBy = '';
-            this.hideApproved = false;
-            this.render();
+            this.setHideApproved(false);
         });
         this.el.more?.addEventListener('click', () => { this.limit += ValidationTable.PAGE; this.render(); });
         this.inlineEdit = !!options.inlineEdit;
@@ -1642,7 +1644,8 @@ class ValidationShow {
             const rec = this.ctx?.rec;
             if (!rec) return [];
             if (!rec.started) await rec.load();
-            return rec.items.filter((it) => RecordBoard.journeyStep(it) === step)
+            // Les mêmes filtres que la liste « À enregistrer » (facettes, « Masquer les 👍 »).
+            return rec.items.filter((it) => RecordBoard.journeyStep(it) === step && rec.passes(it))
                 .map((it) => ({ type: 'rec', key: it.key, addition: it.addition }));
         }
         if (step === 'ereo') {
@@ -1652,7 +1655,8 @@ class ValidationShow {
         }
         // Les ajouts : ceux de la liste affichée (recherche, filtres) quand c'est son étape.
         if (step === this.table.filter) return this.table.visible().map((a) => a.id);
-        return this.table.additions.filter((a) => (!this.table.scope || this.table.scope(a)) && this.table.matchesFilter(a, step)).map((a) => a.id);
+        const hidden = (a) => this.table.hideApproved && ValidationTable.approved(ValidationTable.visaCounts(a));
+        return this.table.additions.filter((a) => (!this.table.scope || this.table.scope(a)) && this.table.matchesFilter(a, step) && !hidden(a)).map((a) => a.id);
     }
 
     /** Passer à une autre étape sans quitter le diaporama (la page suit). */
@@ -1671,7 +1675,23 @@ class ValidationShow {
             const n = document.querySelector(s.count)?.textContent.trim();
             return `<button type="button" class="vs-step${s.side ? ' vs-step-side' : ''}" data-vs-step="${s.id}" aria-pressed="${s.id === active}">${esc(s.label)}${
                 n && n !== '…' ? ` <span class="vs-step-n">${esc(n)}</span>` : ''}</button>`;
-        }).join('');
+        }).join('') + this.hideApprovedHtml();
+    }
+
+    /** « Masquer les 👍 » dans tous les diaporamas : le réglage de la table, partagé. */
+    hideApprovedHtml() {
+        const on = !!this.table?.hideApproved;
+        return `<button type="button" class="vs-step vs-hide-approved" data-vs-hide-approved aria-pressed="${on}"
+            title="Ne pas revoir les ajouts qui ont un visa favorable et aucun défavorable (tous les diaporamas, tableaux)">${on ? '👍 masqués' : 'Masquer les 👍'}</button>`;
+    }
+
+    /** Bascule « Masquer les 👍 » et rouvre l'étape affichée avec le nouveau tri. */
+    async toggleApproved() {
+        this.table.setHideApproved(!this.table.hideApproved);
+        if (this.step === 'caracteres') { await this.openChars(); return; }
+        const cur = this.entry();
+        const id = typeof cur === 'object' && cur ? (cur.addition ?? null) : cur ?? null;
+        await this.open(id, this.step);
     }
 
     renderSteps() {
@@ -1685,7 +1705,7 @@ class ValidationShow {
         this.step = 'caracteres';
         if (this.dialog.open) this.dialog.close();
         try { await Promise.all([CharReview.load(), this.table.loaded]); } catch (err) { /* message below */ }
-        CharReview.steps({ html: () => this.stepsHtml('caracteres'), go: (to) => this.switchStep(to) });
+        CharReview.steps({ html: () => this.stepsHtml('caracteres'), go: (to) => this.switchStep(to), toggleApproved: () => this.toggleApproved() });
         if (!CharReview.ready() || !CharReview.slideshow(this.table)) this.table.setStatus('Aucun caractère à passer en revue avec ce filtre.', true);
     }
 
@@ -1976,6 +1996,7 @@ class ValidationShow {
         if (b?.dataset.vs === 'close') { this.dialog.close(); return; }
         if (!b || e.detail > 1) return;                       // the 2nd click of a double click
         if (b.dataset.vsStep) { this.switchStep(b.dataset.vsStep); return; }
+        if (b.hasAttribute('data-vs-hide-approved')) { this.toggleApproved(); return; }
         if (b.dataset.vsNav) { this.move(Number(b.dataset.vsNav)); return; }
         if (b.hasAttribute('data-vs-goto')) { this.ctx?.goStep?.(this.step); this.dialog.close(); return; }
         if (b.dataset.vsCopy !== undefined) { AdditionList.copy(this.ereoCopies?.[Number(b.dataset.vsCopy)] || '', b); return; }
