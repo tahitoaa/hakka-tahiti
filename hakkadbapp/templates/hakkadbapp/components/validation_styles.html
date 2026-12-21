@@ -537,7 +537,24 @@
   /* Diaporama par caractère : les étapes du parcours (ligne 2, vide sans elles), puis la fiche. */
   .vs-dialog.cf-dialog[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
   .cf-dialog > .cf-top { grid-row: 1; } .cf-dialog > .cf-steps { grid-row: 2; } .cf-dialog > .cf-body { grid-row: 3; } .cf-dialog > .cf-nav { grid-row: 4; }
-  .vs-ereo-copy { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; justify-content: center; font-size: 0.8rem; color: #6E655C; margin: 0.4rem 0; }
+  .vs-ereo-copy { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem; max-width: 46rem; margin: 0.6rem auto; }
+  .vs-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; padding: 0.35rem 0.6rem; border: 1px solid #E3D7C5; border-radius: 0.5rem; background: #fff; text-align: left; min-width: 0; cursor: pointer; }
+  .vs-copy span { font-weight: 700; font-size: 0.8rem; color: #544D45; }
+  .vs-copy small { font-size: 0.85rem; color: #261F1C; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vs-copy:hover:not(:disabled) { background: #FBF0E6; }
+  .vs-copy:disabled { opacity: 0.5; cursor: default; }
+  .vs-copy.is-changed { border-color: #065f46; background: #ecfdf5; } .vs-copy.is-changed span { color: #065f46; }
+  .vs-meta .vs-ereo-kind { font-size: 1rem; padding: 0.15rem 0.85rem; }
+  .vs-meta .vs-ereo-type { font-size: 0.95rem; padding: 0.15rem 0.75rem; }
+  /* Une diapo qui n'est pas un ajout (correction, enregistrement) : sans les boutons d'ajout. */
+  .vs-dialog .vs-actions[hidden], .vs-dialog .vs-keys[hidden] { display: none !important; }
+  .pc-kind { display: inline-block; padding: 0 0.5rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; color: #fff; }
+  .pc-kind.is-word { background: #1d4ed8; } .pc-kind.is-expression { background: #7c3aed; }
+  .pc-badge { display: inline-block; padding: 0 0.45rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; }
+  .pc-type { background: #F0EBE3; color: #544D45; }
+  .pc-type.is-doublon { background: #fee2e2; color: #991b1b; } .pc-type.is-vide { background: #fef3c7; color: #92400e; }
+  .pc-type.is-style { background: #e0f2fe; color: #075985; } .pc-type.is-precision { background: #fdf6e3; color: #8a6d1f; }
+  .vs-ereo-word { color: #1e3a8a !important; } .vs-ereo-expression { color: #4c1d95 !important; }
   .vs-ereo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.6rem; }
   .vs-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #fff; font-size: 1.1rem; }
   .vs-card { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 0.6rem; text-align: center;

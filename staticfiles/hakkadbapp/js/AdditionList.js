@@ -1748,22 +1748,28 @@ class ValidationShow {
         const status = el.dataset.status;
         const said = { attente: '🕓 En attente', todo: '📌 À faire sur e-reo', fait: '✓ Faite sur e-reo', rejete: '✕ Rejetée' }[status] || status;
         const text = (sel) => el.querySelector(sel)?.textContent.trim() || '';
-        // Les actions de la liste qui valent pour cet état (sauf copier et couper l'IA).
-        // Les champs visés, à coller sur e-reo : la valeur proposée, le hakka (pour trouver l'entrée), son identifiant.
         const d = el.dataset;
-        const copies = [[d.proposed, `${d.fieldLabel || 'valeur'} proposé`], [d.target, 'hakka (recherche)'], [d.pid, 'identifiant e-reo']]
-            .filter(([value]) => value);
-        this.ereoCopies = copies.map(([value]) => value);
+        const word = d.kind === 'word';
+        // Les champs de l'entrée, à copier un par un pour e-reo ; le champ corrigé porte la valeur proposée.
+        const fields = [['french', 'Français'], ['hakka', 'Hakka'], ['english', 'Anglais'], ['themes', 'Thèmes']];
+        this.ereoCopies = fields.map(([k]) => d[`copy${k[0].toUpperCase()}${k.slice(1)}`] || '');
+        // Les actions de la liste qui valent pour cet état (sauf copier et couper l'IA).
         const acts = [...el.querySelectorAll('[data-pc]')].filter((b) => !['mute', 'copy'].includes(b.dataset.pc)
             && (b.dataset.on || '').split(' ').includes(status));
         this.card.innerHTML = `
-            <div class="vs-meta"><span class="vt-status">${esc(said)}</span><span>${esc(text('.pc-badge'))} · ${esc(text('.pc-head .pc-meta'))}</span></div>
-            <div class="hanzi vs-hanzi vs-ereo-target">${esc(text('.pc-target'))}</div>
+            <div class="vs-meta"><span class="pc-kind vs-ereo-kind is-${word ? 'word' : 'expression'}">${word ? 'Mot' : 'Expression'}</span>
+              <span class="pc-badge pc-type vs-ereo-type is-${esc(d.type)}">${esc(d.typeLabel)}</span>
+              <span class="vt-status">${esc(said)}</span></div>
+            <div class="hanzi vs-hanzi vs-ereo-target vs-ereo-${word ? 'word' : 'expression'}">${esc(text('.pc-target'))}</div>
             ${el.querySelector('.pc-diff') ? `<div class="vs-ereo-diff">${el.querySelector('.pc-diff').innerHTML}</div>` : ''}
             ${text('.pc-why') ? `<div class="vs-french vs-ereo-why">${esc(text('.pc-why'))}</div>` : ''}
             <div class="vs-obs">${esc([...el.querySelectorAll('.pc-head')].pop()?.textContent.replace(/\s+/g, ' ').trim() || '')}</div>
-            ${copies.length ? `<div class="vs-ereo-copy"><span>Copier pour e-reo :</span>${copies.map(([value, label], i) => `<button type="button"
-                class="saisie-btn saisie-btn-neutral" data-vs-copy="${i}" title="${esc(value)}">📋 ${esc(label)}</button>`).join('')}</div>` : ''}
+            <div class="vs-ereo-copy">${fields.map(([k, label], i) => {
+                const value = this.ereoCopies[i];
+                const changed = d.changed === k;
+                return `<button type="button" class="vs-copy${changed ? ' is-changed' : ''}" data-vs-copy="${i}" ${value ? '' : 'disabled'}
+                    title="${esc(value || 'vide sur e-reo')}"><span>📋 ${label}${changed ? ' ✎ corrigé' : ''}</span><small>${esc(value) || '—'}</small></button>`;
+            }).join('')}</div>
             <div class="vs-ereo-actions">${acts.map((b) => `<button type="button" class="${esc(b.className)}" data-vs-pc="${esc(b.dataset.pc)}">${esc(b.textContent.trim())}</button>`).join('')}</div>`;
         this.navButtons();
     }

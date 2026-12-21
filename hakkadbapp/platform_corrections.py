@@ -35,7 +35,25 @@ def _platform_snapshot():
     trace = get_latest_platform_snapshot()
     pd = (trace.platform_data or {}) if trace else {}
     return {"words": pd.get("words", {}), "expressions": pd.get("expressions", {}),
+            "themes": {tid: (t.get("translations") or {}).get("primary", "") for tid, t in (pd.get("themes") or {}).items()},
             "date": trace.timestamp.isoformat() if trace else None}
+
+
+# La sorte d'une remarque, pour s'y retrouver d'un coup d'œil (liste, diaporama).
+TYPE_LABELS = {"doublon": "Doublon (fusion)", "vide": "Champ vide", "style": "Style / orthographe", "precision": "Précision"}
+
+
+def remark_type(r):
+    """« doublon » (ce qu'un ajout fusionné apporte), « vide » (un champ à
+    remplir), « style » (correction d'écriture : orthographe, accents,
+    majuscules, style du lexique), sinon « precision » (sur le sens)."""
+    if (r.text or "").startswith("Fusion de l'ajout"):
+        return "doublon"
+    if r.field and r.proposed_value and not (r.current_value or "").strip():
+        return "vide"
+    if r.kind == ReviewComment.KIND_CORRECTION:
+        return "style"
+    return "precision"
 
 
 # The steps of a remark, as shown on the page and in the JSON (?statut=).
@@ -53,6 +71,15 @@ def corrections(steps=None):
     ids = {t: [r.target_id for r in remarks if r.target_type == t] for t in ("word", "expression")}
     platform_ids = {"word": dict(Word.objects.filter(id__in=ids["word"]).values_list("id", "platform_id")),
                     "expression": dict(Expression.objects.filter(id__in=ids["expression"]).values_list("id", "platform_id"))}
+    # Sans l'entrée dans le dernier import : les champs du lexique, à copier quand même.
+    lexicon = {("word", w.id): {"french": w.french or "", "english": w.english or "", "hakka": f"{w.pinyin()} {w.char()}".strip(),
+                                "themes": w.category or ""}
+               for w in Word.objects.filter(id__in=ids["word"]).prefetch_related(
+                   "wordpronunciation_set__pronunciation__initial", "wordpronunciation_set__pronunciation__final",
+                   "wordpronunciation_set__pronunciation__tone")}
+    lexicon.update({("expression", e.id): {"french": e.french or "", "english": e.english or "", "hakka": e.rendering or e.text or "",
+                                           "themes": e.category or ""}
+                    for e in Expression.objects.filter(id__in=ids["expression"])})
     muted = set(AITarget.objects.filter(muted=True, target_type__in=["word", "expression"]).values_list("target_type", "target_id"))
     out = []
     for r in remarks:
@@ -69,6 +96,12 @@ def corrections(steps=None):
             "target": tr.get("target", ""),
             "label": r.target_label,
             "kind": "correction" if r.kind == ReviewComment.KIND_CORRECTION else "précision",
+            "type": remark_type(r), "type_label": TYPE_LABELS[remark_type(r)],
+            # Les champs de l'entrée sur e-reo, à copier un par un (la valeur proposée à la place du champ visé).
+            "copy": ({"french": tr.get("primary", ""), "hakka": tr.get("target", ""), "english": tr.get("secondary", ""),
+                      "themes": ", ".join(n for n in (snap["themes"].get(t, "") for t in payload.get("themes") or []) if n)}
+                     if tr else dict(lexicon.get((r.target_type, r.target_id), {"french": "", "hakka": "", "english": "", "themes": ""}))),
+            "changed": "",
             "explanation": r.text,
             "author": "IA" if r.author and r.author.username == "ia" else (r.author.username if r.author else ""),
             "created_at": r.created_at.isoformat(),
@@ -82,12 +115,15 @@ def corrections(steps=None):
                 # The last import already carries the proposed value: probably done.
                 "seems_done": bool(tr) and (on_platform or "").strip() == r.proposed_value.strip(),
             })
+            if r.field in ("french", "english") and r.proposed_value:
+                item["copy"][r.field] = r.proposed_value
+                item["changed"] = r.field
             item["instruction"] = (f"Sur e-reo, ouvrir {item['entry_type']} « {item['target'] or r.target_label} »"
-                                   f"{f' (id {pid})' if pid else ''} ; champ {label} : remplacer « {on_platform} » "
+                                   f" ; champ {label} : remplacer « {on_platform} » "
                                    f"par « {r.proposed_value} ».")
         else:
             item["instruction"] = (f"Sur e-reo, vérifier {item['entry_type']} « {item['target'] or r.target_label} »"
-                                   f"{f' (id {pid})' if pid else ''} : {r.text}")
+                                   f" : {r.text}")
         out.append(item)
     return out, snap["date"]
 
