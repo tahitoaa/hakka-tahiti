@@ -625,8 +625,45 @@ class ValidationTable extends AdditionList {
     static PAGE = 100;
     // Filters beyond the status, and what rows can be grouped by.
     static FACETS = [
-        ['origin', 'Origine'], ['author', 'Auteur'], ['theme', 'Thème'], ['dup', 'Doublons'], ['visa', 'Visas'],
+        ['origin', 'Origine'], ['author', 'Auteur'], ['theme', 'Thème'], ['dup', 'Doublons'], ['visa', 'Visas'], ['audio', 'Audio'],
     ];
+    static AUDIO_LABELS = { audio: '🔊 Audio', homophone: '🔊 Homophone', none: '⚠ Sans audio', ereo: '☁ Sur e-reo', unknown: '…' };
+
+    /** L'audio d'un ajout validé, d'après « À enregistrer » (RecordBoard, /api/parcours) :
+     *  {state: 'audio' | 'homophone' | 'none' | 'ereo' | 'unknown', it} ; null s'il n'est pas validé. */
+    static audioOf(a) {
+        if (a.status !== 'validated') return null;
+        const rec = typeof window !== 'undefined' ? window.parcoursRec : null;
+        if (!rec?.loadedOnce) return { state: 'unknown', it: null };
+        const it = rec.items.find((x) => x.addition === a.id) || null;
+        if (!it) return { state: a.on_platform ? 'ereo' : rec.editor ? 'none' : 'unknown', it: null };
+        if (it.rec?.audio) return { state: 'audio', it };
+        if (it.homophone) return { state: 'homophone', it };
+        if (it.step === 'ereo') return { state: 'ereo', it };
+        return { state: 'none', it };
+    }
+
+    /** Le badge audio d'un ajout validé : le fichier, sa durée, qui l'a enregistré, ▶ ; ou ⚠ pas d'audio. */
+    static audioBadge(a, big = false) {
+        const x = ValidationTable.audioOf(a);
+        if (!x) return '';
+        const esc = AdditionList.escapeHtml;
+        const it = x.it;
+        const file = it ? `<code>${esc(it.filename)}</code>` : '';
+        const cls = `vt-audio vt-audio-${x.state}${big ? ' vt-audio-big' : ''}`;
+        if (x.state === 'audio') {
+            const kept = (it.rec.versions || []).find((v) => v.retained) || {};
+            const secs = it.rec.seconds ? ` · ${String(Math.round(it.rec.seconds * 10) / 10).replace('.', ',')} s` : '';
+            return `<span class="${cls}" title="Le fichier audio est sur le serveur : il partira dans le zip pour e-reo">🔊 ${file}${secs}${kept.by ? ` · ${esc(kept.by)}` : ''}
+                <button type="button" class="vt-audio-play" data-audio-play="${esc(it.key)}" aria-label="Écouter ${esc(it.filename)}">▶</button></span>`;
+        }
+        if (x.state === 'homophone') {
+            return `<span class="${cls}" title="Pas d'enregistrement propre : l'audio du mot de la plateforme qui se lit pareil part dans le zip">🔊 Homophone : ${esc(it.homophone)} ${file}</span>`;
+        }
+        if (x.state === 'ereo') return `<span class="${cls}">☁ Sur e-reo</span>`;
+        if (x.state === 'none') return `<span class="${cls}" title="Aucun fichier audio pour cet ajout validé : à enregistrer avant le zip">⚠ Pas d’audio ${file}</span>`;
+        return `<span class="${cls}" title="Audio en cours de lecture…">🔊 …</span>`;
+    }
     static SORTS = [['ok', '👍 d’abord'], ['ko', '👎 d’abord']];
 
     /** Les visas d'un ajout (visas.js) : {ok, ko}, ou null tant qu'ils ne sont pas lus. */
@@ -672,6 +709,7 @@ class ValidationTable extends AdditionList {
         // Possible duplicates (addition_duplicates.js).
         if (facet === 'dup') return [typeof Duplicates !== 'undefined' ? Duplicates.label(a.id) : '…'];
         if (facet === 'visa') return [ValidationTable.visaLabel(ValidationTable.visaCounts(a))];
+        if (facet === 'audio') { const x = ValidationTable.audioOf(a); return [x ? ValidationTable.AUDIO_LABELS[x.state] : '— (non validé)']; }
         const themes = (a.themes || '').split(',').map((t) => t.trim()).filter(Boolean);
         return themes.length ? themes : ['Sans thème'];
     }
@@ -1087,6 +1125,8 @@ class ValidationTable extends AdditionList {
         const esc = AdditionList.escapeHtml;
         if (!visible.length) {
             this.el.list.innerHTML = `<tr><td colspan="9" class="vt-empty">${esc(this.empty)}</td></tr>`;
+        } else if (this.filter === 'validated' && !this.groupBy) {
+            this.el.list.innerHTML = this.audioSummary(visible) + visible.slice(0, this.limit).map((a) => this.renderItem(a)).join('');
         } else if (!this.groupBy) {
             this.el.list.innerHTML = visible.slice(0, this.limit).map((a) => this.renderItem(a)).join('');
         } else {
@@ -1169,6 +1209,18 @@ class ValidationTable extends AdditionList {
         });
     }
 
+    /** « Validés » : combien ont leur fichier audio (en tête de la liste). */
+    audioSummary(list) {
+        const n = { audio: 0, homophone: 0, none: 0, unknown: 0, ereo: 0 };
+        list.forEach((a) => { const x = ValidationTable.audioOf(a); if (x) n[x.state] += 1; });
+        if (n.unknown === list.length) return '<tr class="vt-audio-sum"><td colspan="9">🔊 Lecture des audios…</td></tr>';
+        const parts = [`<b>${n.audio}</b> avec leur audio`];
+        if (n.homophone) parts.push(`<b>${n.homophone}</b> couvert${n.homophone > 1 ? 's' : ''} par un homophone`);
+        if (n.none) parts.push(`<b class="vt-audio-bad">⚠ ${n.none} sans audio</b>`);
+        return `<tr class="vt-audio-sum ${n.none ? 'is-bad' : 'is-ok'}"><td colspan="9">🔊 ${list.length} validé${list.length > 1 ? 's' : ''} affiché${list.length > 1 ? 's' : ''} : ${parts.join(' · ')}${
+            n.none ? '' : ' — tout est prêt pour le zip'}</td></tr>`;
+    }
+
     renderItem(a) {
         const esc = AdditionList.escapeHtml;
         const on = this.selected.has(a.id);
@@ -1187,6 +1239,7 @@ class ValidationTable extends AdditionList {
             <td class="vt-meta vt-who">${who} <span class="vt-sub">${date}</span>${a.source ? `<div class="vt-src" title="Source : ${esc(a.source)}">📄 ${esc(a.source)}</div>` : ''}</td>
             <td class="vt-st"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.statusLabels[a.status] || a.status)}</span>${
                 a.exported_at && !a.on_platform ? `<span class="vt-exported" title="Parti dans un zip pour e-reo le ${esc(new Date(a.exported_at).toLocaleString('fr-FR'))} : il passera « Sur e-reo » quand un import de la plateforme le contiendra">📦 exporté, en attente d’import</span>` : ''}${AdditionList.incompleteBadge(a)}${
+                a.status === 'validated' ? `<div>${ValidationTable.audioBadge(a)}</div>` : ''}${
                 typeof Visas !== 'undefined' && Visas.ready() && a.status !== 'rejected' ? `<div>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}${
                 typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id)) : ''}</td>
             <td class="vt-ia"><button type="button" class="vt-ia-btn ${remarks.length ? 'has-remarks' : ''}" data-remark="expand"
@@ -1204,7 +1257,8 @@ class ValidationTable extends AdditionList {
     /** On a phone the status column is hidden, and with it the duplicate
      *  badge: a short one goes under the characters (first cell). */
     withPhoneDuplicate(a, cells) {
-        const short = typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id), true) : '';
+        const short = (typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id), true) : '')
+            + (a.status === 'validated' ? ValidationTable.audioBadge(a) : '');
         return short ? cells.replace('</td>', `<div class="vt-phone-only">${short}</div></td>`) : cells;
     }
 
@@ -1918,6 +1972,8 @@ class ValidationShow {
         // Un ajout validé à enregistrer, ou dans une prise : où il en est.
         const recIt = e?.type === 'rec' ? this.ctx?.rec?.items.find((x) => x.key === e.key) : null;
         if (recIt) this.card.querySelector('.vs-meta')?.insertAdjacentHTML('afterend', `<div class="vs-rec-banner">${this.recLine(recIt)}</div>`);
+        // Un ajout validé : son audio, bien visible (fichier, ▶), ou ⚠ pas d'audio.
+        else if (a.status === 'validated') this.card.querySelector('.vs-meta')?.insertAdjacentHTML('afterend', `<div class="vs-audio-banner">${ValidationTable.audioBadge(a, true)}</div>`);
         // Le sens de chaque mot du découpage, et ses homonymes (mêmes caractères).
         if (cols) this.showSenses(a, cols);
         // The expressions holding this word (fetched once per word).
@@ -2759,6 +2815,14 @@ document.addEventListener('DOMContentLoaded', () => {
         },
     }) : null;
     window.parcoursRec = recSteps;
+    // ▶ d'un badge audio (tableau « Validés », diaporama) : l'audio retenu, lu par « À enregistrer ».
+    document.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-audio-play]');
+        if (!b || !recSteps) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        recSteps.play(b.dataset.audioPlay).catch((err) => table.setStatus(`Écoute impossible : ${err.message}`, true));
+    }, true);
     const showPanel = (which) => {      // 'saisie', 'ereo', 'caracteres' or null (the additions)
         $('additions-panel').hidden = !!which;
         if ($('saisie-panel')) $('saisie-panel').hidden = which !== 'saisie';

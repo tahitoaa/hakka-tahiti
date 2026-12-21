@@ -180,6 +180,7 @@ class RecordBoard {
         this.sessions = data.sessions || [];
         this.recorded = new Map((data.recorded || []).map((r) => [`${r.kind}|${r.filename}`, r]));
         this.editor = !!data.editor;
+        this.loadedOnce = true;
         // Les filtres d'un ajout viennent de la table du Suivi : on redessine quand elle arrive.
         const t = typeof window !== 'undefined' ? window.validationTable : null;
         if (t?.loaded?.then && !this.tableWatched) {
