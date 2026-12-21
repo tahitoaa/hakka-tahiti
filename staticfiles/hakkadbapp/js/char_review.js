@@ -416,8 +416,10 @@ const CharReview = (() => {
         if (n) n.textContent = `${shown.length} caractère${shown.length > 1 ? 's' : ''}`;
         box.querySelector('[data-cr-fold]').hidden = !state.open.size;
         // The slideshow: the characters shown, one sheet each.
-        box.querySelector('[data-cr-show-n]').textContent = `(${shown.length})`;
-        box.querySelector('[data-cr-show]').disabled = !shown.length;
+        const showN = box.querySelector('[data-cr-show-n]');
+        if (showN) showN.textContent = `(${shown.length})`;
+        const showB = box.querySelector('[data-cr-show]');
+        if (showB) showB.disabled = !shown.length;
         // The row gone through from the keyboard keeps the focus.
         if (state.focus) list.querySelector(`[data-cr-row="${CSS.escape(state.focus)}"]`)?.focus({ preventScroll: true });
         const more = box.querySelector('[data-cr-more]');
@@ -545,6 +547,7 @@ const CharReview = (() => {
         d.innerHTML = `<div class="cf-top"><b id="cf-title"></b><span class="cf-prog" aria-hidden="true"><i></i></span>
               <span class="cf-sum" data-cf-sum></span><span class="cf-sp"></span>
               <button type="button" class="cf-x" data-cs="close" aria-label="Fermer le diaporama">✕</button></div>
+            <nav class="vs-steps cf-steps" data-cf-steps aria-label="Étapes du parcours" hidden></nav>
             <div class="cf-body" data-cs-card></div>
             <div class="cf-nav"><button type="button" data-cs-nav="-1">← <span>Précédent</span></button>
               <p class="cf-keys" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> caractère · <kbd>↑</kbd><kbd>↓</kbd> ajout ·
@@ -735,6 +738,11 @@ const CharReview = (() => {
         if (!d || !data) return;
         show.message = message;
         show.error = isError;
+        // Les étapes du parcours en haut (posées par le Suivi : steps()) : on passe au diaporama d'une autre étape.
+        const steps = d.querySelector('[data-cf-steps]');
+        const html = show.steps?.html() || '';
+        steps.innerHTML = html;
+        steps.hidden = !html;
         const card = d.querySelector('[data-cs-card]');
         const char = show.keys[show.pos];
         const s = sheet(char);
@@ -871,6 +879,11 @@ const CharReview = (() => {
     function onShowClick(e) {
         const d = show.dialog;
         if (e.target.closest('[data-cs="close"]')) { d.close(); return; }
+        const step = e.target.closest('[data-vs-step]');
+        if (step) {
+            if (step.dataset.vsStep !== 'caracteres') { d.close(); show.steps?.go(step.dataset.vsStep); }
+            return;
+        }
         const nav = e.target.closest('[data-cs-nav]');
         if (nav) { move(Number(nav.dataset.csNav)); return; }
         const row = rowOf(e.target);
@@ -1041,6 +1054,8 @@ const CharReview = (() => {
             table = t;
             return openShow(additions, startChar);
         },
+        /** Les étapes du parcours en haut du diaporama : {html(), go(step)}. */
+        steps(s) { show.steps = s; },
         /** The characters still to review among the additions of `t`. */
         count(t) {
             if (!data) return 0;
@@ -1066,7 +1081,7 @@ const CharReview = (() => {
                     <label class="cr-sort">Trier <select data-cr-sort class="min-h-9 px-2 border border-gray-300 rounded-md bg-white text-sm">
                       ${Object.entries(SORTS).map(([k, l]) => `<option value="${k}"${state.sort === k ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
                     <span class="vt-sub" data-cr-shown></span>
-                    <button type="button" data-cr-show class="vs-open" title="Les caractères un par un : leurs lectures et leurs ajouts, à valider, corriger ou supprimer">▶ Diaporama <span data-cr-show-n></span></button>
+
                     <button type="button" data-cr-fold class="saisie-btn saisie-btn-neutral" hidden>Tout replier</button>
                     <div class="vt-kinds" role="group" aria-label="Quels caractères" data-cr-filters></div>
                     <div class="cr-statuses" data-cr-statuses></div>

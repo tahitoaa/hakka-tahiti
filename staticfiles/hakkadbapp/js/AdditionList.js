@@ -1587,6 +1587,8 @@ class ValidationShow {
         { id: 'on_platform', label: '☁ Sur e-reo', count: '[data-filter="on_platform"] [data-count]' },
         { id: 'ereo', label: '🛠 Corrections e-reo', count: '[data-ereo-count]' },
         { id: 'rejected', label: '✕ Rejetés', count: '[data-filter="rejected"] [data-count]' },
+        // À part : le diaporama par caractère (char_review.js), sur la vue « Caractères ».
+        { id: 'caracteres', label: '字 Caractères', count: '[data-chars-count]', side: true },
     ];
     static senses = new Map();     // « 屋家|wuk5ka1 » -> [{pinyin, french, english, from, same}]
 
@@ -1603,6 +1605,7 @@ class ValidationShow {
         this.editing = false;
         this.commenting = false;
         this.busy = false;
+        // ▶ Diaporama : l'étape affichée ; sur « Caractères », un caractère à la fois.
         document.getElementById('vs-open').addEventListener('click', () => this.open());
         this.dialog.addEventListener('click', (e) => this.onClick(e));
         // On the whole page while it is open: each card replaces the focused
@@ -1654,21 +1657,36 @@ class ValidationShow {
 
     /** Passer à une autre étape sans quitter le diaporama (la page suit). */
     async switchStep(step) {
-        if (step === this.step) return;
+        if (step === this.step && this.dialog.open) return;
         this.ctx?.goStep?.(step);
         await this.open(null, step);
     }
 
-    renderSteps() {
-        const nav = document.getElementById('vs-steps');
-        if (!nav) return;
+    /** Les boutons des étapes (`active` en surbrillance) ; « Caractères » à part, avec le Suivi seulement. */
+    stepsHtml(active) {
         const esc = AdditionList.escapeHtml;
         // Sans le Suivi (Saisie) : les étapes d'ajouts seulement.
-        nav.innerHTML = ValidationShow.STEPS.filter((s) => this.ctx || (!s.rec && s.id !== 'ereo')).map((s) => {
+        return ValidationShow.STEPS.filter((s) => this.ctx ? (!s.side || typeof CharReview !== 'undefined')
+            : (!s.rec && s.id !== 'ereo' && !s.side)).map((s) => {
             const n = document.querySelector(s.count)?.textContent.trim();
-            return `<button type="button" class="vs-step" data-vs-step="${s.id}" aria-pressed="${s.id === this.step}">${esc(s.label)}${
+            return `<button type="button" class="vs-step${s.side ? ' vs-step-side' : ''}" data-vs-step="${s.id}" aria-pressed="${s.id === active}">${esc(s.label)}${
                 n && n !== '…' ? ` <span class="vs-step-n">${esc(n)}</span>` : ''}</button>`;
         }).join('');
+    }
+
+    renderSteps() {
+        const nav = document.getElementById('vs-steps');
+        if (nav) nav.innerHTML = this.stepsHtml(this.step);
+    }
+
+    /** Le diaporama par caractère (char_review.js) : la vue « Caractères » affichée, puis ses caractères un à un. */
+    async openChars() {
+        this.ctx?.goStep?.('caracteres');
+        this.step = 'caracteres';
+        if (this.dialog.open) this.dialog.close();
+        try { await Promise.all([CharReview.load(), this.table.loaded]); } catch (err) { /* message below */ }
+        CharReview.steps({ html: () => this.stepsHtml('caracteres'), go: (to) => this.switchStep(to) });
+        if (!CharReview.ready() || !CharReview.slideshow(this.table)) this.table.setStatus('Aucun caractère à passer en revue avec ce filtre.', true);
     }
 
     /** Une diapo qui n'est pas un ajout : les boutons d'ajout s'effacent. */
@@ -1774,7 +1792,9 @@ class ValidationShow {
 
     /** Le diaporama sur une étape (celle de la page par défaut), à partir d'un ajout. */
     async open(startId = null, step = null) {
-        this.step = step || this.ctx?.currentStep?.() || this.table.filter;
+        const to = step || this.ctx?.currentStep?.() || this.table.filter;
+        if (to === 'caracteres') { await this.openChars(); return; }
+        this.step = to;
         this.ids = await this.entriesFor(this.step);
         const at = startId === null ? -1 : this.ids.findIndex((e) => e === startId || (typeof e === 'object' && e?.addition === startId));
         this.pos = Math.max(0, at);
@@ -2636,21 +2656,6 @@ document.addEventListener('DOMContentLoaded', () => {
     table.loaded = table.load();
     if (document.getElementById('vs-dialog')) window.validationShow = new ValidationShow(table);
     if (document.getElementById('import-form')) window.documentImport = new DocumentImport(table);
-    // « ▶ Diaporama »: the additions of the step shown, character by
-    // character (char_review.js) -- the main way to validate; « Un par un »
-    // keeps the slideshow of one addition at a time.
-    document.getElementById('cs-open')?.addEventListener('click', async () => {
-        // Hors des étapes d'ajouts (enregistrement, corrections e-reo) : une diapo par élément.
-        const here = window.validationShow?.ctx?.currentStep?.();
-        if (here && !['draft', 'review', 'validated', 'on_platform', 'rejected'].includes(here)) { window.validationShow.open(); return; }
-        try {
-            await Promise.all([CharReview.load(), table.loaded]);
-        } catch (err) { /* the one-by-one slideshow instead */ }
-        if (typeof CharReview === 'undefined' || !CharReview.ready() || !CharReview.slideshow(table, table.visible())) {
-            if (!table.visible().length) table.setStatus('Aucun ajout à afficher avec ce filtre.', true);
-            else window.validationShow?.open();
-        }
-    });
     // « Validés » : un ajout identique à une entrée du lexique (mêmes caractères,
     // même pinyin, un sens commun) qui n'y a jamais été relié -- reçu par e-reo
     // avant que l'import sache les relier, ou déjà présent : il y est déjà. Un
@@ -2775,10 +2780,12 @@ document.addEventListener('DOMContentLoaded', () => {
             currentStep() {
                 if (recSteps && !$('rec-panel')?.hidden) return recSteps.view === 'prises' ? 'prises' : 'a_enregistrer';
                 if ($('ereo-panel') && !$('ereo-panel').hidden) return 'ereo';
+                if ($('chars-panel') && !$('chars-panel').hidden) return 'caracteres';
                 return table.filter;
             },
             goStep(to) {
                 if (to === 'ereo') { if (ereoStep) showPanel('ereo'); return; }
+                if (to === 'caracteres') { if (charsStep && $('chars-panel')?.hidden) showPanel('caracteres'); return; }
                 if (to === 'a_enregistrer' || to === 'prises') { this.goRec?.(to); return; }
                 table.el.filters.querySelector(`[data-filter="${to}"]`)?.click();
             },

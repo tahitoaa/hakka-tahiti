@@ -533,6 +533,10 @@
   .vs-ereo-diff { margin: 0.5rem auto; max-width: 36rem; text-align: center; font-size: 1.05rem; }
   .vs-ereo-diff dt { font-size: 0.8rem; color: #6E655C; }
   .vs-ereo-diff del { color: #991b1b; } .vs-ereo-diff ins { color: #065f46; text-decoration: none; font-weight: 700; }
+  .vs-step-side { margin-left: 0.6rem; border-style: dashed !important; }
+  /* Diaporama par caractère : les étapes du parcours (ligne 2, vide sans elles), puis la fiche. */
+  .vs-dialog.cf-dialog[open] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+  .cf-dialog > .cf-top { grid-row: 1; } .cf-dialog > .cf-steps { grid-row: 2; } .cf-dialog > .cf-body { grid-row: 3; } .cf-dialog > .cf-nav { grid-row: 4; }
   .vs-ereo-copy { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; justify-content: center; font-size: 0.8rem; color: #6E655C; margin: 0.4rem 0; }
   .vs-ereo-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 0.6rem; }
   .vs-close { min-width: 2.5rem; min-height: 2.5rem; border-radius: 9999px; color: #fff; font-size: 1.1rem; }
