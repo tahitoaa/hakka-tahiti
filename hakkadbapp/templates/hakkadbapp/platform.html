@@ -171,8 +171,9 @@
         <small class="plat-hint" data-pack="folder-status">facultatif : aucun dossier choisi</small>
       </div>
       <p class="plat-hint">Facultatif, pour les .wav qui ne sont pas en ligne ; un fichier du dossier passe devant l'enregistrement en ligne du même nom.
-        Un dossier de dossiers d'enregistrements : <span class="plat-mono">pinyin.wav</span> ou
-        <span class="plat-mono">caractères.wav</span> (ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>).
+        Un dossier de dossiers d'enregistrements : <span class="plat-mono">id-plateforme.wav</span>, <span class="plat-mono">pinyin.wav</span> ou
+        <span class="plat-mono">caractères.wav</span> (ex. <span class="plat-mono">wuk5ka1.wav</span>, <span class="plat-mono">我爱屋家.wav</span>) ;
+        un fichier nommé par l'identifiant plateforme de l'élément passe devant les autres.
         Les sous-dossiers sont lus du plus récent au plus vieux : un nom enregistré plusieurs fois prend sa version la plus récente.</p>
       <input type="file" data-pack="folder-input" webkitdirectory multiple hidden>
       <div data-pack="list-added"></div>
@@ -184,7 +185,7 @@
         <small class="plat-hint" data-pack="pfolder-status">aucun dossier choisi</small>
       </div>
       <p class="plat-hint">Un dossier de dossiers d'audios e-reo, nommés d'après le champ « audio » de l'élément
-        (ex. <span class="plat-mono">f47ec58a-950a-….wav</span>). Un audio présent dans plusieurs sous-dossiers : le plus récent.
+        (ex. <span class="plat-mono">f47ec58a-950a-….wav</span>), ou à défaut d'après l'identifiant plateforme de l'élément. Un audio présent dans plusieurs sous-dossiers : le plus récent.
         Seuls les audios utiles sont ouverts.</p>
       <input type="file" data-pack="pfolder-input" webkitdirectory multiple hidden>
       <div data-pack="list-corrections"></div>

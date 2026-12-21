@@ -299,7 +299,8 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
                     continue
                 target = (payload.get("translations") or {}).get("target", "")
                 pinyin, hanzi = split_target(target)
-                name = files_by_key.get(_key(pinyin if kind == "word" else hanzi))
+                # Nommé par son identifiant plateforme, sinon par son pinyin / ses caractères.
+                name = files_by_key.get(_key(item_id)) or files_by_key.get(_key(pinyin if kind == "word" else hanzi))
                 if name:
                     matched.add(name)
                     item(item_id, kind, "platform", payload,
@@ -314,7 +315,8 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
             a = by_id[item_id]
             # Un mot d'après son pinyin, sinon ses caractères ; une expression
             # d'après ses caractères, sinon son pinyin.
-            keys = (a.pinyin, a.hanzi) if kind == "word" else (platform_hanzi(a.hanzi), a.pinyin)
+            # (D'abord un fichier nommé par son identifiant plateforme.)
+            keys = (item_id,) + ((a.pinyin, a.hanzi) if kind == "word" else (platform_hanzi(a.hanzi), a.pinyin))
             name = next((files_by_key[k] for k in map(_key, keys) if k and k in files_by_key), None)
             if name:
                 matched.add(name)
@@ -346,7 +348,9 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
     used_platform = set()
     for it in items.values():
         if it["origin"] == "platform" and it["has_audio"]:
-            it["platform_file"] = platform_files.get(_audio_stem(it["payload"].get("audio")), "")
+            # Par le nom de son audio, sinon par l'identifiant de l'élément.
+            it["platform_file"] = (platform_files.get(_audio_stem(it["payload"].get("audio")))
+                                   or platform_files.get(_audio_stem(it["id"]), ""))
         elif it.get("homophone"):
             it["platform_file"] = platform_files.get(_audio_stem(it["homophone"]["audio"]), "")
         if it["platform_file"]:

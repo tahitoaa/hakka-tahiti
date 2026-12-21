@@ -344,6 +344,23 @@ class RecordingsPackageTest(TestCase):
         self.assertNotIn(":", item["payload"]["translations"]["target"])
         self.assertIn("屋家行", item["payload"]["translations"]["target"])
 
+    def test_audio_named_by_platform_id(self):
+        """Un .wav nommé par l'identifiant plateforme de l'élément : pris
+        avant le pinyin / les caractères ; dans le dossier de la plateforme,
+        à défaut du nom de son audio."""
+        word = LexiconAddition.objects.create(kind="word", status="validated", hanzi="斧", pinyin="bu3", french="hache")
+        word.refresh_from_db()
+        r = build([f"{word.platform_id.upper()}.wav", "bu3.wav", "W3.wav", "oi4.wav"], additions=True)
+        by_id = {i["id"]: i for i in r["items"]}
+        self.assertEqual(by_id[word.platform_id]["file"], f"{word.platform_id.upper()}.wav")
+        self.assertEqual(by_id["w3"]["file"], "W3.wav")
+        self.assertEqual(sorted(r["unmatched"]), ["bu3.wav", "oi4.wav"])
+        w2 = Word.objects.create(french="moi", english="me", mandarin="", platform_id="w2")
+        ReviewComment.objects.create(target_type="word", target_id=w2.id, kind="correction", field="english",
+                                     current_value="", proposed_value="x", status="todo")
+        r2 = build(corrections=True, platform_names=["w2.wav"])
+        self.assertEqual({i["id"]: i for i in r2["items"]}["w2"]["platform_file"], "w2.wav")
+
     def test_exported_items_are_left_out_until_they_change(self):
         """Un élément parti dans un zip est noté (ExportedItem) : le prochain
         zip le marque « déjà exporté, à l'identique » tant que son JSON ne

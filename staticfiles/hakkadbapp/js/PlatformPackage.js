@@ -4,10 +4,10 @@
    rechargée à chaque dossier choisi) :
    1. les ajouts validés : les enregistrements en ligne (☁, « À enregistrer »,
       pris dans le stockage au moment du zip) et/ou un dossier de .wav
-      pinyin.wav ou caractères.wav, sous-dossiers du plus récent au plus
+      id-plateforme.wav, pinyin.wav ou caractères.wav, sous-dossiers du plus récent au plus
       vieux (un fichier du dossier passe devant l'enregistrement en ligne) ;
    2. les corrections « À faire » : les audios de la plateforme, nommés
-      d'après le champ « audio » de l'élément.
+      d'après le champ « audio » de l'élément, ou d'après son identifiant.
    Les noms seuls partent au serveur (/api/plateforme/paquet), qui renvoie
    les éléments au format JSON de la plateforme.
    **Une correction ou un ajout sans audio ne peut pas être coché**. Un
@@ -230,6 +230,8 @@
                     // (Et l'audio de l'homophone d'un mot qui le reprend.)
                     const ids = [...new Set([
                         ...r.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.payload.audio),
+                        // (Ou un audio nommé par l'identifiant de l'élément.)
+                        ...r.items.filter((it) => it.origin === 'platform' && it.has_audio).map((it) => it.id),
                         ...r.items.filter((it) => it.homophone && !it.file).map((it) => it.homophone.audio)])];
                     status.textContent = `Recherche de ${plural(ids.length, 'audio')} de la plateforme…`;
                     for (const id of ids) {
