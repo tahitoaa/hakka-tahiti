@@ -951,3 +951,19 @@ class ExportedItem(models.Model):
 
     def __str__(self):
         return f"{self.item_id} ({self.exported_at:%Y-%m-%d})"
+
+
+class VariantMember(models.Model):
+    """Variantes / équivalents : des entrées (mots et expressions du lexique,
+    ajouts) qui disent la même chose autrement -- autre prononciation ou
+    autres caractères. Un groupe = toutes les lignes du même `group` ; chaque
+    entrée y figure par son identifiant plateforme (stable d'un import à
+    l'autre, comme pour WordNote), dans un seul groupe. Voir variants.py."""
+    platform_id = models.CharField(max_length=64, unique=True)
+    group = models.CharField(max_length=36, db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL,
+                                   null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.platform_id} ∈ {self.group}"

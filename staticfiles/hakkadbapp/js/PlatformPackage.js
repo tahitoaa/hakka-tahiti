@@ -300,9 +300,13 @@
         const color = item.dup.level === 'exact' ? '#991b1b' : item.dup.level === 'strong' ? '#9a3412' : '#854d0e';
         return item.dup.matches.map((m) => `<span class="plat-change" style="color:${color}">≈ ${esc(DUP_LABELS[m.relation] || m.relation)} :
             ${esc(DUP_WHERE[m.type] || m.type)}${m.type === 'addition' && STATUS[m.status] ? ` (${STATUS[m.status]})` : ''}
-            « ${esc(m.hanzi)} ${esc(m.pinyin)} » — ${esc(m.french)}</span>`).join('')
+            « ${esc(m.hanzi)} ${esc(m.pinyin)} » — ${esc(m.french)}
+            ${typeof VariantPanel !== 'undefined' ? VariantPanel.button(item.id, m.platform_id, `${item.label} ↔ ${m.hanzi} ${m.pinyin}`) : ''}</span>`).join('')
             + (item.dup.count > item.dup.matches.length ? `<span class="plat-change">… et ${item.dup.count - item.dup.matches.length} autre(s)</span>` : '');
     }
+
+    // ≈ Variante : la paire n'est plus un doublon, la liste est relue.
+    document.addEventListener('variants-change', () => { if (result) refresh(); });
 
     /** Une étape : le compte, tout cocher / décocher, puis les lignes. */
     function step(rows, items, empty, need) {

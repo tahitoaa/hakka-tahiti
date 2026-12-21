@@ -220,7 +220,14 @@
                 document.addEventListener('visas-change', redraw);
             }
             if (typeof CharReview !== 'undefined') CharReview.load().then(() => { redraw(); this.renderReadingWarning(); }).catch(() => {});
-            if (typeof Duplicates !== 'undefined') Duplicates.load().then(redraw).catch(() => {});
+            if (typeof Duplicates !== 'undefined') {
+                Duplicates.load().then(redraw).catch(() => {});
+                document.addEventListener('variants-change', () => {
+                    Duplicates.load().then(redraw).catch(() => {});
+                    // (Liée depuis la liste des doublons : le panneau des variantes est relu.)
+                    if (this.variantEl) delete this.variantEl.dataset.vpMounted;
+                });
+            }
         }
 
         openRemarks(id) {
@@ -261,6 +268,13 @@
                 <p class="saisie-info-msg${isError ? ' is-error' : ''}" role="status">${esc(message)}</p>`;
             // Fusionner / supprimer un doublon : depuis le Suivi (ses confirmations y sont).
             box.querySelectorAll('[data-dup-merge], [data-dup-delete]').forEach((b) => b.remove());
+            // ⇄ Variantes de l'ajout ouvert (VariantPanel.js) : un seul panneau, gardé d'un rendu à l'autre.
+            if (typeof VariantPanel !== 'undefined') {
+                this.variantEl ||= document.createElement('div');
+                const head = box.querySelector('.saisie-info-head');
+                box.insertBefore(this.variantEl, head);
+                if (this.variantEl.dataset.vpMounted !== a.platform_id) VariantPanel.mount(this.variantEl, a.platform_id);
+            }
             box.hidden = false;
             if (this.commenting) box.querySelector('[data-info-text]')?.focus();
         }

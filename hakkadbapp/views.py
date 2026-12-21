@@ -851,6 +851,7 @@ def search(request):
         'duplicates_count': duplicates_count,
         'title': "Lexique Wenfa",
         'page': "search",
+        "can_edit": can_edit,
         "categories": Word.objects.values_list('category', flat=True).distinct(),
     }
     if can_edit:
@@ -858,6 +859,10 @@ def search(request):
         context.update(_expression_analysis(expressions, components_by_hanzi, snapshot_timestamp))
         # The character suggestions behind the segmentation check (components/data.html).
         context["pronunciations"] = Pronunciation.objects.select_related('initial', 'final', 'tone').all()
+        # Les entrées qui ont des variantes (⇄ en couleur ; variants.py).
+        from .models import VariantMember
+
+        context["variant_ids"] = set(VariantMember.objects.values_list("platform_id", flat=True))
 
     return render(request, "hakkadbapp/search.html", context)
 

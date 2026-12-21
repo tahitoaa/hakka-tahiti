@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, addition_merge, additions, ai, analyseur, assistant, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
+from . import addition_duplicates, variants, addition_merge, additions, ai, analyseur, assistant, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -149,6 +149,10 @@ urlpatterns = [
     path("api/ajouts/doublons", addition_duplicates.api_duplicates, name="additions_duplicates"),
     path("api/ajouts/doublons-lexique", addition_duplicates.api_lexicon_twins, name="additions_lexicon_twins"),
     path("api/lexique-expressions", addition_duplicates.api_lexicon_expressions, name="lexicon_expressions"),
+    path("api/variantes", variants.api_variants, name="variants"),
+    path("api/variantes/recherche", variants.api_search, name="variants_search"),
+    path("api/variantes/lier", variants.api_link, name="variants_link"),
+    path("api/variantes/delier", variants.api_unlink, name="variants_unlink"),
     path("api/ajouts/occurrences", additions.additions_occurrences, name="additions_occurrences"),
     path("api/ajouts/sens-des-mots", additions.additions_word_senses, name="additions_word_senses"),
     path("api/ajouts/<int:addition_id>/fusionner", addition_merge.api_merge, name="addition_merge"),

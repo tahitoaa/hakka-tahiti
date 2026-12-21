@@ -2884,6 +2884,8 @@ document.addEventListener('DOMContentLoaded', () => {
         Promise.all([Duplicates.load(), table.loaded]).then(rerender).catch(() => {});
         const upsert = table.upsert.bind(table);
         table.upsert = (addition) => { upsert(addition); Duplicates.refresh(rerender); };
+        // ≈ Variante (VariantPanel.js) : la paire sort des doublons.
+        document.addEventListener('variants-change', () => Duplicates.load().then(rerender).catch(() => {}));
         document.addEventListener('click', (e) => {
             const toggle = e.target.closest('[data-dup-toggle]');
             if (toggle) {

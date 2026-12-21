@@ -225,12 +225,16 @@ def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
             pinyin, hanzi = split_target((payload.get("translations") or {}).get("target", ""))
             on_platform.setdefault(_content_key(kind, hanzi, pinyin), []).append(
                 f"{item_id} « {(payload.get('translations') or {}).get('primary', '')} »")
+    from .variants import groups
+
+    variant_of = groups()
     seen, flagged = {}, {}
     for a in pending:
         key = _content_key(a.kind, a.hanzi, a.pinyin)
         if not key[1]:
             continue
-        if key in on_platform:
+        mine = variant_of.get(a.platform_id, set())
+        if key in on_platform and not all(i.split(" ", 1)[0] in mine for i in on_platform[key]):
             flagged[a.platform_id] = (f"« {a.hanzi} {a.pinyin} » ({a.french}) : déjà sur la plateforme "
                                       f"({', '.join(on_platform[key])}) -- doublon si c'est le même sens.")
         elif key in seen:
@@ -503,6 +507,9 @@ def relink_additions(words, expressions):
         ids = found.get(key(a.kind, a.hanzi, a.pinyin), [])
         if len(ids) == 1 and ids[0] not in taken:
             taken.add(ids[0])
+            from .variants import rename
+
+            rename(a.platform_id, ids[0])
             a.platform_id = ids[0]
             a.save(update_fields=["platform_id"])
             linked += 1

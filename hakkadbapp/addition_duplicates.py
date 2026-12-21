@@ -144,6 +144,10 @@ def report():
         for s in it["_en"]:
             index["english"][(it["kind"], s)].append(k)
 
+    # Déclarées variantes l'une de l'autre (variants.py) : plus des doublons.
+    from .variants import groups
+
+    variant_of = groups()
     out = {}
     for k, it in enumerate(items):
         if (it["type"] != "addition" or it["status"] not in SCOPE or it["_received"]
@@ -166,11 +170,14 @@ def report():
             other = items[j]
             if other["type"] == "addition" and (other["_received"] or (other.get("ai_pending") and other["status"] == LexiconAddition.STATUS_DRAFT)):
                 continue      # received: its lexicon entry is already among the matches
+            if other["platform_id"] and other["platform_id"] in variant_of.get(it["platform_id"], ()):
+                continue      # a declared variant
             relation = classify(it, other, fields)
             if not relation:
                 continue
             matches.append({
-                "type": other["type"], "id": other["id"], "hanzi": other["hanzi"], "pinyin": other["pinyin"],
+                "type": other["type"], "id": other["id"], "platform_id": other["platform_id"],
+                "hanzi": other["hanzi"], "pinyin": other["pinyin"],
                 "french": other["french"], "english": other["english"], "status": other.get("status", ""),
                 "fields": [f for f in ("hakka", "pinyin", "french", "english") if f in fields],
                 "relation": relation, "level": LEVELS[relation],
@@ -224,12 +231,15 @@ def relink_to_lexicon(ids=None):
     """Each lexicon twin (lexicon_twins) takes the platform_id of its entry:
     « Sur e-reo », out of « Validés » (and of the next export). `ids`: only
     these additions. Returns the additions linked [(id, platform_id)]."""
+    from .variants import rename
+
     linked = []
     with transaction.atomic():
         for it, twin in lexicon_twins():
             if ids is not None and it["id"] not in ids:
                 continue
             LexiconAddition.objects.filter(id=it["id"]).update(platform_id=twin["platform_id"])
+            rename(it["platform_id"], twin["platform_id"])
             linked.append((it["id"], twin["platform_id"]))
     return linked
 

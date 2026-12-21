@@ -95,6 +95,8 @@ const Duplicates = (() => {
                 <span class="dup-f${same('french')}">${esc(m.french) || '—'}</span>
                 <span class="dup-f${same('english')}" lang="en">${esc(m.english) || '—'}</span>
                 ${MERGE(a, m)}
+                ${typeof VariantPanel !== 'undefined' ? VariantPanel.button(a.platform_id, m.platform_id,
+                    `${AdditionList.platformHanzi(a.hanzi)} ${a.pinyin || ''} ↔ ${AdditionList.platformHanzi(m.hanzi)} ${m.pinyin || ''}`) : ''}
                 ${m.type === 'addition' ? `<button type="button" class="saisie-btn saisie-btn-neutral dup-open" data-dup-edit="${m.id}" title="Ouvrir cet ajout dans la Saisie">✎</button>${DELETE(m.id)}` : ''}
             </li>`;
         }).join('');

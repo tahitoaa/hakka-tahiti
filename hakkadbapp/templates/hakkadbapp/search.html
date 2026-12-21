@@ -52,6 +52,7 @@
   .lx-table td.lx-tools .rosace-copy-btn { width: 1.9rem; height: 1.9rem; }
   .lx-table td.lx-target { font-size: 1.05rem; white-space: normal; }
   .lx-table tr.lx-panel-row td { padding: 0 0.4rem; border-top: 0; }
+  .rosace-copy-btn.has-variants { color: #5b21b6; font-weight: 700; background: #ede9fe; border-radius: .3rem; }
   .lx-table .rosace-note-panel, .lx-table .rosace-mesh-panel { margin: 0 0 0.6rem; }
   @media (max-width: 640px) { .lx-table .lx-cat { display: none; } }
 
@@ -148,10 +149,11 @@
           <td class="lx-tools">{% if can_edit %}<button type="button" class="rosace-copy-btn" title="Sources sur ce mot"
               data-sources="{% for wp in word.wordpronunciation_set.all %}{{ wp.pronunciation.simp }}{% endfor %}"
               data-reading="{% for wp in word.wordpronunciation_set.all %}{{ wp.pronunciation.initial.initial|default:'' }}{{ wp.pronunciation.final.final|default:'' }}{{ wp.pronunciation.tone.tone_number|default:'' }}{% endfor %}">🔎</button>{% endif %}
-            <button type="button" class="rosace-copy-btn" title="Éditer le commentaire" data-note-toggle="{{ word.id }}">💬</button></td>
+            <button type="button" class="rosace-copy-btn" title="Éditer le commentaire" data-note-toggle="{{ word.id }}">💬</button>{% if can_edit and word.platform_id %}
+            <button type="button" class="rosace-copy-btn{% if word.platform_id in variant_ids %} has-variants{% endif %}" title="Variantes / équivalents (autre prononciation, autres caractères)" data-variant-toggle="{{ word.platform_id }}">⇄</button>{% endif %}</td>
         </tr>
         <tr class="lx-panel-row"><td colspan="5"><div class="rosace-note-panel" data-note-panel="{{ word.id }}"
-            data-entry-url="{% url 'word_note_entry' word.id %}" hidden></div></td></tr>
+            data-entry-url="{% url 'word_note_entry' word.id %}" hidden></div>{% if can_edit and word.platform_id %}<div data-variant-panel="{{ word.platform_id }}" hidden></div>{% endif %}</td></tr>
       {% empty %}
         <tr><td colspan="5" class="text-gray-500 italic">Aucun mot trouvé.</td></tr>
       {% endfor %}
@@ -235,10 +237,11 @@
                 onclick="rosaceCopy('{{ expr.french|escapejs }}', this)">📋</button>{% if expr.platform_target %}
               <button type="button" class="rosace-copy-btn" title="Copier le hakka de la plateforme"
                 onclick="rosaceCopy('{{ expr.platform_target|escapejs }}', this)">⧉</button>{% endif %}
-              <button type="button" class="rosace-copy-btn" title="Éditer le maillage (liaison mots)" data-mesh-toggle="{{ expr.id }}">🧩</button></td>
+              <button type="button" class="rosace-copy-btn" title="Éditer le maillage (liaison mots)" data-mesh-toggle="{{ expr.id }}">🧩</button>{% if can_edit and expr.platform_id %}
+              <button type="button" class="rosace-copy-btn{% if expr.platform_id in variant_ids %} has-variants{% endif %}" title="Variantes / équivalents (autre prononciation, autres caractères)" data-variant-toggle="{{ expr.platform_id }}">⇄</button>{% endif %}</td>
           </tr>
           <tr class="lx-panel-row"><td colspan="4"><div class="rosace-mesh-panel" data-mesh-panel="{{ expr.id }}"
-              data-entry-url="{% url 'expression_mesh_entry' expr.id %}" hidden></div></td></tr>
+              data-entry-url="{% url 'expression_mesh_entry' expr.id %}" hidden></div>{% if can_edit and expr.platform_id %}<div data-variant-panel="{{ expr.platform_id }}" hidden></div>{% endif %}</td></tr>
         {% empty %}
           <tr><td colspan="4" class="text-gray-500 italic">Aucune expression trouvée.</td></tr>
         {% endfor %}
@@ -383,5 +386,6 @@ document.getElementById('theme-search').addEventListener('input', function () {
 </script>
 <script src="{% static 'hakkadbapp/js/ExpressionMesh.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/WordNotes.js' %}"></script>
+{% if can_edit %}<script src="{% static 'hakkadbapp/js/VariantPanel.js' %}"></script>{% endif %}
 
 {% endblock %}
