@@ -139,3 +139,49 @@ def api(request):
                  "Autres actions : \"todo\", \"wait\" (remettre en attente), \"dismiss\" (rejeter).",
         "statut": steps or "tous", "platform_snapshot": snapshot_date, "count": len(items), "items": items,
     }, json_dumps_params={"ensure_ascii": False, "indent": 1})
+
+
+def reevaluate_after_import(words, expressions, when=None):
+    """Après un import de la plateforme : les remarques en cours (en attente,
+    à faire) qui proposent une valeur pour un champ sont relues contre ce
+    qu'e-reo a maintenant.
+      - le champ a la valeur proposée : faite (« fait »), plus rien à faire ;
+      - le champ a changé autrement (corrigé à la main sur e-reo, autre
+        valeur) : sa valeur actuelle est mise à jour, et une remarque « à
+        faire » repasse « en attente », à revoir avant de la refaire.
+    Les entrées absentes du nouvel import ne bougent pas. Les remarques
+    pointent déjà vers les nouvelles lignes (repoint_lexicon_targets).
+    Renvoie {"done": n, "changed": n}."""
+    from django.utils import timezone
+
+    when = when or timezone.now()
+    corpora = {"word": words or {}, "expression": expressions or {}}
+    remarks = list(ReviewComment.objects.filter(
+        target_type__in=[ReviewComment.TARGET_WORD, ReviewComment.TARGET_EXPRESSION],
+        status__in=ReviewComment.PENDING).exclude(proposed_value="").exclude(field=""))
+    pids = {"word": dict(Word.objects.filter(id__in=[r.target_id for r in remarks if r.target_type == "word"])
+                         .values_list("id", "platform_id")),
+            "expression": dict(Expression.objects.filter(id__in=[r.target_id for r in remarks if r.target_type == "expression"])
+                               .values_list("id", "platform_id"))}
+    norm = lambda v: " ".join(str(v or "").split())
+    done = changed = 0
+    for r in remarks:
+        if r.field not in PLATFORM_FIELDS:
+            continue
+        payload = corpora[r.target_type].get(pids[r.target_type].get(r.target_id) or "")
+        if not payload:
+            continue
+        now = (payload.get("translations") or {}).get(PLATFORM_FIELDS[r.field][0], "")
+        if norm(now) == norm(r.proposed_value):
+            r.status, r.resolved_at, r.resolved_by = ReviewComment.STATUS_APPLIED, when, None
+            r.save(update_fields=["status", "resolved_at", "resolved_by"])
+            done += 1
+        elif norm(now) != norm(r.current_value):
+            r.current_value = now
+            fields = ["current_value"]
+            if r.status == ReviewComment.STATUS_TODO:
+                r.status = ReviewComment.STATUS_OPEN
+                fields.append("status")
+            r.save(update_fields=fields)
+            changed += 1
+    return {"done": done, "changed": changed}

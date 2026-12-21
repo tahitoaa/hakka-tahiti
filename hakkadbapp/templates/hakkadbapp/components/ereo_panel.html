@@ -71,6 +71,8 @@
     {% for i in items %}
     <article class="pc-item {% if i.kind != 'correction' %}is-comment{% endif %}" data-id="{{ i.id }}" data-status="{{ i.status }}"
              data-instruction="{{ i.instruction }}" data-target-type="{{ i.target_type }}" data-target-id="{{ i.target_id }}"
+             data-target="{{ i.target|default:i.label }}" data-pid="{{ i.platform_id }}" data-field-label="{{ i.field_label|default:'' }}"
+             data-current="{{ i.current_value|default:'' }}" data-proposed="{{ i.proposed_value|default:'' }}"
              data-seems-done="{% if i.seems_done and i.status != 'fait' %}1{% endif %}">
       <div class="pc-head">
         <span class="pc-badge {% if i.kind == 'correction' %}pc-badge-correction{% else %}pc-badge-comment{% endif %}">{{ i.kind|capfirst }}</span>

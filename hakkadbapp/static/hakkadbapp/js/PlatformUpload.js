@@ -117,6 +117,8 @@
             const res = await send({ force: forceBox.querySelector('input').checked });
             status.textContent = `Import terminé : ${res.words} mots (${res.pronunciations} prononciations), ${res.expressions} expressions. `
                 + `Remarques rattachées : ${res.moved}, sans mot correspondant : ${res.orphaned}. Ajouts reliés : ${res.linked}.`
+                + (res.corrections ? ` Corrections e-reo : ${res.corrections.done} faites sur e-reo (marquées « fait »), `
+                    + `${res.corrections.changed} changées autrement sur e-reo (remises « en attente », à revoir).` : '')
                 + (res.word_logs.length ? ` ${res.word_logs.length} ligne(s) de mots ignorée(s).` : '')
                 + (res.unknown_tokens.length ? ` ${res.unknown_tokens.length} mot(s) inconnu(s) dans les expressions.` : '')
                 + ' Rechargez la page pour voir les chiffres à jour.';

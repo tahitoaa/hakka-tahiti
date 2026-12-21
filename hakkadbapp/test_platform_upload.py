@@ -65,3 +65,38 @@ class PlatformUploadTest(TestCase):
         r = self.post({"source": "x.zip", "words": {"w1": "texte"}, "expressions": CORPUS["expressions"], "themes": {}})
         self.assertEqual(r.status_code, 400)
         self.assertEqual(Word.objects.count(), 0)
+
+
+class CorrectionsReevaluatedTest(TestCase):
+    """À chaque import : une correction e-reo faite (le champ a la valeur
+    proposée) passe « fait » ; changée autrement, elle repasse en attente
+    avec la nouvelle valeur ; sinon elle reste à faire."""
+
+    def test_todo_corrections_after_an_import(self):
+        import copy
+
+        from .models import ReviewComment
+
+        owner = User.objects.create_superuser("tahit", password="x")
+        self.client.force_login(owner)
+        post = lambda data: self.client.post("/api/plateforme/importer", gzip.compress(json.dumps(data).encode()),
+                                             content_type="application/json", HTTP_CONTENT_ENCODING="gzip")
+        self.assertEqual(post({"source": "a.zip", **CORPUS}).status_code, 200)
+        w1, w2 = Word.objects.get(platform_id="w1"), Word.objects.get(platform_id="w2")
+        e1 = Expression.objects.get(platform_id="e1")
+        mk = lambda t, i, field, cur, new: ReviewComment.objects.create(
+            target_type=t, target_id=i, kind="correction", field=field, current_value=cur, proposed_value=new,
+            status="todo", text="x")
+        done = mk("word", w1.id, "english", "house", "home")
+        other = mk("word", w2.id, "french", "moi", "je")
+        still = mk("expression", e1.id, "french", "ma maison", "chez moi")
+        new = copy.deepcopy(CORPUS)
+        new["words"]["w1"]["translations"]["secondary"] = "home"
+        new["words"]["w2"]["translations"]["primary"] = "moi-même"
+        r = post({"source": "b.zip", **new}).json()
+        self.assertEqual(r["corrections"], {"done": 1, "changed": 1})
+        done.refresh_from_db(); other.refresh_from_db(); still.refresh_from_db()
+        self.assertEqual(done.status, "applied")
+        self.assertEqual((other.status, other.current_value), ("open", "moi-même"))
+        self.assertEqual(still.status, "todo")
+        self.assertEqual(still.target_id, Expression.objects.get(platform_id="e1").id)

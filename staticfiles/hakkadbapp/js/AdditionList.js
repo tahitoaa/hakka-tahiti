@@ -1731,6 +1731,11 @@ class ValidationShow {
         const said = { attente: '🕓 En attente', todo: '📌 À faire sur e-reo', fait: '✓ Faite sur e-reo', rejete: '✕ Rejetée' }[status] || status;
         const text = (sel) => el.querySelector(sel)?.textContent.trim() || '';
         // Les actions de la liste qui valent pour cet état (sauf copier et couper l'IA).
+        // Les champs visés, à coller sur e-reo : la valeur proposée, le hakka (pour trouver l'entrée), son identifiant.
+        const d = el.dataset;
+        const copies = [[d.proposed, `${d.fieldLabel || 'valeur'} proposé`], [d.target, 'hakka (recherche)'], [d.pid, 'identifiant e-reo']]
+            .filter(([value]) => value);
+        this.ereoCopies = copies.map(([value]) => value);
         const acts = [...el.querySelectorAll('[data-pc]')].filter((b) => !['mute', 'copy'].includes(b.dataset.pc)
             && (b.dataset.on || '').split(' ').includes(status));
         this.card.innerHTML = `
@@ -1739,6 +1744,8 @@ class ValidationShow {
             ${el.querySelector('.pc-diff') ? `<div class="vs-ereo-diff">${el.querySelector('.pc-diff').innerHTML}</div>` : ''}
             ${text('.pc-why') ? `<div class="vs-french vs-ereo-why">${esc(text('.pc-why'))}</div>` : ''}
             <div class="vs-obs">${esc([...el.querySelectorAll('.pc-head')].pop()?.textContent.replace(/\s+/g, ' ').trim() || '')}</div>
+            ${copies.length ? `<div class="vs-ereo-copy"><span>Copier pour e-reo :</span>${copies.map(([value, label], i) => `<button type="button"
+                class="saisie-btn saisie-btn-neutral" data-vs-copy="${i}" title="${esc(value)}">📋 ${esc(label)}</button>`).join('')}</div>` : ''}
             <div class="vs-ereo-actions">${acts.map((b) => `<button type="button" class="${esc(b.className)}" data-vs-pc="${esc(b.dataset.pc)}">${esc(b.textContent.trim())}</button>`).join('')}</div>`;
         this.navButtons();
     }
@@ -1945,6 +1952,7 @@ class ValidationShow {
         if (b.dataset.vsStep) { this.switchStep(b.dataset.vsStep); return; }
         if (b.dataset.vsNav) { this.move(Number(b.dataset.vsNav)); return; }
         if (b.hasAttribute('data-vs-goto')) { this.ctx?.goStep?.(this.step); this.dialog.close(); return; }
+        if (b.dataset.vsCopy !== undefined) { AdditionList.copy(this.ereoCopies?.[Number(b.dataset.vsCopy)] || '', b); return; }
         if (b.dataset.vsPc) {
             if (this.locked()) return;
             const entry = this.entry();

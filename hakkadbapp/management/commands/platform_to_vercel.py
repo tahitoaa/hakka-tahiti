@@ -255,7 +255,10 @@ def run_import(words, expressions, themes, source, rows=None):
         # and sense) they were never linked to: « Sur e-reo » too.
         from hakkadbapp.addition_duplicates import relink_to_lexicon
         linked += len(relink_to_lexicon())
-    return {"linked": linked,
+        # Les corrections e-reo « à faire » relues contre ce nouvel import.
+        from hakkadbapp.platform_corrections import reevaluate_after_import
+        corrections = reevaluate_after_import(words, expressions)
+    return {"linked": linked, "corrections": corrections,
         "words": word_result["rows_imported"], "pronunciations": word_result["pronunciations"],
         "expressions": expression_result["rows_imported"], "moved": moved, "orphaned": orphaned,
         "word_logs": list(word_result["logs"]), "unknown_tokens": list(expression_result["unknown_tokens"]),
@@ -405,6 +408,8 @@ class Command(BaseCommand):
             f"Remarques / réglages IA du lexique rattachés : {result['moved']} ; sans mot correspondant (laissés tels quels) : {result['orphaned']}"
         ))
         self.stdout.write(self.style.SUCCESS(f"Ajouts validés reliés à leur élément de la plateforme : {result['linked']}"))
+        c = result.get("corrections") or {}
+        self.stdout.write(self.style.SUCCESS(f"Corrections e-reo : {c.get('done', 0)} faites, {c.get('changed', 0)} changées autrement (en attente)"))
         self.stdout.write(self.style.SUCCESS(
             f"Words imported: {result['words']} | Pronunciations: {result['pronunciations']}"
         ))
