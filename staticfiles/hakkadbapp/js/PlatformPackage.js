@@ -282,9 +282,26 @@
                 : item.exported.lost ? `exporté le ${when}, mais absent de l’import d’e-reo qui a suivi : à renvoyer`
                 : `exporté le ${when}, modifié depuis : à renvoyer`}</span>` : '')
             + item.changes.map((c) => `<span class="plat-change">✎ ${esc(c)}</span>`).join('')
-            + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)} Non coché : à vérifier.</span>` : '');
+            + (item.duplicate ? `<span class="plat-change" style="color:#991b1b">⚠ ${esc(item.duplicate)}</span>` : '')
+            + dupMatches(item);
         return `<div class="plat-item${blocked ? ' is-blocked' : ''}"><label><input type="checkbox" data-i="${i}"${checked ? ' checked' : ''}${blocked ? ' disabled' : ''}>
             ${esc(item.label)}</label> <small>${kind}</small>${audio}${changes}</div>`;
+    }
+
+    /* Doublons possibles d'un ajout (addition_duplicates.report) : avec quoi, et pourquoi. */
+    const DUP_LABELS = {
+        exact: 'doublon exact', translation: 'même mot, autre traduction', reading: 'mêmes caractères, autre lecture',
+        spelling: 'même mot, autre graphie', synonym: 'synonyme hakka', homophone: 'homophone', sense_en: 'sens proche (anglais)',
+    };
+    const DUP_WHERE = { word: 'mot du lexique', expression: 'expression du lexique', addition: 'autre ajout' };
+    const STATUS = { draft: 'brouillon', review: 'à valider', validated: 'validé' };
+    function dupMatches(item) {
+        if (!item.dup) return '';
+        const color = item.dup.level === 'exact' ? '#991b1b' : item.dup.level === 'strong' ? '#9a3412' : '#854d0e';
+        return item.dup.matches.map((m) => `<span class="plat-change" style="color:${color}">≈ ${esc(DUP_LABELS[m.relation] || m.relation)} :
+            ${esc(DUP_WHERE[m.type] || m.type)}${m.type === 'addition' && STATUS[m.status] ? ` (${STATUS[m.status]})` : ''}
+            « ${esc(m.hanzi)} ${esc(m.pinyin)} » — ${esc(m.french)}</span>`).join('')
+            + (item.dup.count > item.dup.matches.length ? `<span class="plat-change">… et ${item.dup.count - item.dup.matches.length} autre(s)</span>` : '');
     }
 
     /** Une étape : le compte, tout cocher / décocher, puis les lignes. */
@@ -300,15 +317,32 @@
 
     function render() {
         const added = [], addedItems = [], fixes = [], fixItems = [], audio = [], audioItems = [], sent = [], sentItems = [];
+        const dupRows = { identified: [], probable: [] }, dupItems = { identified: [], probable: [] };
         result.items.forEach((item, i) => {
             // Déjà dans un zip, à l'identique : à part, non coché (à renvoyer seulement si l'import a échoué).
             if (item.exported?.same) { sent.push(row(item, i, false)); sentItems.push(item); }
+            // Un ajout : sans ambiguïté (coché), ou doublon identifié / probable (non coché, à part).
+            else if (item.origin === 'addition' && dupRows[item.dup_group]) {
+                dupRows[item.dup_group].push(row(item, i, false)); dupItems[item.dup_group].push(item);
+            }
             else if (item.origin === 'addition') { added.push(row(item, i, !item.duplicate)); addedItems.push(item); }
             else if (item.changes.length) { fixes.push(row(item, i, true)); fixItems.push(item); }
             else { audio.push(row(item, i, true)); audioItems.push(item); }
         });
-        lists.added.innerHTML = step(added, addedItems, 'Aucun ajout validé en attente.',
-            files.size ? 'pas d’enregistrement à leur nom, ni en ligne ni dans ce dossier' : 'pas d’enregistrement en ligne à leur nom (ou choisissez un dossier)')
+        const need = files.size ? 'pas d’enregistrement à leur nom, ni en ligne ni dans ce dossier' : 'pas d’enregistrement en ligne à leur nom (ou choisissez un dossier)';
+        const none = !added.length && !dupRows.identified.length && !dupRows.probable.length;
+        lists.added.innerHTML = `<h5 class="plat-group plat-group-clear">✓ Nouveaux ajouts sans ambiguïté (${added.length})</h5>`
+            + step(added, addedItems, none ? 'Aucun ajout validé en attente.' : 'Aucun : tous les ajouts en attente ressemblent à une entrée existante (ci-dessous).', need)
+            + (dupRows.identified.length ? `<h5 class="plat-group plat-group-identified">⚠ Doublons identifiés (${dupRows.identified.length}) : non cochés</h5>
+                <p class="plat-hint">Mêmes caractères et même pinyin qu’un élément déjà sur e-reo, ou qu’un autre ajout de cet envoi.
+                Pour corriger un élément existant, faites plutôt une remarque sur cet élément (corrections « À faire ») : un nouvel ajout créerait un doublon.
+                À cocher seulement pour un homonyme (même hakka, autre sens).</p>
+                ${step(dupRows.identified, dupItems.identified, '', need)}` : '')
+            + (dupRows.probable.length ? `<h5 class="plat-group plat-group-probable">≈ Doublons probables (${dupRows.probable.length}) : non cochés</h5>
+                <p class="plat-hint">Proches d’une entrée existante : autre lecture ou autre ton des mêmes caractères, autre traduction,
+                autre graphie, même sens… Souvent une petite correction d’une entrée qui existe déjà : à faire par une remarque sur
+                cette entrée. À cocher si c’est bien un élément nouveau.</p>
+                ${step(dupRows.probable, dupItems.probable, '', need)}` : '')
             + (audio.length ? `<details class="plat-section"><summary>Éléments de la plateforme sans audio : un enregistrement (en ligne ou dans le dossier), ou l’audio d’un homophone (${audio.length})</summary>
                 ${step(audio, audioItems, '', '')}</details>` : '');
         lists.corrections.innerHTML = step(fixes, fixItems, 'Aucune correction « À faire ».',

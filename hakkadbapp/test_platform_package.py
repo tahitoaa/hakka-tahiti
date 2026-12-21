@@ -344,6 +344,25 @@ class RecordingsPackageTest(TestCase):
         self.assertNotIn(":", item["payload"]["translations"]["target"])
         self.assertIn("屋家行", item["payload"]["translations"]["target"])
 
+    def test_additions_split_by_duplicate_risk(self):
+        """Ajouts : sans ambiguïté, doublons identifiés (même contenu qu'un
+        élément de la plateforme), doublons probables (une petite correction
+        d'une entrée du lexique : autre ton des mêmes caractères)."""
+        from .models import Expression
+
+        Expression.objects.create(text="食 饭", rendering="sit8 fan6 食饭", french="manger", platform_id="e-old")
+        mk = lambda **kw: LexiconAddition.objects.create(status="validated", **kw)
+        clear = mk(kind="word", hanzi="斧", pinyin="bu3", french="hache")
+        same = mk(kind="word", hanzi="我", pinyin="ngai2", french="je")          # w2 sur la plateforme
+        tone = mk(kind="expression", hanzi="食 饭", pinyin="sit8 fan5", french="manger")
+        for a in (clear, same, tone):
+            a.refresh_from_db()
+        by_id = {i["id"]: i for i in build(additions=True)["items"]}
+        self.assertEqual(by_id[clear.platform_id]["dup_group"], "clear")
+        self.assertEqual(by_id[same.platform_id]["dup_group"], "identified")
+        self.assertEqual(by_id[tone.platform_id]["dup_group"], "probable")
+        self.assertEqual(by_id[tone.platform_id]["dup"]["matches"][0]["relation"], "reading")
+
     def test_audio_named_by_platform_id(self):
         """Un .wav nommé par l'identifiant plateforme de l'élément : pris
         avant le pinyin / les caractères ; dans le dossier de la plateforme,

@@ -241,6 +241,17 @@ def _flag_duplicates(pending, platform_words, platform_expressions, warnings):
     return flagged
 
 
+def dup_group(flagged, dup):
+    """La section d'un ajout dans le zip : « identified » (même contenu qu'un
+    élément de la plateforme ou qu'un autre ajout : _flag_duplicates, ou un
+    doublon exact d'addition_duplicates), « probable » (un autre doublon
+    possible : même hakka autre lecture ou traduction, même pinyin, même
+    sens…), sinon « clear » : sans ambiguïté."""
+    if flagged or (dup and dup["level"] == "exact"):
+        return "identified"
+    return "probable" if dup else "clear"
+
+
 def stored_recordings():
     """Les enregistrements en ligne : nom de fichier → {key, by, seconds}
     (la version retenue, sinon la plus récente)."""
@@ -311,6 +322,9 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
                    if a.platform_id not in platform_words and a.platform_id not in platform_expressions]
         by_id = {a.platform_id: a for a in pending}
         flagged = _flag_duplicates(pending, platform_words, platform_expressions, warnings)
+        from .addition_duplicates import report
+
+        dups = report() if pending else {}
         for item_id, (kind, payload, target) in _addition_payloads(pending, platform_words, theme_id_by_name, warnings).items():
             a = by_id[item_id]
             # Un mot d'après son pinyin, sinon ses caractères ; une expression
@@ -324,6 +338,8 @@ def build(names=(), additions=False, corrections=False, platform_names=(), store
                 row = item(item_id, kind, "addition", payload, f"{target} — {a.french}")
                 row["file"] = name or ""
                 row["duplicate"] = flagged.get(item_id, "")
+                row["dup"] = dups.get(a.id)
+                row["dup_group"] = dup_group(row["duplicate"], row["dup"])
 
     # Un mot sans audio ni enregistrement qui se lit comme un mot de la
     # plateforme qui a un audio : il reprend celui-ci (rien à enregistrer).
