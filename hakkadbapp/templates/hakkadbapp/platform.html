@@ -92,6 +92,22 @@
     <div class="plat-row"><button type="button" class="plat-btn" id="plat-pack-open">Préparer un zip…</button></div>
   </section>
 
+  <section class="plat-card" id="plat-clean">
+    <h3>🧹 Audios déjà sur e-reo</h3>
+    <p class="plat-hint">
+      Les enregistrements faits sur le site (versions audio, enregistrements des prises) dont l'élément a déjà son audio
+      sur e-reo d'après le dernier import. Ils peuvent quitter le stockage : les éléments restent, sans leur audio.
+    </p>
+    <details class="plat-section">
+      <summary>Voir la liste</summary>
+      <div data-clean="body"></div>
+      <div class="plat-row">
+        <button type="button" class="plat-btn" data-clean="go" disabled>Supprimer ces audios du stockage</button>
+        <span class="plat-hint" data-clean="status" aria-live="polite"></span>
+      </div>
+    </details>
+  </section>
+
   <section class="plat-card" id="plat-case">
     <h3>Aa Majuscules signalées par l'IA</h3>
     <p class="plat-hint">
@@ -184,4 +200,5 @@
 <script src="{% static 'hakkadbapp/js/LexiconReport.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformUpload.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformPackage.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/PlatformAudioCleanup.js' %}" defer></script>
 {% endblock %}

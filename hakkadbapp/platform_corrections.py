@@ -12,7 +12,6 @@ on the site once done there (assistant.api_comment_action "done").
 
 Shown as the last step of the Suivi page (after « Validés »): its own steps
 En attente (open) -> À faire (todo) -> Fait (applied), or Rejetée (dismissed)."""
-import time
 
 from django.contrib.auth.views import redirect_to_login
 from django.http import JsonResponse
@@ -25,20 +24,18 @@ from .permissions import is_editor
 
 # The lexicon's fields, as named on the platform (translations.<name>).
 PLATFORM_FIELDS = {"french": ("primary", "Français (primary)"), "english": ("secondary", "Anglais (secondary)")}
-_cache = {}
 
 
 def _platform_snapshot():
     """{"words": {...}, "expressions": {...}, "date": ...} from the last
-    platform import, kept 10 minutes per server instance."""
-    stamp, data = _cache.get("snapshot", (0, None))
-    if data is None or time.time() - stamp > 600:
-        trace = Traces.objects.exclude(platform_data=None).order_by("-id").only("platform_data", "timestamp").first()
-        pd = (trace.platform_data or {}) if trace else {}
-        data = {"words": pd.get("words", {}), "expressions": pd.get("expressions", {}),
-                "date": trace.timestamp.isoformat() if trace else None}
-        _cache["snapshot"] = (time.time(), data)
-    return data
+    platform import (get_latest_platform_snapshot keeps the JSON per server
+    instance until the next import)."""
+    from .views import get_latest_platform_snapshot
+
+    trace = get_latest_platform_snapshot()
+    pd = (trace.platform_data or {}) if trace else {}
+    return {"words": pd.get("words", {}), "expressions": pd.get("expressions", {}),
+            "date": trace.timestamp.isoformat() if trace else None}
 
 
 # The steps of a remark, as shown on the page and in the JSON (?statut=).

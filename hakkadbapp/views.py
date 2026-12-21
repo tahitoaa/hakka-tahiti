@@ -7,6 +7,8 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.views.decorators.gzip import gzip_page
 from django.core.cache import cache
+from django.db.models.signals import post_save, post_delete
+from django.dispatch import receiver
 from django.views.decorators.http import require_GET, require_POST
 from .forms import PronunciationForm, WordForm
 from django.db.models import F, Value, CharField
@@ -227,7 +229,27 @@ def get_latest_platform_snapshot():
     audio, component/pronunciation mismatches) safe to run from a view that
     also has to work on the deployed instance, which has no filesystem
     access to that folder at all."""
-    return Traces.objects.exclude(platform_data__isnull=True).order_by("-timestamp").first()
+    # The JSON is the whole e-reo corpus (megabytes): reading it on every
+    # /api/parcours call was most of the Supabase database egress. Only the
+    # id and date of the latest row are read each time; the JSON itself is
+    # read again only when a new import wrote a new row (per server instance).
+    head = (Traces.objects.exclude(platform_data__isnull=True).order_by("-timestamp")
+            .values_list("id", "timestamp").first())
+    if head is None:
+        return None
+    cached = _SNAPSHOT_CACHE.get("latest")
+    if cached is None or (cached.id, cached.timestamp) != head:
+        cached = Traces.objects.get(id=head[0])
+        _SNAPSHOT_CACHE["latest"] = cached
+    return cached
+
+
+_SNAPSHOT_CACHE = {}
+
+
+@receiver([post_save, post_delete], sender=Traces)
+def _forget_platform_snapshot(**kwargs):
+    _SNAPSHOT_CACHE.clear()
 
 
 def _expression_hanzi_tokens():

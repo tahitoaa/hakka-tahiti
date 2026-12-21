@@ -577,3 +577,70 @@ def api_audio_urls(request):
     except transcripts.StorageError as exc:
         return JsonResponse({"error": str(exc)}, status=502)
     return JsonResponse({"ok": True, "urls": urls})
+
+
+def on_ereo():
+    """(éléments, prises) dont l'audio est déjà sur e-reo, d'après le dernier
+    import : un élément enregistré ici dont le mot (pinyin) ou l'expression
+    (caractères) a un audio sur la plateforme, et qui n'est plus à enregistrer
+    (aucune entrée sans audio du même nom). Leurs versions audio dans le
+    stockage ne servent plus. Une prise, quand tous ses éléments y sont."""
+    from .views import get_latest_platform_snapshot, split_target
+
+    snapshot = get_latest_platform_snapshot()
+    data = (snapshot.platform_data or {}) if snapshot else {}
+    with_audio = set()
+    for kind, corpus in (("word", data.get("words")), ("expression", data.get("expressions"))):
+        for payload in (corpus or {}).values():
+            if (payload or {}).get("audio"):
+                pinyin, hanzi = split_target(((payload.get("translations") or {}).get("target")) or "")
+                with_audio.add((kind, audio_key(pinyin if kind == "word" else "".join(platform_hanzi(hanzi).split()))))
+    if not with_audio:
+        return [], []
+    words, expressions, _covered, _date = to_record()
+    still = {("word", audio_key(r["filename"])) for r in words} | {("expression", audio_key(r["filename"])) for r in expressions}
+    items, done = [], set()
+    for r in RecordedItem.objects.select_related("session").prefetch_related("audios"):
+        key = (r.kind, audio_key(r.filename))
+        if key in with_audio and key not in still:
+            done.add(r.id)
+            if r.audios.all():
+                items.append(r)
+    sessions = [s for s in RecordingSession.objects.exclude(audio_path="").prefetch_related("items")
+                if s.items.all() and all(i.id in done for i in s.items.all())]
+    return items, sessions
+
+
+def api_on_ereo(request):
+    """GET : ce qui serait supprimé (on_ereo) ; POST {confirm: true} : supprime
+    du stockage ces audios (versions des éléments, enregistrements des prises).
+    Les éléments et les prises restent, sans leur audio. Propriétaire."""
+    from .permissions import is_owner
+
+    if not is_owner(request.user):
+        return JsonResponse({"error": "Réservé au propriétaire."}, status=403)
+    items, sessions = on_ereo()
+    if request.method == "POST":
+        try:
+            confirmed = bool(json.loads(request.body or b"{}").get("confirm"))
+        except ValueError:
+            confirmed = False
+        if not confirmed:
+            return JsonResponse({"error": "Confirmation manquante."}, status=400)
+        audios = [a for r in items for a in r.audios.all()]
+        paths = [a.path for a in audios] + [s.audio_path for s in sessions]
+        try:
+            for i in range(0, len(paths), 100):
+                transcripts.delete_objects(paths[i:i + 100])
+        except transcripts.StorageError as exc:
+            return JsonResponse({"error": str(exc)}, status=502)
+        RecordedAudio.objects.filter(id__in=[a.id for a in audios]).delete()
+        RecordingSession.objects.filter(id__in=[s.id for s in sessions]).update(audio_path="")
+        return JsonResponse({"ok": True, "deleted_audios": len(audios), "deleted_sessions": len(sessions)})
+    return JsonResponse({
+        "items": [{"id": r.id, "kind": r.kind, "filename": r.filename, "hanzi": r.hanzi, "pinyin": r.pinyin,
+                   "french": r.french, "versions": len(r.audios.all()),
+                   "seconds": round(sum(a.seconds or 0 for a in r.audios.all()), 1)} for r in items],
+        "sessions": [{"id": s.id, "recorded_on": s.recorded_on.isoformat() if hasattr(s.recorded_on, "isoformat") else str(s.recorded_on),
+                      "label": s.label, "items": len(s.items.all())} for s in sessions],
+    }, json_dumps_params={"ensure_ascii": False})

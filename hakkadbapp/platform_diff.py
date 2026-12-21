@@ -187,7 +187,11 @@ def last_import_diff():
                 .values_list("id", "timestamp")[:2])
     if len(rows) < 2:
         return None, [r[1].isoformat() for r in rows]
-    new, old = (Traces.objects.only("platform_data").get(id=r[0]).platform_data or {} for r in rows)
+    from .views import get_latest_platform_snapshot
+
+    latest = get_latest_platform_snapshot()
+    new, old = ((latest.platform_data if latest and latest.id == r[0]
+                 else Traces.objects.only("platform_data").get(id=r[0]).platform_data) or {} for r in rows)
     diff = diff_corpora(old.get("words"), old.get("expressions"), new.get("words"), new.get("expressions"))
     diff["sources"] = [old.get("corpus_dir", ""), new.get("corpus_dir", "")]
     return diff, [rows[1][1].isoformat(), rows[0][1].isoformat()]
