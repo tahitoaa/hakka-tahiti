@@ -2842,6 +2842,18 @@ document.addEventListener('DOMContentLoaded', () => {
         },
     }) : null;
     window.parcoursRec = recSteps;
+    // ✎ d'un ajout dans « À enregistrer » / « Prises » (RecordBoard.editHtml) : le formulaire, comme ailleurs.
+    document.addEventListener('click', (ev) => {
+        const b = ev.target.closest('[data-edit-addition]');
+        if (!b) return;
+        const a = table.additions.find((x) => x.id === Number(b.dataset.editAddition));
+        if (!a) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        // Au retour de la Saisie : l'étape d'enregistrement d'où l'on vient.
+        table.editFrom = recSteps && !$('rec-panel')?.hidden ? recSteps.view : null;
+        table.onEdit(a);
+    }, true);
     // ▶ d'un badge audio (tableau « Validés », diaporama) : l'audio retenu, lu par « À enregistrer ».
     document.addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-audio-play]');
@@ -2917,6 +2929,7 @@ document.addEventListener('DOMContentLoaded', () => {
             showPanel('rec');
             recSteps.show(recStep);
         };
+        window.parcoursOpenRec = openRec;     // retour de la Saisie vers « À enregistrer » / « Prises »
         document.querySelectorAll('[data-rec-step]').forEach((b) => b.addEventListener('click', () => openRec(b.dataset.recStep)));
         table.el.filters.addEventListener('click', (e) => {
             if (!e.target.closest('[data-filter]')) return;
@@ -2970,6 +2983,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     saisieStep?.addEventListener('click', () => openSaisie());
     const backToTable = (addition = null) => {
+        // Ouvert depuis « À enregistrer » / « Prises » : on y revient tant que l'ajout reste validé.
+        const from = table.editFrom;
+        table.editFrom = null;
+        if (from && window.parcoursOpenRec && (!addition || addition.status === 'validated')) {
+            window.parcoursOpenRec(from);
+            if (addition) table.flash?.([addition.id]);
+            return;
+        }
         if (addition) {
             table.filter = addition.status === 'validated' ? (addition.on_platform ? 'on_platform' : 'validated') : addition.status;
             table.kindTab = addition.kind;

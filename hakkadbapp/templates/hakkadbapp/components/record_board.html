@@ -245,6 +245,11 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   .rec-serie-form label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; }
   .rec-serie-form input { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 0.45rem; border: 1px solid #4A413A; background: #2A2420; color: #F5EFE6; }
   .rec-show[data-theme="light"] .rec-serie-form input { background: #fff; border-color: #DDD0BD; color: #261F1C; }
+  /* ✎ Modifier un ajout (À enregistrer, Prises) : une vraie cible au doigt. */
+  .rb-edit { width: 3.2rem; text-align: right; }
+  .rb-edit-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.5rem; margin-left: 0.4rem;
+    border: 1px solid #93C5FD; border-radius: 0.55rem; background: #EFF6FF; color: #1D4ED8; font-size: 1.15rem; vertical-align: middle; }
+  .rb-edit-btn:hover { background: #DBEAFE; }
   /* 🎧 Prises : les audios enregistrés un par un, à écouter et accepter. */
   .rb-check { margin: 0.5rem 0 1rem; padding: 0.7rem 0.8rem; border: 1px solid #FCD34D; border-radius: 0.7rem; background: #FFFBEB; }
   .rb-check[hidden] { display: none; }
@@ -315,9 +320,9 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
           <th class="rec-done" title="Enregistré (coché : à déclarer dans une prise)">✓</th>
           <th class="vt-hk">Caractères</th><th class="vt-hk">Pinyin</th><th>Français</th>
           <th class="rb-opt">Exemple</th><th class="rb-opt">Thème</th><th class="rb-opt">Fichier</th>
-          <th>Audio</th><th class="rb-opt">Origine</th>
+          <th>Audio</th><th class="rb-opt">Origine</th><th class="rb-edit"><span class="sr-only">Modifier</span></th>
         </tr></thead>
-        <tbody id="rb-rows"><tr><td colspan="10" class="vt-empty">Chargement…</td></tr></tbody>
+        <tbody id="rb-rows"><tr><td colspan="11" class="vt-empty">Chargement…</td></tr></tbody>
       </table>
     </div>
     <button type="button" id="rb-more" class="saisie-btn saisie-btn-neutral vt-more" hidden>Afficher plus</button>

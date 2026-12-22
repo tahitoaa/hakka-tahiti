@@ -464,7 +464,8 @@ class RecordingSessions {
           <button type="button" class="rec-undo" data-move="-1" ${n ? '' : 'disabled'} title="Monter d'une place" aria-label="Monter">↑</button>
           <button type="button" class="rec-undo" data-move="1" ${n < last ? '' : 'disabled'} title="Descendre d'une place" aria-label="Descendre">↓</button>
           <button type="button" class="rec-undo" data-after="${n + 1}" title="Insérer un élément juste après celui-ci">＋ après</button>
-          <button type="button" class="rec-undo" data-remove="${esc(itemKey(it))}" title="Pas dans cet audio : le retirer de la prise (de nouveau à déclarer)">Retirer</button></td></tr>`).join('');
+          <button type="button" class="rec-undo" data-remove="${esc(itemKey(it))}" title="Pas dans cet audio : le retirer de la prise (de nouveau à déclarer)">Retirer</button>${
+          typeof RecordBoard !== 'undefined' ? RecordBoard.editHtml(itemKey(it)) : ''}</td></tr>`).join('');
     return `<details class="rec-session" data-session="${x.id}"${opened.has(x.id) ? ' open' : ''}>
       <summary><span class="rec-session-title">Prise du ${esc(day(x.recorded_on))}${x.label ? ` · ${esc(x.label)}` : ''}</span>
         <span class="rec-session-state${processed ? ' is-processed' : ''}">${processed ? '✓ traitée' : 'à traiter'}</span>

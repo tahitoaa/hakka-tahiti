@@ -56,6 +56,21 @@ class RecordBoard {
         return RecordBoard.state(it) === 'todo' ? 'a_enregistrer' : '';
     }
 
+    /** ✎ Modifier un ajout depuis « À enregistrer » ou « Prises » : le même
+     *  formulaire que les autres étapes (la table du Suivi, onEdit). `ref` :
+     *  l'id de l'ajout, ou la clé « kind|fichier » d'un élément. */
+    static editHtml(ref) {
+        const t = typeof window !== 'undefined' ? window.validationTable : null;
+        if (!t || ref === null || ref === undefined || ref === '') return '';
+        let id = ref;
+        if (typeof ref === 'string' && ref.includes('|')) {
+            id = window.parcoursRec?.items.find((x) => x.key === ref && x.addition)?.addition;
+        }
+        const a = id ? t.additions.find((x) => x.id === Number(id)) : null;
+        return a ? `<button type="button" class="rb-edit-btn" data-edit-addition="${a.id}" title="Modifier cet ajout"
+            aria-label="Modifier ${RecordBoard.escape(a.hanzi)}">✎</button>` : '';
+    }
+
     static themes(it) {
         return String(it.theme || '').split(/[,;]/).map((t) => t.trim()).filter(Boolean);
     }
@@ -199,7 +214,7 @@ class RecordBoard {
             if (!res.ok) throw new Error(data.error || res.status);
             this.take(data);
         } catch (err) {
-            this.$('#rb-rows').innerHTML = `<tr><td colspan="10" class="vt-empty">Impossible de charger : ${RecordBoard.escape(err.message)}</td></tr>`;
+            this.$('#rb-rows').innerHTML = `<tr><td colspan="11" class="vt-empty">Impossible de charger : ${RecordBoard.escape(err.message)}</td></tr>`;
             return;
         }
         this.render();
@@ -365,7 +380,7 @@ class RecordBoard {
         this.shown = rows;
         const body = this.$('#rb-rows');
         if (!rows.length) {
-            body.innerHTML = `<tr><td colspan="10" class="vt-empty">${this.f.state === 'todo' && !this.f.query && !this.f.theme && !this.f.origin
+            body.innerHTML = `<tr><td colspan="11" class="vt-empty">${this.f.state === 'todo' && !this.f.query && !this.f.theme && !this.f.origin
                 ? `Tout est enregistré ici 🎉` : 'Rien ne correspond.'}</td></tr>`;
         } else body.innerHTML = rows.slice(0, this.limit).map((it, i) => this.rowHtml(it, i)).join('');
         const more = this.$('#rb-more');
@@ -412,6 +427,7 @@ class RecordBoard {
             <td class="rec-file rb-opt">${e(it.filename)}</td>
             <td class="rb-audio">${audio}</td>
             <td class="rb-opt"><span class="rec-origin ${lex ? 'rec-origin-lexique' : 'rec-origin-ajout'}">${lex ? '① ' : '② '}${e(it.origin)}</span></td>
+            <td class="rb-edit">${RecordBoard.editHtml(it.addition)}</td>
           </tr>`;
     }
 
@@ -507,7 +523,7 @@ class RecordBoard {
                 <td class="rb-check-hz"><span class="hanzi">${e(it.hanzi)}</span> <span class="rb-check-py">${e(RecordBoard.tones(it.pinyin))}</span></td>
                 <td>${e(it.french)}</td>
                 <td><code>${e(it.filename)}</code> <span class="rb-check-sub">${[secs, kept.by].filter(Boolean).map(e).join(' · ')}</span></td>
-                <td class="rb-check-act">${editor ? `<button type="button" class="rb-check-ok" data-check-accept="${e(it.key)}">✓ Accepter</button>
+                <td class="rb-check-act">${RecordBoard.editHtml(it.addition)}${editor ? `<button type="button" class="rb-check-ok" data-check-accept="${e(it.key)}">✓ Accepter</button>
                   <button type="button" class="rb-check-redo" data-check-redo="${kept.id || ''}">↻ À refaire</button>` : '<span class="rb-check-sub">en attente d’un éditeur</span>'}</td></tr>`;
           }).join('')}</tbody></table>`;
     }
