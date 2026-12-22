@@ -163,7 +163,8 @@ def _name(user):
 
 def _version_json(a, user=None):
     return {"id": a.id, "by": _name(a.user), "mine": bool(user and a.user_id == user.id), "seconds": a.seconds,
-            "at": a.updated_at.isoformat(), "chosen": a.chosen}
+            "at": a.updated_at.isoformat(), "chosen": a.chosen,
+            "accepted": a.accepted_at is not None, "accepted_by": _name(a.accepted_by) if a.accepted_at else ""}
 
 
 def _audio_fields(r, user=None):
@@ -173,7 +174,8 @@ def _audio_fields(r, user=None):
     versions = sorted(r.audios.all(), key=lambda a: (a.created_at, a.id))
     return {"audio": kept is not None, "seconds": kept.seconds if kept else None,
             "audio_at": kept.updated_at.isoformat() if kept else None,
-            "versions": [dict(_version_json(a, user), retained=bool(kept and a.id == kept.id)) for a in versions]}
+            "versions": [dict(_version_json(a, user), retained=bool(kept and a.id == kept.id)) for a in versions],
+            "to_check": r.to_check()}
 
 
 def _recorded_json(r, user=None):
@@ -498,7 +500,8 @@ def api_audio_saved(request):
     if mine:
         previous = mine.path
         mine.path, mine.seconds = path, seconds
-        mine.save(update_fields=["path", "seconds", "updated_at"])
+        mine.accepted_at, mine.accepted_by = None, None      # un nouveau fichier : à réécouter
+        mine.save(update_fields=["path", "seconds", "accepted_at", "accepted_by", "updated_at"])
         if previous != path:
             _drop_audio(previous)
     else:
@@ -509,8 +512,9 @@ def api_audio_saved(request):
 @require_POST
 def api_audio_version(request, version_id):
     """POST {action: "delete"} (sa propre version ; un éditeur : n'importe
-    laquelle) ou {action: "choose"} (éditeurs : la version retenue pour le
-    zip, à la place de la plus récente)."""
+    laquelle), {action: "choose"} (éditeurs : la version retenue pour le
+    zip, à la place de la plus récente) ou {action: "accept"} (éditeurs :
+    écoutée et acceptée, l'élément enregistré seul passe « prêt »)."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     version = RecordedAudio.objects.select_related("item").filter(id=version_id).first()
@@ -529,9 +533,36 @@ def api_audio_version(request, version_id):
             return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
         RecordedAudio.objects.filter(item=item).update(chosen=False)
         RecordedAudio.objects.filter(id=version.id).update(chosen=True)
+    elif action == "accept":
+        if not editor:
+            return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
+        RecordedAudio.objects.filter(id=version.id).update(accepted_at=timezone.now(), accepted_by=request.user)
     else:
         return JsonResponse({"error": "Action inconnue."}, status=400)
     return JsonResponse({"ok": True, "recorded": _recorded_json(item, request.user)})
+
+
+@require_POST
+def api_audio_accept(request):
+    """POST {items: ["word|wuk5ka1.wav", …]} (éditeurs) : la version retenue
+    de chacun est écoutée et acceptée -- l'élément enregistré seul quitte
+    « 🎧 Prises » pour « prêt » (Validés). {recorded: [...]}."""
+    if not request.user.is_authenticated or not is_editor(request.user):
+        return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
+    keys = (_json_body(request) or {}).get("items") or []
+    if not isinstance(keys, list):
+        return JsonResponse({"error": "items : une liste."}, status=400)
+    out = []
+    for key in keys[:500]:
+        kind, _, filename = str(key).partition("|")
+        item = RecordedItem.objects.filter(kind=kind, filename=filename).prefetch_related("audios").first()
+        kept = item.retained() if item else None
+        if kept is None:
+            continue
+        if kept.accepted_at is None:
+            RecordedAudio.objects.filter(id=kept.id).update(accepted_at=timezone.now(), accepted_by=request.user)
+        out.append(_recorded_json(RecordedItem.objects.prefetch_related("audios__user", "audios__accepted_by").get(id=item.id), request.user))
+    return JsonResponse({"ok": True, "recorded": out})
 
 
 @require_POST

@@ -245,6 +245,21 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
   .rec-serie-form label { display: grid; gap: 0.2rem; font-size: 0.8rem; font-weight: 600; }
   .rec-serie-form input { min-height: 2.4rem; padding: 0 0.6rem; border-radius: 0.45rem; border: 1px solid #4A413A; background: #2A2420; color: #F5EFE6; }
   .rec-show[data-theme="light"] .rec-serie-form input { background: #fff; border-color: #DDD0BD; color: #261F1C; }
+  /* 🎧 Prises : les audios enregistrés un par un, à écouter et accepter. */
+  .rb-check { margin: 0.5rem 0 1rem; padding: 0.7rem 0.8rem; border: 1px solid #FCD34D; border-radius: 0.7rem; background: #FFFBEB; }
+  .rb-check[hidden] { display: none; }
+  .rb-check-head h3 { margin: 0; font-size: 1rem; font-weight: 700; color: #92400E; }
+  .rb-check-head p { margin: 0.2rem 0 0.5rem; font-size: 0.8rem; color: #6B6259; }
+  .rb-check-all { min-height: 2.25rem; padding: 0 1rem; border-radius: 9999px; background: #065F46; color: #fff; font-weight: 600; margin-bottom: 0.4rem; }
+  .rb-check-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .rb-check-table td { padding: 0.35rem 0.4rem; border-top: 1px solid #FDE68A; vertical-align: middle; }
+  .rb-check-hz .hanzi { font-size: 1.3rem; }
+  .rb-check-py, .rb-check-sub { color: #6B6259; font-size: 0.8rem; }
+  .rb-check-act { white-space: nowrap; text-align: right; }
+  .rb-check-ok { min-height: 2.1rem; padding: 0 0.8rem; border-radius: 9999px; background: #065F46; color: #fff; font-weight: 600; }
+  .rb-check-redo { min-height: 2.1rem; padding: 0 0.8rem; border-radius: 9999px; border: 1px solid #FCA5A5; background: #fff; color: #991B1B; font-weight: 600; }
+  .rb-check .vt-audio-play { border: 0; background: #065F46; color: #fff; border-radius: 9999px; width: 2rem; height: 2rem; }
+  @media (max-width: 640px) { .rb-check-table td:nth-child(3) { display: none; } .rb-check-act { white-space: normal; } }
   /* Les filtres de « À valider » (aussi hors du Suivi, d'où ces règles). */
   .rb-facets { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; font-size: 0.8rem; margin: 0.35rem 0; }
   .rb-facets label { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0 0.15rem 0 0.55rem; min-height: 2rem;
@@ -318,6 +333,7 @@ et seul pour les lecteurs (parcours.html).{% endcomment %}
       un élément à la main (enregistreur), à déclarer avec « 🎧 Déclarer la prise » : elle passe dans « Prises », avec
       ses noms pour Audacity, dans l'ordre.</div></details>
   </section>
+  <section id="rb-check" class="rb-check" aria-label="Enregistrés un par un, à écouter" hidden></section>
   <section id="rb-sessions" class="rec-wrap" aria-label="Prises" hidden></section>
   <div class="pc-toast" id="rb-toast" role="status" hidden></div>
 </div>

@@ -903,6 +903,12 @@ class RecordedItem(models.Model):
     def __str__(self):
         return f"{self.filename} ({self.kind})"
 
+    def to_check(self):
+        """Enregistré seul (hors prise) et pas encore accepté : à écouter
+        dans « 🎧 Prises » avant d'être prêt."""
+        kept = self.retained()
+        return bool(kept and not self.session_id and kept.accepted_at is None)
+
     def retained(self):
         """La version qui part dans le zip et qu'on écoute d'abord : celle
         retenue par un éditeur, sinon la plus récente (None : aucune)."""
@@ -923,6 +929,11 @@ class RecordedAudio(models.Model):
     seconds = models.FloatField(null=True, blank=True)
     # Retenue par un éditeur pour le zip e-reo (une au plus par élément).
     chosen = models.BooleanField(default=False)
+    # Écoutée et acceptée par un éditeur (étape « 🎧 Prises ») : une version
+    # enregistrée seule, hors prise, n'est « prête » qu'une fois acceptée.
+    # La refaire (nouveau fichier) l'efface : à réécouter.
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

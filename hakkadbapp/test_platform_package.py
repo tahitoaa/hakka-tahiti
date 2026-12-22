@@ -46,7 +46,10 @@ class RecordingsPackageTest(TestCase):
 
         u = User.objects.create_user("enregistreur", first_name="Ana")
         item = RecordedItem.objects.create(kind="word", filename="wuk5ka1.wav", hanzi="屋家", pinyin="wuk5ka1")
-        RecordedAudio.objects.create(item=item, user=u, path="a-enregistrer/word/" + "0" * 32 + ".wav", seconds=1.2)
+        from django.utils import timezone
+
+        RecordedAudio.objects.create(item=item, user=u, path="a-enregistrer/word/" + "0" * 32 + ".wav", seconds=1.2,
+                                     accepted_at=timezone.now())     # écouté et accepté (« 🎧 Prises »)
         RecordedItem.objects.create(kind="word", filename="ngai2.wav")          # cochée, sans audio : rien
         r = build(stored=True)
         found = {i["id"]: i for i in r["items"]}

@@ -136,6 +136,7 @@ urlpatterns = [
     path("api/a-enregistrer/audio/ecouter", recordings.api_audio_urls, name="recordings_audio_urls"),
     path("api/a-enregistrer/sur-ereo", recordings.api_on_ereo, name="recordings_on_ereo"),
     path("api/a-enregistrer/audio/version/<int:version_id>", recordings.api_audio_version, name="recordings_audio_version"),
+    path("api/a-enregistrer/audio/accepter", recordings.api_audio_accept, name="recordings_audio_accept"),
     path("plateforme/", platform_upload.page, name="platform"),
     path("api/plateforme/paquet", platform_package.package, name="platform_package"),
     path("api/plateforme/paquet/exporte", platform_package.exported, name="platform_package_exported"),

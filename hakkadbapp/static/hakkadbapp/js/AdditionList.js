@@ -1699,7 +1699,10 @@ class ValidationShow {
             if (!rec) return [];
             if (!rec.started) await rec.load();
             // Les mêmes filtres que la liste « À enregistrer » (facettes, « Masquer les 👍 »).
+            // « 🎧 Prises » : d'abord les audios enregistrés seuls, à écouter et accepter.
+            const first = (it) => (RecordBoard.state(it) === 'tocheck' ? 0 : 1);
             return rec.items.filter((it) => RecordBoard.journeyStep(it) === step && rec.passes(it))
+                .map((it, i) => [it, i]).sort((x, y) => first(x[0]) - first(y[0]) || x[1] - y[1]).map(([it]) => it)
                 .map((it) => ({ type: 'rec', key: it.key, addition: it.addition }));
         }
         if (step === 'ereo') {
@@ -1787,6 +1790,17 @@ class ValidationShow {
     recLine(it) {
         const esc = AdditionList.escapeHtml;
         const s = it.rec?.session;
+        const state = RecordBoard.state(it);
+        if (state === 'tocheck') {
+            const kept = (it.rec.versions || []).find((v) => v.retained) || {};
+            const secs = it.rec.seconds ? ` · ${String(Math.round(it.rec.seconds * 10) / 10).replace('.', ',')} s` : '';
+            const editor = this.ctx?.rec?.editor;
+            return `<span class="vs-check">🔊 Enregistré seul : à écouter avant de l’accepter · <code>${esc(it.filename)}</code>${secs}${kept.by ? ` · ${esc(kept.by)}` : ''}
+                <button type="button" class="vt-audio-play" data-audio-play="${esc(it.key)}" aria-label="Écouter">▶</button>
+                ${editor ? `<button type="button" class="rb-check-ok" data-vs-audio-accept="${esc(it.key)}">✓ Accepter</button>
+                <button type="button" class="rb-check-redo" data-vs-audio-redo="${kept.id || ''}">↻ À refaire</button>` : ''}</span>`;
+        }
+        if (state === 'ready' && it.rec?.audio) return `✓ Audio accepté : prêt · <code>${esc(it.filename)}</code>`;
         if (RecordBoard.inPrise(it)) {
             return `🎧 Dans la prise du ${s?.on ? esc(new Date(s.on).toLocaleDateString('fr-FR')) : '?'} : à découper · <code>${esc(it.filename)}</code>`;
         }
@@ -2053,6 +2067,19 @@ class ValidationShow {
         if (!b || e.detail > 1) return;                       // the 2nd click of a double click
         if (b.dataset.vsStep) { this.switchStep(b.dataset.vsStep); return; }
         if (b.hasAttribute('data-vs-hide-approved')) { this.toggleApproved(); return; }
+        // 🎧 Prises : un audio enregistré seul, écouté puis accepté (ou à refaire).
+        if (b.dataset.vsAudioAccept || b.dataset.vsAudioRedo !== undefined) {
+            const rec = this.ctx?.rec;
+            if (!rec || this.locked()) return;
+            b.disabled = true;
+            try {
+                if (b.dataset.vsAudioAccept) await rec.accept([b.dataset.vsAudioAccept]);
+                else if (b.dataset.vsAudioRedo) await rec.version(Number(b.dataset.vsAudioRedo), 'delete');
+            } catch (err) { b.disabled = false; this.render(err.message); return; }
+            this.render();
+            if (this.pos < this.ids.length - 1) setTimeout(() => this.move(1, { force: true }), 600);
+            return;
+        }
         if (b.dataset.vsNav) { this.move(Number(b.dataset.vsNav)); return; }
         if (b.hasAttribute('data-vs-goto')) { this.ctx?.goStep?.(this.step); this.dialog.close(); return; }
         if (b.dataset.vsCopy !== undefined) { AdditionList.copy(this.ereoCopies?.[Number(b.dataset.vsCopy)] || '', b); return; }

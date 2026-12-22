@@ -262,7 +262,8 @@ def stored_recordings():
     out = {}
     for r in RecordedItem.objects.filter(audios__isnull=False).distinct().prefetch_related("audios__user"):
         kept = r.retained()
-        if kept and r.filename not in out:
+        # Enregistré seul et pas encore écouté / accepté (« 🎧 Prises ») : il attend.
+        if kept and r.filename not in out and not r.to_check():
             user = kept.user
             out[r.filename] = {"key": f"{r.kind}|{r.filename}", "seconds": kept.seconds,
                                "by": (user.get_full_name() or user.username) if user else ""}

@@ -13,7 +13,7 @@
  * La partie sans navigateur (RecordBoard.* statiques) est testée dans
  * tests/recordBoard.test.js. */
 class RecordBoard {
-    static STATES = [['todo', 'À faire'], ['inprise', 'Dans une prise'], ['ready', 'Prêts'], ['covered', 'Couverts par un homophone'], ['', 'Tout']];
+    static STATES = [['todo', 'À faire'], ['inprise', 'Dans une prise'], ['tocheck', 'À écouter'], ['ready', 'Prêts'], ['covered', 'Couverts par un homophone'], ['', 'Tout']];
     static PAGE = 200;
 
     static escape(s) {
@@ -36,6 +36,8 @@ class RecordBoard {
      *  ready (une version audio, ou sa prise est traitée) · covered (l'audio
      *  d'un homophone de la plateforme). */
     static state(it) {
+        // Enregistré seul (hors prise), pas encore écouté et accepté : dans « 🎧 Prises ».
+        if (it.rec?.to_check) return 'tocheck';
         if (it.step === 'pret') return !it.rec && it.homophone ? 'covered' : 'ready';
         if (it.rec?.session) return 'inprise';
         return 'todo';
@@ -50,7 +52,7 @@ class RecordBoard {
      *  'prises', ou '' (prêt : il compte dans « Validés » / « Sur e-reo »). */
     static journeyStep(it) {
         if (!RecordBoard.recordable(it)) return '';
-        if (RecordBoard.inPrise(it)) return 'prises';
+        if (RecordBoard.inPrise(it) || RecordBoard.state(it) === 'tocheck') return 'prises';
         return RecordBoard.state(it) === 'todo' ? 'a_enregistrer' : '';
     }
 
@@ -116,8 +118,8 @@ class RecordBoard {
         }
         const session = it.rec?.session || (recorded.session ? { id: recorded.session } : null);
         it.rec = { audio: recorded.audio, seconds: recorded.seconds, versions: recorded.versions || [],
-            by: recorded.by, at: recorded.at, audio_at: recorded.audio_at, session };
-        it.step = recorded.audio || session?.status === 'processed' ? 'pret' : 'prise';
+            by: recorded.by, at: recorded.at, audio_at: recorded.audio_at, session, to_check: !!recorded.to_check };
+        it.step = !recorded.to_check && (recorded.audio || session?.status === 'processed') ? 'pret' : 'prise';
         return it;
     }
 
@@ -255,7 +257,7 @@ class RecordBoard {
             url.searchParams.set('etape', this.view);
             try { history.replaceState(null, '', url); } catch (e) { /* ignore */ }
         }
-        if (prises) return this.mountSessions();
+        if (prises) { this.renderCheck(); return this.mountSessions(); }
         this.renderBar();
         this.renderRows();
     }
@@ -478,6 +480,52 @@ class RecordBoard {
         this.toast(action === 'choose' ? '★ Version retenue pour le zip' : 'Version supprimée');
     }
 
+    /** « 🎧 Prises » : les éléments enregistrés un par un, à écouter puis accepter
+     *  (ou à refaire) avant d'être prêts (Validés, zip). */
+    toCheck() {
+        // (Deux ajouts homophones partagent un fichier : une ligne.)
+        const seen = new Set();
+        return this.items.filter((it) => RecordBoard.state(it) === 'tocheck' && !seen.has(it.key) && seen.add(it.key));
+    }
+
+    renderCheck() {
+        const box = this.$('#rb-check');
+        if (!box) return;
+        const list = this.toCheck();
+        box.hidden = !list.length;
+        if (!list.length) { box.innerHTML = ''; return; }
+        const e = RecordBoard.escape;
+        const editor = this.editor;
+        box.innerHTML = `<div class="rb-check-head"><h3>🔊 Enregistrés un par un : à écouter <span class="rb-n">${list.length}</span></h3>
+            <p>Chaque audio enregistré seul attend ici qu’un éditeur l’écoute : ✓ Accepter le fait passer « prêt » (Validés, zip) ; ↻ À refaire l’efface et le renvoie dans « À enregistrer ».</p>
+            ${editor && list.length > 1 ? `<button type="button" class="rb-check-all" data-check-accept-all>✓ Tout accepter (${list.length})</button>` : ''}</div>
+          <table class="rb-check-table no-auto-csv"><tbody>${list.map((it) => {
+              const kept = (it.rec.versions || []).find((v) => v.retained) || {};
+              const secs = it.rec.seconds ? `${String(Math.round(it.rec.seconds * 10) / 10).replace('.', ',')} s` : '';
+              return `<tr data-check-key="${e(it.key)}">
+                <td><button type="button" class="vt-audio-play" data-play="${e(it.key)}" aria-label="Écouter ${e(it.filename)}">▶</button></td>
+                <td class="rb-check-hz"><span class="hanzi">${e(it.hanzi)}</span> <span class="rb-check-py">${e(RecordBoard.tones(it.pinyin))}</span></td>
+                <td>${e(it.french)}</td>
+                <td><code>${e(it.filename)}</code> <span class="rb-check-sub">${[secs, kept.by].filter(Boolean).map(e).join(' · ')}</span></td>
+                <td class="rb-check-act">${editor ? `<button type="button" class="rb-check-ok" data-check-accept="${e(it.key)}">✓ Accepter</button>
+                  <button type="button" class="rb-check-redo" data-check-redo="${kept.id || ''}">↻ À refaire</button>` : '<span class="rb-check-sub">en attente d’un éditeur</span>'}</td></tr>`;
+          }).join('')}</tbody></table>`;
+    }
+
+    /** ✓ Accepter : la version retenue de chacun (clés « kind|fichier »). */
+    async accept(keys) {
+        const { recorded } = await this.post('/api/a-enregistrer/audio/accepter', { items: keys });
+        recorded.forEach((r) => {
+            const it = this.items.find((x) => x.key === `${r.kind}|${r.filename}`);
+            if (it) this.remember(it, r);
+        });
+        this.toast(`✓ ${recorded.length} audio${recorded.length > 1 ? 's' : ''} accepté${recorded.length > 1 ? 's' : ''} : prêt${recorded.length > 1 ? 's' : ''} pour le zip`);
+        if (this.view === 'prises') this.renderCheck();
+        this.renderCounts();
+        this.listeners.forEach((f) => f());
+        return recorded;
+    }
+
     async play(key) {
         const { urls } = await this.post('/api/a-enregistrer/audio/ecouter', { items: [key] });
         if (!urls[key]) throw new Error('pas d’audio');
@@ -553,6 +601,16 @@ class RecordBoard {
             const k = ev.target.closest('[data-kind-tab]');
             if (k) { this.f.kind = k.dataset.kindTab; this.limit = RecordBoard.PAGE; this.render(); return; }
             if (ev.target.closest('#rb-more')) { this.limit += RecordBoard.PAGE; this.renderRows(); return; }
+            const ok = ev.target.closest('[data-check-accept]');
+            if (ok) { ok.disabled = true; this.accept([ok.dataset.checkAccept]).catch((err) => { ok.disabled = false; this.toast(err.message, true); }); return; }
+            const all = ev.target.closest('[data-check-accept-all]');
+            if (all) { all.disabled = true; this.accept(this.toCheck().map((it) => it.key)).catch((err) => { all.disabled = false; this.toast(err.message, true); }); return; }
+            const redo = ev.target.closest('[data-check-redo]');
+            if (redo && redo.dataset.checkRedo) {
+                this.version(Number(redo.dataset.checkRedo), 'delete').then(() => { if (this.view === 'prises') this.renderCheck(); this.listeners.forEach((f) => f()); })
+                    .catch((err) => this.toast(err.message, true));
+                return;
+            }
             if (ev.target.closest('[data-hide-approved]')) { RecordBoard.toggleApproved(); return; }
             if (ev.target.closest('[data-facets-reset]')) {
                 this.facets = {};
@@ -564,7 +622,7 @@ class RecordBoard {
             if (tool) return this.tool(tool.dataset.tool);
             if (ev.target.closest('[data-declare-cancel]')) { this.$('#rb-declare').hidden = true; return; }
             const play = ev.target.closest('[data-play]');
-            if (play && this.root.querySelector('#rb-record').contains(play)) {
+            if (play && (this.root.querySelector('#rb-record').contains(play) || this.root.querySelector('#rb-check')?.contains(play))) {
                 this.play(play.dataset.play).catch((err) => this.toast(`Écoute impossible : ${err.message}`, true));
                 return;
             }

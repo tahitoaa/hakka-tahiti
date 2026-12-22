@@ -4,6 +4,7 @@ Run: python manage.py test hakkadbapp.test_parcours --settings=hakkadbapp.settin
 """
 from django.contrib.auth.models import Group, User
 from django.test import TestCase
+from django.utils import timezone
 
 from .models import LexiconAddition, RecordedAudio, RecordedItem, RecordingSession, ReviewComment, Traces, Word
 from .parcours import addition_key
@@ -34,7 +35,8 @@ class ParcoursTest(TestCase):
         RecordedItem.objects.create(kind=k, filename=f, session=session)
         k, f = addition_key(self.ready).split("|")
         ready = RecordedItem.objects.create(kind=k, filename=f)
-        RecordedAudio.objects.create(item=ready, path="a-enregistrer/word/x.wav", seconds=1.2)
+        # Enregistré seul, déjà écouté et accepté : prêt.
+        RecordedAudio.objects.create(item=ready, path="a-enregistrer/word/x.wav", seconds=1.2, accepted_at=timezone.now())
         ReviewComment.objects.create(target_type="addition", target_id=self.review.id, text="ton ?")
 
     def test_steps(self):
@@ -123,3 +125,64 @@ class AudioVersionsTest(TestCase):
         self.client.force_login(self.b)
         self.client.post(f"/api/a-enregistrer/audio/version/{vb.id}", {"action": "delete"}, content_type="application/json")
         self.assertEqual(list(RecordedAudio.objects.values_list("user__username", flat=True)), ["a"])
+
+
+class AudioCheckTest(TestCase):
+    """Un audio enregistré seul (hors prise) attend dans « 🎧 Prises » qu'un
+    éditeur l'écoute et l'accepte avant d'être prêt (Validés, zip)."""
+
+    def setUp(self):
+        self.ed = User.objects.create_user("ed")
+        self.item = RecordedItem.objects.create(kind="word", filename="von3.wav", hanzi="碗", pinyin="von3")
+        self.audio = RecordedAudio.objects.create(item=self.item, user=self.ed, path="a-enregistrer/word/" + "1" * 32 + ".wav", seconds=0.9)
+
+    def test_to_check_until_accepted(self):
+        from .parcours import _rec_step
+
+        item = RecordedItem.objects.prefetch_related("audios").get(id=self.item.id)
+        self.assertTrue(item.to_check())
+        self.assertEqual(_rec_step(item), "prise")
+        self.client.force_login(self.ed)
+        r = self.client.post("/api/a-enregistrer/audio/accepter", {"items": ["word|von3.wav", "word|absent.wav"]},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        rec = r.json()["recorded"]
+        self.assertEqual(len(rec), 1)
+        self.assertFalse(rec[0]["to_check"])
+        self.assertTrue(rec[0]["versions"][0]["accepted"])
+        item = RecordedItem.objects.prefetch_related("audios").get(id=self.item.id)
+        self.assertEqual(_rec_step(item), "pret")
+
+    def test_items_in_a_take_need_no_check(self):
+        self.item.session = RecordingSession.objects.create(recorded_on="2026-12-01")
+        self.item.save()
+        self.assertFalse(RecordedItem.objects.get(id=self.item.id).to_check())
+
+    def test_a_new_file_must_be_checked_again(self):
+        from unittest import mock
+
+        self.audio.accepted_at = timezone.now()
+        self.audio.save()
+        self.client.force_login(self.ed)
+        with mock.patch("hakkadbapp.recordings._drop_audio"):
+            r = self.client.post("/api/a-enregistrer/audio/enregistre", {
+                "kind": "word", "filename": "von3.wav", "path": "a-enregistrer/word/" + "2" * 32 + ".wav", "seconds": 1.0},
+                content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["recorded"]["to_check"])
+
+    def test_readers_cannot_accept(self):
+        reader = User.objects.create_user("lect")
+        reader.groups.add(Group.objects.get_or_create(name=READERS_GROUP)[0])
+        self.client.force_login(reader)
+        r = self.client.post("/api/a-enregistrer/audio/accepter", {"items": ["word|von3.wav"]}, content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        self.assertIsNone(RecordedAudio.objects.get(id=self.audio.id).accepted_at)
+
+    def test_not_in_the_zip_before_acceptance(self):
+        from .platform_package import stored_recordings
+
+        self.assertEqual(stored_recordings(), {})
+        self.audio.accepted_at = timezone.now()
+        self.audio.save()
+        self.assertIn("von3.wav", stored_recordings())

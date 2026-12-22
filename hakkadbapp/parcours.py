@@ -61,6 +61,8 @@ def _rec_step(r):
     ou prise marquée traitée : prêt."""
     if r is None:
         return "a_enregistrer"
+    if r.to_check():
+        return "prise"          # enregistré seul : à écouter et accepter (« 🎧 Prises »)
     return "pret" if r.audios.all() or (r.session_id and r.session.status == r.session.STATUS_PROCESSED) else "prise"
 
 
@@ -71,7 +73,7 @@ def items_for(user):
     from .recordings import to_record
 
     recorded = {f"{r.kind}|{r.filename}": r
-                for r in RecordedItem.objects.select_related("recorded_by", "session").prefetch_related("audios__user")}
+                for r in RecordedItem.objects.select_related("recorded_by", "session").prefetch_related("audios__user", "audios__accepted_by")}
     words, expressions, covered, _date = to_record()
     homophones = {f"word|{r['filename']}": r.get("homophone") for r in covered}
     rows = {}
