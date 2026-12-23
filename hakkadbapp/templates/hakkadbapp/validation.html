@@ -132,16 +132,16 @@
     <button type="button" class="vs-close" data-vs="close" aria-label="Fermer le diaporama">✕</button></div>
   <nav class="vs-steps" id="vs-steps" aria-label="Étapes du parcours"></nav>
   <div class="vs-card" id="vs-card"></div>
-  <div class="vs-actions">
-    <button type="button" class="saisie-btn-validate" data-vs-status="validated">✓ Valider</button>
-    <button type="button" class="saisie-btn-reject" data-vs-status="rejected">✕ Rejeter</button>
-    <button type="button" class="saisie-btn-neutral" data-vs="edit">✎ Corriger</button>
-    <button type="button" class="saisie-btn-neutral" data-vs="comment">💬 Commenter</button>
-    <button type="button" class="saisie-btn-neutral" data-vs-status="draft">↺ Brouillon</button>
-  </div>
-  <div class="vs-nav">
-    <button type="button" data-vs-nav="-1">← Précédent</button>
-    <button type="button" data-vs-nav="1">Suivant →</button>
+  <div class="vs-bar">
+    <button type="button" class="vs-arrow" data-vs-nav="-1" aria-label="Précédent" title="Précédent (←)">‹</button>
+    <div class="vs-actions">
+      <button type="button" class="saisie-btn-validate vs-primary" data-vs-status="validated"><i aria-hidden="true">✓</i><span>Valider</span></button>
+      <button type="button" class="saisie-btn-reject" data-vs-status="rejected"><i aria-hidden="true">✕</i><span>Rejeter</span></button>
+      <button type="button" class="saisie-btn-neutral" data-vs="edit"><i aria-hidden="true">✎</i><span>Corriger</span></button>
+      <button type="button" class="saisie-btn-neutral" data-vs="comment"><i aria-hidden="true">💬</i><span>Commenter</span></button>
+      <button type="button" class="saisie-btn-neutral" data-vs-status="draft"><i aria-hidden="true">↺</i><span>Brouillon</span></button>
+    </div>
+    <button type="button" class="vs-arrow" data-vs-nav="1" aria-label="Suivant" title="Suivant (→)">›</button>
   </div>
   <p class="vs-keys" aria-hidden="true"><kbd>←</kbd> <kbd>→</kbd> naviguer · <kbd>Début</kbd> <kbd>Fin</kbd> ·
     <kbd>V</kbd> valider · <kbd>R</kbd> rejeter · <kbd>E</kbd> corriger · <kbd>C</kbd> commenter · <kbd>B</kbd> brouillon · <kbd>Échap</kbd> fermer</p>

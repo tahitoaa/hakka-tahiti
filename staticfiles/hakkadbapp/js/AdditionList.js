@@ -1968,12 +1968,13 @@ class ValidationShow {
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : '';
         const summary = [remarks.length ? `💬 ${remarks.length} remarque${remarks.length > 1 ? 's' : ''}` : '',
             dups ? '⧉ doublons possibles' : '', notes ? '字 lectures' : '', a.observations ? 'observations' : ''].filter(Boolean).join(' · ');
+        if (this.shownId !== a.id) { this.shownId = a.id; this.card.scrollTop = 0; }   // nouvelle diapo : on repart du haut
         this.card.innerHTML = `
             <div class="vs-meta"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.table.statusLabels[a.status] || a.status)}</span>${AdditionList.incompleteBadge(a)}
-              <span class="vs-kind ${a.kind === 'word' ? 'is-word' : 'is-expression'}">${a.kind === 'word' ? 'Mot' : 'Expression'}</span>
               <span class="vs-author">par <b>${author}</b>${edited} · ${date}</span></div>
-            <div class="vs-sheet">
-            <div class="vs-hero">
+            <div class="vs-layout">
+            <div class="vs-left">
+            <div class="vs-hero"><span class="vs-kind ${a.kind === 'word' ? 'is-word' : 'is-expression'}">${a.kind === 'word' ? 'Mot' : 'Expression'}</span>
             ${cols ? `<div class="vs-cut" lang="zh">${colGroups.map((g) => `<span class="vs-wg">${g.map((w) => `<span class="vs-w${w.punct ? ' is-punct' : ''}${w.text ? ' is-text' : ''}">
                 <span class="vs-w-py">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '&nbsp;'}</span>
                 <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span>
@@ -1981,14 +1982,15 @@ class ValidationShow {
             : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}</div>
                <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}${AdditionList.typeTag(a)}</div>`}
             </div>
+            ${typeof Visas !== 'undefined' && Visas.ready() ? `<div class="vs-visas"><span class="vs-visas-lbl">Votre avis</span>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}
+            </div>
+            <div class="vs-right">
             ${this.editing ? `<div class="vs-edit">
                 <a class="saisie-btn saisie-btn-neutral vs-saisie-link" href="${esc(this.table.saisieUrl || '/saisie/')}?modifier=${a.id}">✎ Corriger les caractères ou le pinyin dans la Saisie</a>
                 ${field('french', 'Français', a.french)}${field('english', 'Anglais', a.english)}
                 ${field('themes', 'Thème', a.themes)}${field('observations', 'Observations', a.observations)}
                 <div class="vs-edit-actions"><button type="button" class="saisie-btn saisie-btn-validate" data-vs="save">Enregistrer la correction</button>
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs="cancel">Annuler</button></div></div>` : fields}
-            </div>
-            ${typeof Visas !== 'undefined' && Visas.ready() ? `<div class="vs-visas"><span class="vs-visas-lbl">Votre avis</span>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}
             ${this.commenting ? `<div class="vs-edit vs-comment">
                 <label class="vs-field"><span>Commentaire</span><textarea data-vs-comment rows="3" placeholder="Votre remarque sur cet ajout…"></textarea></label>
                 <div class="vs-edit-actions"><button type="button" class="saisie-btn saisie-btn-validate" data-vs="send-comment">Envoyer</button>
@@ -2005,12 +2007,15 @@ class ValidationShow {
                 <div class="vs-quick">${AdditionList.quickLinks(a)}</div>
               </div>
             </details>
+            </div>
+            </div>
             <p class="vs-message" role="status">${esc(message)}</p>`;
         // Un ajout validé à enregistrer, ou dans une prise : où il en est.
         const recIt = e?.type === 'rec' ? this.ctx?.rec?.items.find((x) => x.key === e.key) : null;
-        if (recIt) this.card.querySelector('.vs-meta')?.insertAdjacentHTML('afterend', `<div class="vs-rec-banner">${this.recLine(recIt)}</div>`);
+        const under = this.card.querySelector('.vs-hero') || this.card.querySelector('.vs-meta');
+        if (recIt) under?.insertAdjacentHTML('afterend', `<div class="vs-rec-banner">${this.recLine(recIt)}</div>`);
         // Un ajout validé : son audio, bien visible (fichier, ▶), ou ⚠ pas d'audio.
-        else if (a.status === 'validated') this.card.querySelector('.vs-meta')?.insertAdjacentHTML('afterend', `<div class="vs-audio-banner">${ValidationTable.audioBadge(a, true)}</div>`);
+        else if (a.status === 'validated') under?.insertAdjacentHTML('afterend', `<div class="vs-audio-banner">${ValidationTable.audioBadge(a, true)}</div>`);
         // Le sens de chaque mot du découpage, et ses homonymes (mêmes caractères).
         if (cols) this.showSenses(a, cols);
         // The expressions holding this word (fetched once per word).

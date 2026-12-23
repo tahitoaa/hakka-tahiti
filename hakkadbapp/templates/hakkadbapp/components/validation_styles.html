@@ -566,6 +566,7 @@
   .vs-meta .vs-ereo-type { font-size: 0.95rem; padding: 0.15rem 0.75rem; }
   /* Une diapo qui n'est pas un ajout (correction, enregistrement) : sans les boutons d'ajout. */
   .vs-dialog .vs-actions[hidden], .vs-dialog .vs-keys[hidden] { display: none !important; }
+  .vs-dialog .vs-bar:has(.vs-actions[hidden]) { grid-template-columns: auto 1fr auto; }
   .pc-kind { display: inline-block; padding: 0 0.5rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 800; color: #fff; }
   .pc-kind.is-word { background: #1d4ed8; } .pc-kind.is-expression { background: #7c3aed; }
   .pc-badge { display: inline-block; padding: 0 0.45rem; border-radius: 9999px; font-size: 0.7rem; font-weight: 700; }
@@ -618,46 +619,58 @@
   .vs-remarks del { color: #991b1b; background: #fee2e2; } .vs-remarks ins { color: #065f46; background: #d1fae5; text-decoration: none; }
   .vs-remark-actions { display: flex; gap: 0.35rem; margin-top: 0.3rem; }
   .vs-message { min-height: 1.2rem; font-weight: 700; color: #065f46; }
-  /* Diapo d'un ajout : le hakka en grand, puis les champs proposés alignés,
-     l'avis (gros 👍 👎) et les détails en petit. Ordinateur, tablette, téléphone. */
+  /* Diapo d'un ajout, réorganisée : à gauche la carte hakka (type, caractères,
+     pinyin, audio, avis 👍 👎) ; à droite la fiche FR / EN / Thème et les
+     détails en petit. Une seule colonne sur téléphone. En bas, une barre :
+     ‹ précédent · actions (Valider en tête) · suivant ›. */
+  .vs-dialog[open] { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
   .vs-card > * { flex-shrink: 0; }   /* la diapo défile : rien ne s’écrase */
-  /* Une fiche compacte : le hakka en tête (plus petit qu'avant), puis FR / EN / Thème. */
-  .vs-sheet { width: 100%; max-width: 40rem; margin: 0 auto; border: 1px solid #E8DFD2; border-radius: 0.8rem; background: #fff; overflow: hidden; text-align: left; }
-  .vs-sheet .vs-edit { max-width: none; padding: 0.6rem 0.8rem; }
-  .vs-hero { display: flex; flex-direction: column; align-items: center; gap: 0.05rem; padding: 0.6rem 0.8rem 0.5rem; background: #FBF7F1; text-align: center; }
-  .vs-sheet .vs-hanzi { font-size: clamp(2.4rem, 8vmin, 4rem) !important; line-height: 1.1; }
-  .vs-sheet .vs-pinyin { font-size: clamp(1.05rem, 2.6vmin, 1.35rem); font-weight: 700; }
-  .vs-sheet .vs-pinyin .vt-wtype { font-weight: 400; }
-  .vs-sheet .vs-w-hz { font-size: clamp(1.6rem, 5.5vmin, 2.8rem) !important; }
-  .vs-sheet .vs-w-py { font-size: clamp(0.85rem, 2.2vmin, 1.1rem); }
-  .vs-sheet .vs-w-fr { font-size: 0.78rem; }
-  .vs-sheet .vs-w-txt { font-size: clamp(1rem, 3vmin, 1.4rem); }
-  .vs-sheet .vs-cut { gap: 0.4rem 0.5rem; }
-  .vs-sheet .vs-w { padding: 0.2rem 0.4rem 0.15rem; border-radius: 0.6rem; }
-  .vs-kind { padding: 0.05rem 0.6rem; border-radius: 9999px; font-weight: 700; color: #fff; }
+  .vs-dialog .vs-card { justify-content: flex-start; padding-top: 0.75rem; }
+  .vs-layout { display: grid; gap: 0.75rem; width: 100%; max-width: 64rem; margin: 0 auto; text-align: left; align-items: start; }
+  @media (min-width: 760px) { .vs-layout { grid-template-columns: minmax(15rem, 2fr) 3fr; gap: 1.25rem; } .vs-left { position: sticky; top: 0; } }
+  .vs-left { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid #E8DFD2; border-radius: 0.9rem; background: #FBF7F1; }
+  .vs-right { display: grid; gap: 0.6rem; min-width: 0; align-content: start; }
+  .vs-hero { position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; padding-top: 1.4rem; text-align: center; }
+  .vs-hero .vs-kind { position: absolute; top: 0; left: 0; }
+  .vs-left .vs-hanzi { font-size: clamp(2.6rem, 8vmin, 4.2rem) !important; line-height: 1.1; }
+  .vs-left .vs-pinyin { font-size: clamp(1.05rem, 2.6vmin, 1.35rem); font-weight: 700; }
+  .vs-left .vs-pinyin .vt-wtype { font-weight: 400; }
+  .vs-left .vs-cut { gap: 0.35rem 0.45rem; justify-content: center; }
+  .vs-left .vs-w { padding: 0.2rem 0.35rem 0.15rem; border-radius: 0.6rem; }
+  .vs-left .vs-w-hz { font-size: clamp(1.6rem, 5vmin, 2.6rem) !important; }
+  .vs-left .vs-w-py { font-size: clamp(0.8rem, 2vmin, 1rem); }
+  .vs-left .vs-w-fr { font-size: 0.72rem; }
+  .vs-left .vs-w-txt { font-size: clamp(1rem, 3vmin, 1.35rem); }
+  .vs-left .vs-rec-banner, .vs-left .vs-audio-banner { margin: 0; max-width: none; font-size: 0.8rem; }
+  .vs-kind { padding: 0.05rem 0.55rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 700; color: #fff; }
   .vs-kind.is-word { background: #1d4ed8; } .vs-kind.is-expression { background: #7c3aed; }
-  .vs-fields { display: grid; margin: 0; border-top: 1px solid #E8DFD2; }
-  .vs-f { display: grid; grid-template-columns: 5.5rem 1fr; align-items: baseline; gap: 0.6rem; padding: 0.4rem 0.8rem; }
+  .vs-meta { justify-content: center; }
+  /* La fiche : libellé à gauche, valeur à droite. */
+  .vs-fields { display: grid; margin: 0; border: 1px solid #E8DFD2; border-radius: 0.9rem; background: #fff; overflow: hidden; }
+  .vs-f { display: grid; grid-template-columns: 5.5rem 1fr; align-items: baseline; gap: 0.6rem; padding: 0.55rem 0.8rem; }
   .vs-f + .vs-f { border-top: 1px solid #F0E8DC; }
   .vs-f dt { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #8A8077; }
   .vs-f dd { margin: 0; color: #261F1C; overflow-wrap: anywhere; line-height: 1.35; }
-  .vs-f-fr dd { font-size: 1.1rem; font-weight: 600; }
+  .vs-f-fr dd { font-size: 1.15rem; font-weight: 600; }
   .vs-f-en dd { font-size: 1rem; font-style: italic; color: #3A3430; }
   .vs-f-th dd { font-size: 0.95rem; }
   .vs-f-empty { color: #A39A90; font-style: normal; font-weight: 400; }
   .vs-f.is-missing { background: #FFFBEB; }
   .vs-f.is-missing .vs-f-empty { color: #B45309; font-weight: 700; }
-  /* L'avis : des pouces assez gros pour le doigt. */
-  .vs-visas { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem; }
-  .vs-visas-lbl { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; }
-  .vs-visas .vz { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem; }
-  .vs-visas .vz-btn { min-width: 3.6rem; min-height: 2.9rem; padding: 0 0.8rem; border-radius: 9999px; font-size: 1.5rem; gap: 0.35rem; }
+  .vs-right .vs-edit, .vs-right .vs-comment { box-sizing: border-box; min-width: 0; }
+  .vs-right .vs-edit input, .vs-right .vs-edit textarea, .vs-right .vs-edit select { box-sizing: border-box; width: 100%; min-width: 0; }
+  .vs-right .vs-edit { max-width: none; padding: 0.7rem 0.8rem; border: 1px solid #E8DFD2; border-radius: 0.9rem; background: #fff; }
+  .vs-right .vs-comment { width: 100%; }
+  /* L'avis : des pouces assez gros pour le doigt, sous le hakka. */
+  .vs-visas { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid #EDE3D5; }
+  .vs-visas-lbl { width: 100%; text-align: center; font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; }
+  .vs-visas .vz { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; }
+  .vs-visas .vz-btn { min-width: 3.6rem; min-height: 2.9rem; padding: 0 0.8rem; border-radius: 9999px; font-size: 1.5rem; gap: 0.35rem; background: #fff; }
   .vs-visas .vz-btn b { font-size: 1rem; }
-  .vs-visas .vz-notes { font-size: 0.9rem; }
-  /* Les détails : petite police, alignés à gauche, repliables. */
-  .vs-details { width: 100%; max-width: 40rem; margin: 0 auto; text-align: left; font-size: 0.8rem; color: #544D45;
-    border-top: 1px dashed #E0D5C5; padding-top: 0.4rem; }
-  .vs-details > summary { cursor: pointer; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; padding: 0.25rem 0; }
+  .vs-visas .vz-notes { font-size: 0.85rem; }
+  /* Les détails : petite police, repliables. */
+  .vs-details { width: 100%; text-align: left; font-size: 0.8rem; color: #544D45; padding: 0.2rem 0.1rem 0; }
+  .vs-details > summary { cursor: pointer; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; padding: 0.25rem 0; }
   .vs-details-sum { text-transform: none; letter-spacing: 0; font-weight: 600; color: #6E655C; }
   .vs-details-body { display: grid; gap: 0.5rem; padding-top: 0.3rem; }
   .vs-details-body:empty { display: none; }
@@ -665,48 +678,64 @@
   .vs-details .vs-remarks { max-width: none; font-size: 0.8rem; }
   .vs-details .dup-list { margin: 0; max-width: none; font-size: 0.8rem; }
   .vs-details .vs-senses details { margin: 0; max-width: none; font-size: 0.8rem; }
-  .vs-details .vs-occurrences { font-size: 0.8rem; text-align: left; }
+  .vs-details .vs-occurrences { margin: 0; max-width: none; font-size: 0.8rem; text-align: left; }
   .vs-details .vs-quick { justify-content: flex-start; margin: 0; }
   .vs-details .cr-notes { justify-content: flex-start; margin: 0; font-size: 0.8rem; }
-  .vs-details .vs-occurrences { margin: 0; max-width: none; }
   .vs-details ul { font-size: 0.8rem; }
-  @media (max-width: 640px) {
-    .vs-f { grid-template-columns: 4.5rem 1fr; gap: 0.5rem; padding: 0.35rem 0.6rem; }
-    .vs-visas .vz-btn { min-width: 3.5rem; min-height: 2.9rem; font-size: 1.45rem; }
-    /* Téléphone : les étapes sur une ligne qui défile, la diapo garde la place. */
-    .vs-dialog .vs-steps { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-    .vs-dialog .vs-steps::-webkit-scrollbar { display: none; }
-    .vs-dialog .vs-step { flex: 0 0 auto; white-space: nowrap; }
-    .vs-dialog .vs-step-side { margin-left: 0.25rem; }
-    .vs-dialog .vs-hide-approved { margin-left: 0.25rem; }
-    .vs-sheet .vs-hanzi { font-size: clamp(2.2rem, 13vw, 3.2rem) !important; }
-    .vs-card { gap: 0.45rem; padding: 0.6rem 0.75rem 1rem; }
-  }
-  /* Téléphone et tablette : « Valider » reste grand, sur toute la largeur ;
-     les autres boutons, la navigation et l'en-tête se font discrets. */
+  /* La barre du bas : ‹ · actions · ›. Valider en tête et plus large. */
+  .vs-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: stretch; gap: 0.5rem; width: 100%; max-width: 64rem; margin: 0 auto;
+            padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom)); border-top: 1px solid #F0E8DC; box-sizing: border-box; }
+  .vs-arrow { min-width: 3rem; border-radius: 0.7rem; border: 1px solid #DDD0BD; background: #fff; color: #544D45; font-size: 1.8rem; line-height: 1;
+              touch-action: manipulation; user-select: none; }
+  .vs-arrow:disabled { opacity: 0.35; }
+  .vs-actions { display: flex; gap: 0.4rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .vs-actions button { flex: 1 1 0; min-width: 0; min-height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
+                       padding: 0 0.4rem; border-radius: 0.6rem; font-weight: 600; font-size: 0.85rem; white-space: nowrap; touch-action: manipulation; user-select: none; }
+  .vs-actions button i { font-style: normal; }
+  .vs-actions button span { overflow: hidden; text-overflow: ellipsis; }
+  .vs-actions .vs-primary { flex: 2 1 0; font-size: 1.05rem; font-weight: 700; }
+  .vs-actions button:disabled { opacity: 0.4; }
+  .vs-actions button[hidden] { display: none; }
+  /* Tablette : les boutons secondaires se resserrent. */
   @media (max-width: 1024px), (pointer: coarse) and (max-width: 1400px) {
     .vs-dialog .vs-head { padding: 0.35rem 0.75rem; }
     .vs-dialog .vs-close { min-width: 2.1rem; min-height: 2.1rem; font-size: 0.95rem; }
     .vs-dialog .vs-steps { padding: 0.25rem 0.5rem; }
     .vs-dialog .vs-step { font-size: 0.75rem; padding: 0.1rem 0.5rem; }
-    .vs-dialog .vs-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; padding: 0.45rem 0.6rem 0; box-sizing: border-box; }
-    .vs-dialog .vs-actions button { min-height: 2.1rem; padding: 0 0.2rem; border-radius: 0.5rem; font-size: 0.78rem; font-weight: 600;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .vs-dialog .vs-actions [data-vs-status="validated"] { grid-column: 1 / -1; min-height: 3rem; font-size: 1.05rem; font-weight: 700; }
-    .vs-dialog .vs-nav { gap: 0.3rem; padding: 0.35rem 0.6rem calc(0.45rem + env(safe-area-inset-bottom)); box-sizing: border-box; }
-    .vs-dialog .vs-nav button { min-height: 2.1rem; font-size: 0.82rem; }
+    .vs-actions button { font-size: 0.78rem; min-height: 2.5rem; }
+    .vs-actions .vs-primary { min-height: 3rem; font-size: 1.05rem; }
   }
   @media (pointer: coarse) and (max-width: 1400px) { .vs-dialog .vs-keys { display: none !important; } }
-  .vs-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.4rem; width: 100%; max-width: 48rem;
-                margin: 0 auto; padding: 0.6rem 0.75rem 0; border-top: 1px solid #F0E8DC; }
-  .vs-actions button { min-height: 3rem; border-radius: 0.6rem; font-weight: 700; font-size: 0.95rem; touch-action: manipulation; user-select: none; }
-  .vs-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; width: 100%; max-width: 48rem; margin: 0 auto;
-            padding: 0.6rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom)); }
-  .vs-nav button { min-height: 2.75rem; border-radius: 0.6rem; border: 1px solid #DDD0BD; background: #fff; color: #544D45; font-weight: 700;
-                   touch-action: manipulation; user-select: none; }
-  .vs-actions button:disabled, .vs-nav button:disabled { opacity: 0.4; }
-  @media (max-width: 520px) { .vs-actions { grid-template-columns: 1fr 1fr; } .vs-dialog .vs-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); } .vs-field { grid-template-columns: 1fr; } }
-  .vs-actions button[hidden] { display: none; }
+  /* Téléphone : une colonne ; les boutons secondaires en icônes avec un petit
+     libellé dessous, Valider garde son texte en grand. */
+  @media (max-width: 640px) {
+    .vs-dialog .vs-steps { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .vs-dialog .vs-steps::-webkit-scrollbar { display: none; }
+    .vs-dialog .vs-step { flex: 0 0 auto; white-space: nowrap; }
+    .vs-dialog .vs-step-side { margin-left: 0.25rem; }
+    .vs-dialog .vs-hide-approved { margin-left: 0.25rem; }
+    .vs-card { gap: 0.45rem; padding: 0.5rem 0.6rem 1rem; }
+    .vs-layout { gap: 0.5rem; }
+    .vs-left { padding: 0.5rem 0.6rem 0.6rem; }
+    .vs-left .vs-hanzi { font-size: clamp(2.2rem, 13vw, 3.2rem) !important; }
+    /* le hakka à gauche, les pouces à droite : la carte reste basse */
+    .vs-left { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 0.6rem; }
+    .vs-left > .vs-hero { grid-column: 1; grid-row: 1; }
+    .vs-left > .vs-visas { grid-column: 2; grid-row: 1; }
+    .vs-left > :not(.vs-hero):not(.vs-visas) { grid-column: 1 / -1; }
+    .vs-left .vs-visas { flex-direction: column; flex-wrap: nowrap; padding: 0 0 0 0.6rem; border-top: 0; border-left: 1px solid #EDE3D5; }
+    .vs-left .vs-visas .vz { flex-direction: column; gap: 0.4rem; }
+    .vs-left .vs-visas-lbl { font-size: 0.6rem; }
+    .vs-f { grid-template-columns: 4.5rem 1fr; gap: 0.5rem; padding: 0.45rem 0.65rem; }
+    .vs-bar { gap: 0.35rem; padding-left: 0.5rem; padding-right: 0.5rem; }
+    .vs-arrow { min-width: 2.6rem; padding: 0; font-size: 1.6rem; }
+    /* deux rangées : Valider en grand, puis les autres boutons en petit */
+    .vs-actions { flex-wrap: wrap; gap: 0.3rem; }
+    .vs-actions .vs-primary { flex: 1 1 100%; min-height: 3rem; font-size: 1.1rem; }
+    .vs-actions button:not(.vs-primary) { flex-direction: column; min-height: 2.6rem; padding: 0.1rem 0.1rem; gap: 0; font-size: 0.66rem; line-height: 1.15; }
+    .vs-actions button:not(.vs-primary) i { font-size: 0.95rem; }
+    .vs-field { grid-template-columns: 1fr; }
+  }
   /* Settings (status, filters, AI): always open on a large screen; a
      one-line « ⚙ Filtres » to open on a phone. */
   .vt-settings > summary { display: none; }

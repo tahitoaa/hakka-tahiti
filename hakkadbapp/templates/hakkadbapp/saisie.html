@@ -477,15 +477,15 @@
     <button type="button" class="vs-close" data-vs="close" aria-label="Fermer le diaporama">✕</button></div>
   <nav class="vs-steps" id="vs-steps" aria-label="Étapes du parcours"></nav>
   <div class="vs-card" id="vs-card"></div>
-  <div class="vs-actions">
-    <button type="button" class="saisie-btn-neutral" data-vs-status="draft">📝 Garder</button>
-    <button type="button" class="saisie-btn-review" data-vs-status="review">↑ Proposer</button>
-    <button type="button" class="saisie-btn-neutral" data-vs="edit">✎ Corriger</button>
-    <button type="button" class="saisie-btn-neutral" data-vs="comment">💬 Commenter</button>
-  </div>
-  <div class="vs-nav">
-    <button type="button" data-vs-nav="-1">← Précédent</button>
-    <button type="button" data-vs-nav="1">Suivant →</button>
+  <div class="vs-bar">
+    <button type="button" class="vs-arrow" data-vs-nav="-1" aria-label="Précédent" title="Précédent (←)">‹</button>
+    <div class="vs-actions">
+      <button type="button" class="saisie-btn-neutral" data-vs-status="draft"><i aria-hidden="true">📝</i><span>Garder</span></button>
+      <button type="button" class="saisie-btn-review vs-primary" data-vs-status="review"><i aria-hidden="true">↑</i><span>Proposer</span></button>
+      <button type="button" class="saisie-btn-neutral" data-vs="edit"><i aria-hidden="true">✎</i><span>Corriger</span></button>
+      <button type="button" class="saisie-btn-neutral" data-vs="comment"><i aria-hidden="true">💬</i><span>Commenter</span></button>
+    </div>
+    <button type="button" class="vs-arrow" data-vs-nav="1" aria-label="Suivant" title="Suivant (→)">›</button>
   </div>
 </dialog>
 
