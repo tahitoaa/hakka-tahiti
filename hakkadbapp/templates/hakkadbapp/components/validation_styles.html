@@ -681,11 +681,22 @@
     .vs-dialog .vs-hide-approved { margin-left: 0.25rem; }
     .vs-sheet .vs-hanzi { font-size: clamp(2.2rem, 13vw, 3.2rem) !important; }
     .vs-card { gap: 0.45rem; padding: 0.6rem 0.75rem 1rem; }
-    .vs-dialog .vs-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); box-sizing: border-box; }
-    .vs-dialog .vs-actions button { min-height: 2.6rem; padding: 0 0.2rem; font-size: 0.85rem; }
-    .vs-dialog .vs-nav { box-sizing: border-box; }
-    .vs-dialog .vs-nav button { min-height: 2.6rem; }
   }
+  /* Téléphone et tablette : « Valider » reste grand, sur toute la largeur ;
+     les autres boutons, la navigation et l'en-tête se font discrets. */
+  @media (max-width: 1024px), (pointer: coarse) and (max-width: 1400px) {
+    .vs-dialog .vs-head { padding: 0.35rem 0.75rem; }
+    .vs-dialog .vs-close { min-width: 2.1rem; min-height: 2.1rem; font-size: 0.95rem; }
+    .vs-dialog .vs-steps { padding: 0.25rem 0.5rem; }
+    .vs-dialog .vs-step { font-size: 0.75rem; padding: 0.1rem 0.5rem; }
+    .vs-dialog .vs-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.3rem; padding: 0.45rem 0.6rem 0; box-sizing: border-box; }
+    .vs-dialog .vs-actions button { min-height: 2.1rem; padding: 0 0.2rem; border-radius: 0.5rem; font-size: 0.78rem; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vs-dialog .vs-actions [data-vs-status="validated"] { grid-column: 1 / -1; min-height: 3rem; font-size: 1.05rem; font-weight: 700; }
+    .vs-dialog .vs-nav { gap: 0.3rem; padding: 0.35rem 0.6rem calc(0.45rem + env(safe-area-inset-bottom)); box-sizing: border-box; }
+    .vs-dialog .vs-nav button { min-height: 2.1rem; font-size: 0.82rem; }
+  }
+  @media (pointer: coarse) and (max-width: 1400px) { .vs-dialog .vs-keys { display: none !important; } }
   .vs-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.4rem; width: 100%; max-width: 48rem;
                 margin: 0 auto; padding: 0.6rem 0.75rem 0; border-top: 1px solid #F0E8DC; }
   .vs-actions button { min-height: 3rem; border-radius: 0.6rem; font-weight: 700; font-size: 0.95rem; touch-action: manipulation; user-select: none; }
@@ -694,7 +705,7 @@
   .vs-nav button { min-height: 2.75rem; border-radius: 0.6rem; border: 1px solid #DDD0BD; background: #fff; color: #544D45; font-weight: 700;
                    touch-action: manipulation; user-select: none; }
   .vs-actions button:disabled, .vs-nav button:disabled { opacity: 0.4; }
-  @media (max-width: 520px) { .vs-actions { grid-template-columns: 1fr 1fr; } .vs-field { grid-template-columns: 1fr; } }
+  @media (max-width: 520px) { .vs-actions { grid-template-columns: 1fr 1fr; } .vs-dialog .vs-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); } .vs-field { grid-template-columns: 1fr; } }
   .vs-actions button[hidden] { display: none; }
   /* Settings (status, filters, AI): always open on a large screen; a
      one-line « ⚙ Filtres » to open on a phone. */
