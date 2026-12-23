@@ -1953,8 +1953,6 @@ class ValidationShow {
         const row = (cls, label, value, miss = false) => `<div class="vs-f vs-f-${cls}${miss ? ' is-missing' : ''}"><dt>${label}</dt>
             <dd>${value || `<span class="vs-f-empty">${miss ? '⚠ à compléter' : '—'}</span>`}</dd></div>`;
         const fields = `<dl class="vs-fields">
-            ${row('hk', 'Hakka', `<span class="vs-f-py">${esc(AdditionList.platformPinyin(a.pinyin))}</span> <span class="hanzi vs-f-hz">${esc(AdditionList.platformHanzi(a.hanzi))}</span>${AdditionList.typeTag(a)}`,
-                missing.includes('pinyin') || missing.includes('caractères'))}
             ${row('fr', 'Français', esc(a.french), missing.includes('français'))}
             ${row('en', 'Anglais', a.english ? `<span lang="en">${esc(a.english)}</span>` : '', missing.includes('anglais'))}
             ${row('th', 'Thème', a.themes ? esc(a.themes) : '')}
@@ -1974,13 +1972,14 @@ class ValidationShow {
             <div class="vs-meta"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.table.statusLabels[a.status] || a.status)}</span>${AdditionList.incompleteBadge(a)}
               <span class="vs-kind ${a.kind === 'word' ? 'is-word' : 'is-expression'}">${a.kind === 'word' ? 'Mot' : 'Expression'}</span>
               <span class="vs-author">par <b>${author}</b>${edited} · ${date}</span></div>
+            <div class="vs-sheet">
             <div class="vs-hero">
             ${cols ? `<div class="vs-cut" lang="zh">${colGroups.map((g) => `<span class="vs-wg">${g.map((w) => `<span class="vs-w${w.punct ? ' is-punct' : ''}${w.text ? ' is-text' : ''}">
                 <span class="vs-w-py">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '&nbsp;'}</span>
                 <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span>
                 ${w.punct || w.text ? '' : `<span class="vs-w-fr" data-vs-sense="${cols.indexOf(w)}" lang="fr">${w.gloss ? esc(w.gloss) : '…'}</span>`}</span>`).join('')}</span>`).join('')}</div>`
             : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}</div>
-               <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>`}
+               <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}${AdditionList.typeTag(a)}</div>`}
             </div>
             ${this.editing ? `<div class="vs-edit">
                 <a class="saisie-btn saisie-btn-neutral vs-saisie-link" href="${esc(this.table.saisieUrl || '/saisie/')}?modifier=${a.id}">✎ Corriger les caractères ou le pinyin dans la Saisie</a>
@@ -1988,6 +1987,7 @@ class ValidationShow {
                 ${field('themes', 'Thème', a.themes)}${field('observations', 'Observations', a.observations)}
                 <div class="vs-edit-actions"><button type="button" class="saisie-btn saisie-btn-validate" data-vs="save">Enregistrer la correction</button>
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs="cancel">Annuler</button></div></div>` : fields}
+            </div>
             ${typeof Visas !== 'undefined' && Visas.ready() ? `<div class="vs-visas"><span class="vs-visas-lbl">Votre avis</span>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}
             ${this.commenting ? `<div class="vs-edit vs-comment">
                 <label class="vs-field"><span>Commentaire</span><textarea data-vs-comment rows="3" placeholder="Votre remarque sur cet ajout…"></textarea></label>
