@@ -618,6 +618,66 @@
   .vs-remarks del { color: #991b1b; background: #fee2e2; } .vs-remarks ins { color: #065f46; background: #d1fae5; text-decoration: none; }
   .vs-remark-actions { display: flex; gap: 0.35rem; margin-top: 0.3rem; }
   .vs-message { min-height: 1.2rem; font-weight: 700; color: #065f46; }
+  /* Diapo d'un ajout : le hakka en grand, puis les champs proposés alignés,
+     l'avis (gros 👍 👎) et les détails en petit. Ordinateur, tablette, téléphone. */
+  .vs-card > * { flex-shrink: 0; }   /* la diapo défile : rien ne s’écrase */
+  .vs-hero { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+  .vs-kind { padding: 0.05rem 0.6rem; border-radius: 9999px; font-weight: 700; color: #fff; }
+  .vs-kind.is-word { background: #1d4ed8; } .vs-kind.is-expression { background: #7c3aed; }
+  .vs-fields { width: 100%; max-width: 44rem; margin: 0.3rem auto 0; display: grid; text-align: left;
+    border: 1px solid #E8DFD2; border-radius: 0.8rem; background: #fff; overflow: hidden; }
+  .vs-f { display: grid; grid-template-columns: 7.5rem 1fr; align-items: baseline; gap: 0.75rem; padding: 0.55rem 0.9rem; }
+  .vs-f + .vs-f { border-top: 1px solid #F0E8DC; }
+  .vs-f dt { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #8A8077; }
+  .vs-f dd { margin: 0; color: #261F1C; overflow-wrap: anywhere; }
+  .vs-f-hk dd { font-size: 1.1rem; }
+  .vs-f-py { font-weight: 700; }
+  .vs-f-hz { font-size: 1.35rem !important; color: #9B1C1C; }
+  .vs-f-fr dd { font-size: clamp(1.15rem, 3vmin, 1.5rem); font-weight: 600; }
+  .vs-f-en dd { font-size: clamp(1rem, 2.4vmin, 1.25rem); font-style: italic; color: #3A3430; }
+  .vs-f-th dd { font-size: 1rem; }
+  .vs-f-empty { color: #A39A90; font-style: normal; font-weight: 400; }
+  .vs-f.is-missing { background: #FFFBEB; }
+  .vs-f.is-missing .vs-f-empty { color: #B45309; font-weight: 700; }
+  /* L'avis : des pouces assez gros pour le doigt. */
+  .vs-visas { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 0.6rem; }
+  .vs-visas-lbl { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; }
+  .vs-visas .vz { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.6rem; }
+  .vs-visas .vz-btn { min-width: 4.25rem; min-height: 3.25rem; padding: 0 0.9rem; border-radius: 9999px; font-size: 1.75rem; gap: 0.35rem; }
+  .vs-visas .vz-btn b { font-size: 1rem; }
+  .vs-visas .vz-notes { font-size: 0.9rem; }
+  /* Les détails : petite police, alignés à gauche, repliables. */
+  .vs-details { width: 100%; max-width: 44rem; margin: 0.2rem auto 0; text-align: left; font-size: 0.8rem; color: #544D45;
+    border-top: 1px dashed #E0D5C5; padding-top: 0.4rem; }
+  .vs-details > summary { cursor: pointer; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #8A8077; padding: 0.25rem 0; }
+  .vs-details-sum { text-transform: none; letter-spacing: 0; font-weight: 600; color: #6E655C; }
+  .vs-details-body { display: grid; gap: 0.5rem; padding-top: 0.3rem; }
+  .vs-details-body:empty { display: none; }
+  .vs-details .vs-obs { margin: 0; max-width: none; font-size: 0.8rem; color: #544D45; }
+  .vs-details .vs-remarks { max-width: none; font-size: 0.8rem; }
+  .vs-details .dup-list { margin: 0; max-width: none; font-size: 0.8rem; }
+  .vs-details .vs-senses details { margin: 0; max-width: none; font-size: 0.8rem; }
+  .vs-details .vs-occurrences { font-size: 0.8rem; text-align: left; }
+  .vs-details .vs-quick { justify-content: flex-start; margin: 0; }
+  .vs-details .cr-notes { justify-content: flex-start; margin: 0; font-size: 0.8rem; }
+  .vs-details .vs-occurrences { margin: 0; max-width: none; }
+  .vs-details ul { font-size: 0.8rem; }
+  @media (max-width: 640px) {
+    .vs-f { grid-template-columns: 1fr; gap: 0.1rem; padding: 0.45rem 0.7rem; }
+    .vs-visas .vz-btn { min-width: 4rem; min-height: 3rem; font-size: 1.6rem; }
+    /* Téléphone : les étapes sur une ligne qui défile, la diapo garde la place. */
+    .vs-dialog .vs-steps { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .vs-dialog .vs-steps::-webkit-scrollbar { display: none; }
+    .vs-dialog .vs-step { flex: 0 0 auto; white-space: nowrap; }
+    .vs-dialog .vs-step-side { margin-left: 0.25rem; }
+    .vs-dialog .vs-hide-approved { margin-left: 0.25rem; }
+    .vs-hanzi { font-size: clamp(3rem, 24vw, 6rem) !important; }
+    .vs-card { gap: 0.45rem; padding: 0.6rem 0.75rem 1rem; }
+    .vs-dialog .vs-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); box-sizing: border-box; }
+    .vs-dialog .vs-actions button { min-height: 2.6rem; padding: 0 0.2rem; font-size: 0.85rem; }
+    .vs-dialog .vs-nav { box-sizing: border-box; }
+    .vs-dialog .vs-nav button { min-height: 2.6rem; }
+  }
   .vs-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 0.4rem; width: 100%; max-width: 48rem;
                 margin: 0 auto; padding: 0.6rem 0.75rem 0; border-top: 1px solid #F0E8DC; }
   .vs-actions button { min-height: 3rem; border-radius: 0.6rem; font-weight: 700; font-size: 0.95rem; touch-action: manipulation; user-select: none; }

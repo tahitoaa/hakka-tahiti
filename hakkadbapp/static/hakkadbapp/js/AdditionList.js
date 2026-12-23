@@ -1947,41 +1947,64 @@ class ValidationShow {
         }, []);
         const field = (name, label, value) => `<label class="vs-field"><span>${label}</span>
             <input type="text" data-vs-field="${name}" value="${esc(value)}"></label>`;
+        // Les champs proposés, dans l'ordre d'e-reo (hakka, français, anglais, thème) ;
+        // ce qui manque est signalé à sa place.
+        const missing = AdditionList.missing(a);
+        const row = (cls, label, value, miss = false) => `<div class="vs-f vs-f-${cls}${miss ? ' is-missing' : ''}"><dt>${label}</dt>
+            <dd>${value || `<span class="vs-f-empty">${miss ? '⚠ à compléter' : '—'}</span>`}</dd></div>`;
+        const fields = `<dl class="vs-fields">
+            ${row('hk', 'Hakka', `<span class="vs-f-py">${esc(AdditionList.platformPinyin(a.pinyin))}</span> <span class="hanzi vs-f-hz">${esc(AdditionList.platformHanzi(a.hanzi))}</span>${AdditionList.typeTag(a)}`,
+                missing.includes('pinyin') || missing.includes('caractères'))}
+            ${row('fr', 'Français', esc(a.french), missing.includes('français'))}
+            ${row('en', 'Anglais', a.english ? `<span lang="en">${esc(a.english)}</span>` : '', missing.includes('anglais'))}
+            ${row('th', 'Thème', a.themes ? esc(a.themes) : '')}
+          </dl>`;
+        // Le reste, en petit : observations, avis, remarques, doublons, lectures, sens, liens.
+        const dups = typeof Duplicates !== 'undefined' && Duplicates.of(a.id) ? Duplicates.list(a) : '';
+        const notes = typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : '';
+        const remarksHtml = remarks.length ? `<ul class="vs-remarks">${remarks.map((c) => `<li class="vs-remark-${esc(c.kind || 'comment')}">
+                <b>${c.by_ai ? '🤖 IA' : esc(c.author)}</b> ${c.has_proposal
+                    ? `· ${esc(c.field_label)} : <del>${esc(c.current_value) || 'vide'}</del> → <ins>${esc(c.proposed_value)}</ins>` : ''}
+                <div>${esc(c.text)}</div>
+                <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-vs-remark') : ''}
+                  <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : '';
+        const summary = [remarks.length ? `💬 ${remarks.length} remarque${remarks.length > 1 ? 's' : ''}` : '',
+            dups ? '⧉ doublons possibles' : '', notes ? '字 lectures' : '', a.observations ? 'observations' : ''].filter(Boolean).join(' · ');
         this.card.innerHTML = `
             <div class="vs-meta"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.table.statusLabels[a.status] || a.status)}</span>${AdditionList.incompleteBadge(a)}
-              <span>${a.kind === 'word' ? 'Mot' : 'Expression'}${a.themes ? ` · ${esc(a.themes)}` : ''}</span>
-              <span class="vs-author">par <b>${author}</b>${edited} · ${date}</span>
-              ${typeof Visas !== 'undefined' && Visas.ready() ? Visas.html('addition', a.id, a.created_by) : ''}</div>
+              <span class="vs-kind ${a.kind === 'word' ? 'is-word' : 'is-expression'}">${a.kind === 'word' ? 'Mot' : 'Expression'}</span>
+              <span class="vs-author">par <b>${author}</b>${edited} · ${date}</span></div>
+            <div class="vs-hero">
             ${cols ? `<div class="vs-cut" lang="zh">${colGroups.map((g) => `<span class="vs-wg">${g.map((w) => `<span class="vs-w${w.punct ? ' is-punct' : ''}${w.text ? ' is-text' : ''}">
                 <span class="vs-w-py">${w.pinyin ? esc(AdditionList.platformPinyin(w.pinyin)) : '&nbsp;'}</span>
                 <span class="${w.text ? 'vs-w-txt' : 'hanzi vs-w-hz'}">${!w.punct && !w.text && marked ? CharReview.markHanzi({ hanzi: w.hanzi, pinyin: w.pinyin }) : esc(w.hanzi)}</span>
-                ${w.punct || w.text ? '' : `<span class="vs-w-fr" data-vs-sense="${cols.indexOf(w)}" lang="fr">${w.gloss ? esc(w.gloss) : '…'}</span>`}</span>`).join('')}</span>`).join('')}${AdditionList.typeTag(a)}</div>
-              <div class="vs-senses" data-vs-senses></div>`
-            : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}${AdditionList.typeTag(a)}</div>`}
-            ${a.kind === 'word' ? '<div class="vs-occurrences" data-vs-occurrences></div>' : ''}
-            ${cols ? '' : `<div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>`}
-            <div class="vs-quick">${AdditionList.quickLinks(a)}</div>
-            ${typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : ''}
-            ${typeof Duplicates !== 'undefined' && Duplicates.of(a.id) ? Duplicates.list(a) : ''}
+                ${w.punct || w.text ? '' : `<span class="vs-w-fr" data-vs-sense="${cols.indexOf(w)}" lang="fr">${w.gloss ? esc(w.gloss) : '…'}</span>`}</span>`).join('')}</span>`).join('')}</div>`
+            : `<div class="hanzi vs-hanzi">${marked ? CharReview.markHanzi(a) : esc(AdditionList.platformHanzi(a.hanzi))}</div>
+               <div class="vs-pinyin">${esc(AdditionList.platformPinyin(a.pinyin))}</div>`}
+            </div>
             ${this.editing ? `<div class="vs-edit">
                 <a class="saisie-btn saisie-btn-neutral vs-saisie-link" href="${esc(this.table.saisieUrl || '/saisie/')}?modifier=${a.id}">✎ Corriger les caractères ou le pinyin dans la Saisie</a>
                 ${field('french', 'Français', a.french)}${field('english', 'Anglais', a.english)}
                 ${field('themes', 'Thème', a.themes)}${field('observations', 'Observations', a.observations)}
                 <div class="vs-edit-actions"><button type="button" class="saisie-btn saisie-btn-validate" data-vs="save">Enregistrer la correction</button>
-                  <button type="button" class="saisie-btn saisie-btn-neutral" data-vs="cancel">Annuler</button></div></div>`
-            : `<div class="vs-french">${esc(a.french) || '<i>sans traduction</i>'}</div>
-               ${a.english ? `<div class="vs-english" lang="en">${esc(a.english)}</div>` : ''}
-               ${a.observations ? `<div class="vs-obs">${esc(a.observations)}</div>` : ''}`}
+                  <button type="button" class="saisie-btn saisie-btn-neutral" data-vs="cancel">Annuler</button></div></div>` : fields}
+            ${typeof Visas !== 'undefined' && Visas.ready() ? `<div class="vs-visas"><span class="vs-visas-lbl">Votre avis</span>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}
             ${this.commenting ? `<div class="vs-edit vs-comment">
                 <label class="vs-field"><span>Commentaire</span><textarea data-vs-comment rows="3" placeholder="Votre remarque sur cet ajout…"></textarea></label>
                 <div class="vs-edit-actions"><button type="button" class="saisie-btn saisie-btn-validate" data-vs="send-comment">Envoyer</button>
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs="cancel">Annuler</button></div></div>` : ''}
-            ${remarks.length ? `<ul class="vs-remarks">${remarks.map((c) => `<li>
-                <b>${c.by_ai ? '🤖 IA' : esc(c.author)}</b> ${c.has_proposal
-                    ? `· ${esc(c.field_label)} : <del>${esc(c.current_value) || 'vide'}</del> → <ins>${esc(c.proposed_value)}</ins>` : ''}
-                <div>${esc(c.text)}</div>
-                <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-vs-remark') : ''}
-                  <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : ''}
+            <details class="vs-details" open>
+              <summary>Détails${summary ? ` <span class="vs-details-sum">· ${summary}</span>` : ''}</summary>
+              <div class="vs-details-body">
+                ${a.observations ? `<p class="vs-obs"><b>Observations :</b> ${esc(a.observations)}</p>` : ''}
+                ${remarksHtml}
+                ${dups}
+                ${notes}
+                ${cols ? '<div class="vs-senses" data-vs-senses></div>' : ''}
+                ${a.kind === 'word' ? '<div class="vs-occurrences" data-vs-occurrences></div>' : ''}
+                <div class="vs-quick">${AdditionList.quickLinks(a)}</div>
+              </div>
+            </details>
             <p class="vs-message" role="status">${esc(message)}</p>`;
         // Un ajout validé à enregistrer, ou dans une prise : où il en est.
         const recIt = e?.type === 'rec' ? this.ctx?.rec?.items.find((x) => x.key === e.key) : null;
