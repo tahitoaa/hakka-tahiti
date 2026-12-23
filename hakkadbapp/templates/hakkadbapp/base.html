@@ -698,5 +698,7 @@ document.addEventListener("DOMContentLoaded", attachExportButtons);
 </style>
 <style>td:focus-visible, th:focus-visible { outline: 2px solid #c9a227; outline-offset: -2px; }</style>
 {% endif %}
+<!-- Pas de majuscule automatique au clavier des téléphones / iPad (no_autocaps.js). -->
+<script src="{% static 'hakkadbapp/js/no_autocaps.js' %}"></script>
 </body>
 </html>
