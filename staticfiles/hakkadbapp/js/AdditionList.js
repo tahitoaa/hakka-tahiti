@@ -1243,7 +1243,8 @@ class ValidationTable extends AdditionList {
                 a.exported_at && !a.on_platform ? `<span class="vt-exported" title="Parti dans un zip pour e-reo le ${esc(new Date(a.exported_at).toLocaleString('fr-FR'))} : il passera « Sur e-reo » quand un import de la plateforme le contiendra">📦 exporté, en attente d’import</span>` : ''}${AdditionList.incompleteBadge(a)}${
                 a.status === 'validated' ? `<div>${ValidationTable.audioBadge(a)}</div>` : ''}${
                 typeof Visas !== 'undefined' && Visas.ready() && a.status !== 'rejected' ? `<div>${Visas.html('addition', a.id, a.created_by)}</div>` : ''}${
-                typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id)) : ''}</td>
+                typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id)) : ''}${
+                typeof VariantMention !== 'undefined' ? VariantMention.badge(a) : ''}</td>
             <td class="vt-ia"><button type="button" class="vt-ia-btn ${remarks.length ? 'has-remarks' : ''}" data-remark="expand"
                 aria-expanded="${open}" aria-label="Remarques sur ${esc(a.hanzi)}">${iaLabel}${muted ? ' 🔕' : ''}</button></td>
             <td class="vt-actions">${this.proposeButton(a)}<button type="button" data-copy="${a.id}" class="saisie-btn saisie-btn-neutral"
@@ -1991,6 +1992,8 @@ class ValidationShow {
         // Le reste, en petit : observations, avis, remarques, doublons, lectures, sens, liens.
         const dups = typeof Duplicates !== 'undefined' && Duplicates.of(a.id) ? Duplicates.list(a) : '';
         const notes = typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.notes(a) : '';
+        // Ses variantes (relation d'équivalence : tout le groupe) et la mention proposée.
+        const vm = typeof VariantMention !== 'undefined' ? VariantMention.details(a) : '';
         const remarksHtml = remarks.length ? `<ul class="vs-remarks">${remarks.map((c) => `<li class="vs-remark-${esc(c.kind || 'comment')}">
                 <b>${c.by_ai ? '🤖 IA' : esc(c.author)}</b> ${c.has_proposal
                     ? `· ${esc(c.field_label)} : <del>${esc(c.current_value) || 'vide'}</del> → <ins>${esc(c.proposed_value)}</ins>` : ''}
@@ -1998,7 +2001,7 @@ class ValidationShow {
                 <span class="vs-remark-actions">${c.applicable ? AdditionList.applyButton(c, 'data-vs-remark') : ''}
                   <button type="button" class="saisie-btn saisie-btn-neutral" data-vs-remark="dismiss" data-cid="${c.id}">Écarter</button></span></li>`).join('')}</ul>` : '';
         const summary = [remarks.length ? `💬 ${remarks.length} remarque${remarks.length > 1 ? 's' : ''}` : '',
-            dups ? '⧉ doublons possibles' : '', notes ? '字 lectures' : '', a.observations ? 'observations' : ''].filter(Boolean).join(' · ');
+            dups ? '⧉ doublons possibles' : '', vm ? VariantMention.summary(a) || '💡 mention' : '', notes ? '字 lectures' : '', a.observations ? 'observations' : ''].filter(Boolean).join(' · ');
         if (this.shownId !== a.id) { this.shownId = a.id; this.card.scrollTop = 0; }   // nouvelle diapo : on repart du haut
         this.card.innerHTML = `
             <div class="vs-meta"><span class="vt-status vt-status-${esc(a.status)}">${esc(this.table.statusLabels[a.status] || a.status)}</span>${AdditionList.incompleteBadge(a)}
@@ -2031,6 +2034,7 @@ class ValidationShow {
               <div class="vs-details-body">
                 ${a.observations ? `<p class="vs-obs"><b>Observations :</b> ${esc(a.observations)}</p>` : ''}
                 ${remarksHtml}
+                ${vm}
                 ${dups}
                 ${notes}
                 ${cols ? '<div class="vs-senses" data-vs-senses></div>' : ''}
@@ -3154,6 +3158,46 @@ document.addEventListener('DOMContentLoaded', () => {
             const edit = e.target.closest('[data-dup-edit]');
             const other = edit && table.additions.find((x) => x.id === Number(edit.dataset.dupEdit));
             if (other) table.onEdit(other);
+        });
+    }
+    // Les variantes de chaque ajout (variant_mention.js) : affichées, et la
+    // mention « Variantes : … » proposée dans les observations de tout le groupe.
+    if (typeof VariantMention !== 'undefined' && typeof VariantPanel !== 'undefined') {
+        const redraw = () => {
+            table.render();
+            if (window.validationShow?.dialog?.open) window.validationShow.render();
+        };
+        VariantMention.setFinder((pid) => table.additions.find((x) => x.platform_id === pid));
+        const reload = () => VariantMention.load(table.additions).then(redraw).catch(() => {});
+        table.loaded.then(reload);
+        document.addEventListener('variants-change', reload);
+        document.addEventListener('click', async (e) => {
+            const b = e.target.closest('[data-variant-mention]');
+            if (!b) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const a = table.additions.find((x) => x.id === Number(b.dataset.id));
+            if (!a) return;
+            if (b.dataset.variantMention === 'dismiss') { VariantMention.dismiss(a); redraw(); return; }
+            const p = VariantMention.proposal(a, true);
+            if (!p) return;
+            const todo = VariantMention.targets(a);
+            const who = todo.map((x) => x.hanzi).join(', ');
+            if (b.dataset.confirm && !confirm(p.action === 'remove' ? `Retirer « ${p.old} » des observations de ${a.hanzi} ?`
+                : `Mettre la mention « Variantes : … » dans les observations de ${who} ?\n\n${a.hanzi} : ${p.line}`)) return;
+            b.disabled = true;
+            try {
+                for (const x of todo) {
+                    const q = VariantMention.proposal(x, true);
+                    if (!q) continue;
+                    table.upsert((await AdditionList.request(`${AdditionList.API}${x.id}`, { observations: q.next })).addition);
+                }
+                redraw();
+            } catch (err) {
+                alert(`Échec : ${err.message}`);
+                b.disabled = false;
+                redraw();
+            }
         });
     }
 
