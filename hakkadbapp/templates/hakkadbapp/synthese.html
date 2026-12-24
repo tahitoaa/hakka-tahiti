@@ -1,0 +1,111 @@
+{% extends "hakkadbapp/base.html" %}
+{% block content %}
+{% comment %}
+  « Synthèse vocale » (synthese.py) : pinyin hakka -> audio. Ouverte à tous.
+  Le modèle tourne sur un Space Hugging Face (dossier space/ du dépôt
+  hakka-tts) ; le navigateur l'appelle avec @gradio/client.
+{% endcomment %}
+<style>
+  .sy-page { max-width: 48rem; margin: 0 auto; }
+  .sy-form { display: flex; gap: 0.5rem; margin: 0.5rem 0; }
+  .sy-form input { flex: 1; min-width: 0; min-height: 2.9rem; padding: 0 0.85rem; border: 1px solid #DDD0BD; border-radius: 0.6rem;
+                   background: #fff; font-size: 1.3rem; }
+  .sy-form button { min-height: 2.9rem; padding: 0 1.1rem; border-radius: 0.6rem; background: #9B1C1C; color: #fff; font-weight: 700; }
+  .sy-form button:disabled { opacity: 0.6; }
+  .sy-row { display: flex; flex-wrap: wrap; gap: 0.35rem 1rem; align-items: center; margin-bottom: 0.75rem; font-size: 0.85rem; color: #6E655C; }
+  .sy-examples button { padding: 0.2rem 0.7rem; border: 1px solid #DDD0BD; border-radius: 9999px; background: #fff; font-size: 1rem; color: #261F1C; }
+  .sy-examples button:hover { border-color: #9B1C1C; }
+  .sy-card { border: 1px solid #E8DFD2; border-radius: 0.75rem; background: #fff; padding: 0.9rem 1rem; margin-bottom: 0.75rem; }
+  .sy-card audio { width: 100%; }
+  .sy-status { font-size: 0.9rem; color: #544D45; min-height: 1.4rem; }
+  .sy-status.is-error { color: #9B1C1C; }
+  .sy-note { font-size: 0.88rem; color: #544D45; line-height: 1.5; }
+  .sy-note a { color: #9B1C1C; text-decoration: underline; }
+</style>
+
+<div class="sy-page">
+  <h1 class="text-2xl font-bold mb-1">Synthèse vocale</h1>
+  <p class="sy-note">Saisir du pinyin hakka, tons en chiffres ou en exposant (<code>ngai2 hok6</code> ou <code>ngai² hok⁶</code>),
+    puis écouter. La voix est produite par un modèle entraîné sur les enregistrements du lexique.</p>
+
+  {% if space %}
+  <form class="sy-form" id="sy-form">
+    <input id="sy-text" name="texte" value="{{ text|default:examples.0 }}" autocomplete="off" autocapitalize="off" spellcheck="false"
+           aria-label="Pinyin hakka" maxlength="300">
+    <button type="submit" id="sy-go">Écouter</button>
+  </form>
+  <div class="sy-row">
+    <span class="sy-examples">Exemples :
+      {% for ex in examples %}<button type="button" data-example="{{ ex }}">{{ ex }}</button> {% endfor %}
+    </span>
+    <label>Vitesse <input type="range" id="sy-speed" min="0.5" max="1.5" step="0.05" value="1"> <span id="sy-speed-val">1</span></label>
+  </div>
+  <p class="sy-status" id="sy-status" role="status" aria-live="polite"></p>
+  <div class="sy-card" id="sy-result" hidden>
+    <audio id="sy-audio" controls></audio>
+  </div>
+  <p class="sy-note">Le modèle tourne sur un serveur gratuit qui se met en veille : la première écoute peut prendre une minute.
+    Démo directe : <a href="{{ space_url }}" target="_blank" rel="noopener">{{ space }}</a>.
+    Code et entraînement : <a href="https://github.com/tahitoaa/hakka-tts" target="_blank" rel="noopener">hakka-tts</a>.</p>
+
+  {{ space|json_script:"sy-space" }}
+  <script type="module">
+    import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client@2.9.0/dist/index.min.js";
+
+    const space = JSON.parse(document.getElementById("sy-space").textContent);
+    const form = document.getElementById("sy-form");
+    const input = document.getElementById("sy-text");
+    const go = document.getElementById("sy-go");
+    const speed = document.getElementById("sy-speed");
+    const speedVal = document.getElementById("sy-speed-val");
+    const status = document.getElementById("sy-status");
+    const result = document.getElementById("sy-result");
+    const audio = document.getElementById("sy-audio");
+    let client = null;
+
+    function say(msg, isError = false) {
+      status.textContent = msg;
+      status.classList.toggle("is-error", isError);
+    }
+
+    async function connect() {
+      if (!client) {
+        say("Réveil du modèle… (jusqu'à une minute la première fois)");
+        client = await Client.connect(space);
+      }
+      return client;
+    }
+
+    async function synthesize() {
+      const text = input.value.trim();
+      if (!text) { say("Saisir du pinyin hakka, par exemple : ngai² hok⁶", true); return; }
+      go.disabled = true;
+      try {
+        const app = await connect();
+        say("Synthèse…");
+        const res = await app.predict("/synthesize", { text, speed: Number(speed.value) });
+        const file = res.data[0];
+        audio.src = file.url;
+        result.hidden = false;
+        say("");
+        audio.play().catch(() => {});
+      } catch (e) {
+        client = null;
+        say((e && e.message) ? e.message.replace(/^Error:\s*/, "") : "Le modèle ne répond pas, réessayer dans un instant.", true);
+      } finally {
+        go.disabled = false;
+      }
+    }
+
+    form.addEventListener("submit", (e) => { e.preventDefault(); synthesize(); });
+    speed.addEventListener("input", () => { speedVal.textContent = speed.value; });
+    document.querySelectorAll("[data-example]").forEach((b) =>
+      b.addEventListener("click", () => { input.value = b.dataset.example; synthesize(); }));
+    connect().then(() => say("")).catch(() => { client = null; say(""); });  // réveille le Space dès l'arrivée
+  </script>
+  {% else %}
+  <div class="sy-card sy-note">La démo n'est pas encore en ligne. Le modèle s'entraîne avec le notebook du dépôt
+    <a href="https://github.com/tahitoaa/hakka-tts" target="_blank" rel="noopener">hakka-tts</a>.</div>
+  {% endif %}
+</div>
+{% endblock %}

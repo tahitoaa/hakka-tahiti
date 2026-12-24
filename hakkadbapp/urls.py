@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, variants, addition_merge, additions, ai, analyseur, assistant, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
+from . import addition_duplicates, variants, addition_merge, additions, ai, analyseur, assistant, synthese, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -50,6 +50,8 @@ urlpatterns = [
     path("rechercher/", search_sources.page, name="rechercher"),
     # The tree of a Hakka sentence, from the analyses of « Grammaire » (analyseur.py): public.
     path("analyseur/", analyseur.page, name="analyseur"),
+    # Pinyin hakka -> audio, modèle hakka-tts sur un Space Hugging Face (synthese.py) : public.
+    path("synthese-vocale/", synthese.page, name="synthese"),
     path("api/analyseur/grammaire", analyseur.api_grammar, name="analyseur_grammaire"),
     path("api/analyseur/mots", analyseur.api_words, name="analyseur_mots"),
     path("api/rechercher", search_sources.api_search, name="api_rechercher"),
