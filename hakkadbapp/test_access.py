@@ -42,6 +42,7 @@ PUBLIC = {
     "analyseur": {"GET"},
     "analyseur_grammaire": {"GET"},
     "analyseur_mots": {"GET"},
+    "synthese": {"GET"},  # pinyin -> audio (synthese.py), le modèle est sur Hugging Face
     "pinyin_converter": {"GET", "POST"},
     "transcripter": {"GET", "POST"},
     "caracters": {"GET", "POST"},  # redirect to the search page
