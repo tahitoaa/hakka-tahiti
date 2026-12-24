@@ -1875,7 +1875,7 @@ class ValidationShow {
             this.move(e.key === 'Home' ? -this.pos : this.ids.length - 1 - this.pos);
             return;
         }
-        const target = { v: '[data-vs-status="validated"]', r: '[data-vs-status="rejected"]', b: '[data-vs-status="draft"]',
+        const target = { p: '[data-vs-status="review"]', v: '[data-vs-status="validated"]', r: '[data-vs-status="rejected"]', b: '[data-vs-status="draft"]',
             e: '[data-vs="edit"]', c: '[data-vs="comment"]' }[e.key.toLowerCase()];
         const button = target && this.dialog.querySelector(target);
         if (button && !button.hidden && !button.disabled && button.offsetParent !== null) {
@@ -2024,13 +2024,17 @@ class ValidationShow {
         this.navButtons();
         const decider = AdditionList.canValidate();
         const decided = (s) => ['validated', 'rejected'].includes(s);
+        // Seuls les changements d'état permis s'affichent (permissions.status_change_refused) :
+        // brouillon ⇄ à valider pour tous ; valider, rejeter ou revenir sur
+        // une décision pour les validateurs. L'étape suivante passe en tête.
+        const next = { draft: 'review', review: decider ? 'validated' : '' }[a.status] || '';
         this.dialog.querySelectorAll('[data-vs-status]').forEach((b) => {
-            if (decided(b.dataset.vsStatus)) b.hidden = !decider;
-            b.disabled = this.editing || this.commenting || (b.dataset.vsStatus === a.status && !(a.status === 'draft' && a.ai_pending)) || (!decider && decided(a.status))
-                || (['validated', 'review'].includes(b.dataset.vsStatus) && AdditionList.missing(a).length > 0);
-            if (['validated', 'review'].includes(b.dataset.vsStatus)) {
-                b.title = AdditionList.missing(a).length ? `Incomplet : ${AdditionList.missing(a).join(', ')}` : '';
-            }
+            const to = b.dataset.vsStatus;
+            const same = to === a.status && !(a.status === 'draft' && a.ai_pending);
+            b.hidden = same || (!decider && (decided(to) || decided(a.status)));
+            b.disabled = this.editing || this.commenting || (['validated', 'review'].includes(to) && missing.length > 0);
+            b.classList.toggle('vs-primary', to === next);
+            if (['validated', 'review'].includes(to)) b.title = missing.length ? `Incomplet : ${missing.join(', ')}` : '';
         });
         this.dialog.querySelector('[data-vs="edit"]').disabled = this.editing || this.commenting;
         const commentBtn = this.dialog.querySelector('[data-vs="comment"]');
