@@ -788,6 +788,11 @@
     font-size: 1.15rem; border-radius: 0.55rem; }
   .vt-table td.vt-actions .saisie-btn + .saisie-btn { margin-top: 0.6rem; }
   .vt-table td.vt-actions [data-action="edit"] { border: 1px solid #93C5FD; background: #EFF6FF; color: #1D4ED8; }
+  /* ↑ Proposer : l'étape suivante, en tête de la colonne. */
+  .vt-table td.vt-actions .vt-propose { flex-direction: column; height: auto; min-height: 2.75rem; padding: 0.15rem 0; line-height: 1; gap: 0.1rem; }
+  .vt-table td.vt-actions .vt-propose b { font-size: 1.05rem; }
+  .vt-table td.vt-actions .vt-propose small { font-size: 0.55rem; font-weight: 700; letter-spacing: -0.01em; }
+  .vt-table td.vt-actions .vt-propose:disabled { opacity: 0.45; }
   @media (max-width: 640px) {
     .vt-table .vt-who, .vt-table .vt-ia, .vt-table .vt-st { display: none; }
     .vt-french { min-width: 5.5rem; }

@@ -784,6 +784,8 @@ class ValidationTable extends AdditionList {
             };
         }
         this.el.list.addEventListener('click', (event) => {
+            const up = event.target.closest('[data-propose]');
+            if (up) { this.propose(Number(up.dataset.propose), up); return; }
             const btn = event.target.closest('[data-copy]');
             if (!btn) return;
             const a = this.additions.find((x) => x.id === Number(btn.dataset.copy));
@@ -1244,7 +1246,7 @@ class ValidationTable extends AdditionList {
                 typeof Duplicates !== 'undefined' ? Duplicates.badge(a, this.dupOpen?.has(a.id)) : ''}</td>
             <td class="vt-ia"><button type="button" class="vt-ia-btn ${remarks.length ? 'has-remarks' : ''}" data-remark="expand"
                 aria-expanded="${open}" aria-label="Remarques sur ${esc(a.hanzi)}">${iaLabel}${muted ? ' 🔕' : ''}</button></td>
-            <td class="vt-actions"><button type="button" data-copy="${a.id}" class="saisie-btn saisie-btn-neutral"
+            <td class="vt-actions">${this.proposeButton(a)}<button type="button" data-copy="${a.id}" class="saisie-btn saisie-btn-neutral"
                 aria-label="Copier ${esc(a.hanzi)}" title="Copier dans le presse-papiers">📋</button><button type="button" data-action="edit" class="saisie-btn saisie-btn-neutral"
                 aria-label="Modifier ${esc(a.hanzi)}" title="Modifier">✎</button></td>
         </tr>`;
@@ -1348,6 +1350,35 @@ class ValidationTable extends AdditionList {
     setStatus(message, isError = false) {
         this.el.status.textContent = message;
         this.el.status.className = `text-sm ${isError ? 'text-red-700' : 'text-green-700'}`;
+    }
+
+    /** ↑ Proposer, sur la ligne d'un brouillon (et d'un rejeté pour un
+     *  validateur : permissions.status_change_refused) ; grisé s'il est incomplet. */
+    proposeButton(a) {
+        if (!(a.status === 'draft' || (a.status === 'rejected' && AdditionList.canValidate()))) return '';
+        const esc = AdditionList.escapeHtml;
+        const missing = AdditionList.missing(a);
+        const title = missing.length ? `Incomplet : ${missing.join(', ')} — à compléter avant de proposer` : 'Proposer à la validation';
+        return `<button type="button" data-propose="${a.id}" class="saisie-btn saisie-btn-review vt-propose"${missing.length ? ' disabled' : ''}
+                aria-label="Proposer ${esc(a.hanzi)} à la validation" title="${esc(title)}"><b aria-hidden="true">↑</b><small>Proposer</small></button>`;
+    }
+
+    async propose(id, button) {
+        const a = this.additions.find((x) => x.id === id);
+        if (!a) return;
+        this.setStatus('');
+        await AdditionList.whileBusy(button, '…', async () => {
+            try {
+                const data = await AdditionList.request(`${AdditionList.API}${id}`, { status: 'review' });
+                this.additions = this.additions.map((x) => (x.id === id ? data.addition : x));
+                this.render();
+                this.flash([id]);
+                this.setStatus(`✓ « ${a.hanzi} » proposé à la validation.`);
+            } catch (err) {
+                this.setStatus(`Échec : ${err.message}`, true);
+            }
+        });
+        this.renderBar();
     }
 
     async bulk(action, button) {
