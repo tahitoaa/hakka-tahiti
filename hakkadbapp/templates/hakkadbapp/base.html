@@ -390,6 +390,17 @@
 
       <!-- Reading controls -->
       <div class="no-print flex flex-wrap items-center gap-2 sm:gap-3">
+        {% if can_edit %}
+        {# 🔔 Ajouts et statuts changés par les autres (notifications.py / notifications.js). #}
+        <div class="notif-wrap">
+          {% with n=notif_count %}
+          <button id="notif-bell" type="button" data-count="{{ n }}" aria-expanded="false" aria-controls="notif-panel"
+                  class="notif-bell min-h-9 min-w-9 bg-black/20 text-white text-base px-2.5 py-1.5 rounded-full hover:bg-black/30 active:bg-black/40 transition-colors touch-manipulation"
+                  title="Notifications : ajouts et statuts changés par les autres" aria-label="Notifications">🔔<span class="notif-count"{% if not n %} hidden{% endif %}>{% if n > 99 %}99+{% else %}{{ n }}{% endif %}</span></button>
+          {% endwith %}
+          <div id="notif-panel" class="notif-panel" role="dialog" aria-label="Notifications" hidden></div>
+        </div>
+        {% endif %}
         <button
           id="toggle-dark" type="button"
           class="min-h-9 min-w-9 bg-black/20 text-white text-base px-2.5 py-1.5 rounded-full hover:bg-black/30 active:bg-black/40 transition-colors touch-manipulation"
@@ -537,6 +548,40 @@
     </div>
   </nav>
 </header>
+{% if can_edit %}
+<style>
+  .notif-wrap { position: relative; }
+  .notif-bell { position: relative; }
+  .notif-count { position: absolute; top: -0.3rem; right: -0.35rem; min-width: 1.15rem; padding: 0 0.3rem; border-radius: 9999px;
+                 background: var(--color-brand-gold, #FFBE3B); color: #7F1D1D; font-size: 0.68rem; font-weight: 800; line-height: 1.15rem; text-align: center; }
+  .notif-count[hidden] { display: none; }
+  .notif-panel { position: absolute; left: 0; top: calc(100% + 0.4rem); z-index: 60; width: min(26rem, calc(100vw - 1.5rem)); max-height: 70vh; overflow-y: auto;
+                 background: #fff; color: #261F1C; border-radius: 0.8rem; box-shadow: 0 10px 30px rgb(0 0 0 / .25); font-size: 0.85rem; text-align: left; }
+  .notif-panel[hidden] { display: none; }
+  @media (max-width: 639px) { .notif-panel { position: fixed; left: 0.75rem; right: 0.75rem; top: 6.5rem; width: auto; } }
+  .notif-head { position: sticky; top: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.5rem; padding: 0.6rem 2.4rem 0.5rem 0.8rem;
+                background: #FBF7F1; border-bottom: 1px solid #EDE3D5; }
+  .notif-sub { font-size: 0.72rem; color: #8A8077; }
+  .notif-x { position: absolute; right: 0.4rem; top: 0.35rem; min-width: 1.8rem; min-height: 1.8rem; border-radius: 9999px; color: #6E655C; }
+  .notif-list { list-style: none; margin: 0; padding: 0; }
+  .notif-item + .notif-item { border-top: 1px solid #F3ECE2; }
+  .notif-item.is-new { background: #FFFBEB; }
+  .notif-link { display: flex; gap: 0.6rem; padding: 0.55rem 0.8rem; color: inherit; text-decoration: none; }
+  .notif-link:hover { background: #F7F1E8; }
+  .notif-icon { flex: none; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 9999px; font-weight: 800; color: #fff; background: #8A8077; }
+  .notif-icon.is-added { background: #1d4ed8; } .notif-icon.is-review { background: #B45309; } .notif-icon.is-validated { background: #15803d; }
+  .notif-icon.is-rejected { background: #B91C1C; } .notif-icon.is-draft { background: #6E655C; }
+  .notif-body { display: grid; gap: 0.15rem; min-width: 0; }
+  .notif-st { font-size: 0.68rem; padding: 0 0.35rem; border-radius: 9999px; background: #F0EBE3; color: #544D45; }
+  .notif-words { display: flex; flex-wrap: wrap; gap: 0.15rem 0.6rem; color: #3A3430; }
+  .notif-w i { color: #6E655C; }
+  .notif-at { font-size: 0.7rem; color: #A39A90; }
+  .notif-empty { padding: 1rem 0.8rem; color: #6E655C; }
+  .notif-opt { display: flex; gap: 0.4rem; align-items: flex-start; padding: 0.55rem 0.8rem; border-top: 1px solid #EDE3D5; font-size: 0.75rem; color: #544D45; }
+  html[data-dark] .notif-panel { filter: none; }
+</style>
+<script src="{% static 'hakkadbapp/js/notifications.js' %}" defer></script>
+{% endif %}
 
 
     <!-- Renders nothing visible -- its only job is to make Django set the
