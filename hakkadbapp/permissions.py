@@ -102,5 +102,12 @@ def context_processor(request):
 
         return LexiconAddition.objects.filter(status=LexiconAddition.STATUS_REVIEW).count() if can_edit else 0
 
+    def notif_count():
+        # La cloche 🔔 (notifications.py) : ce que les autres ont fait depuis
+        # la dernière lecture. Un appelable : la requête ne part que si l'en-tête l'affiche.
+        from .notifications import unread_count
+
+        return unread_count(request.user) if can_edit else 0
+
     return {"can_edit": can_edit, "can_validate": is_validator(request.user),
-            "is_owner": is_owner(request.user), "review_count": review_count}
+            "is_owner": is_owner(request.user), "review_count": review_count, "notif_count": notif_count}

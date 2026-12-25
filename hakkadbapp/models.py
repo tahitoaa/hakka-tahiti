@@ -382,7 +382,24 @@ class LexiconAddition(models.Model):
             self.hanzi, self.pinyin = strip_word(self.hanzi), strip_word(self.pinyin, pinyin=True)
         else:
             self.hanzi, self.pinyin = split_expression(self.hanzi, self.pinyin)
+        adding = self._state.adding
+        old_status = getattr(self, "_loaded_status", None)
+        was_ai_pending = getattr(self, "_loaded_ai_pending", False)
         super().save(*args, **kwargs)
+        # Les notifications (notifications.py) : un ajout créé, un statut changé.
+        from .notifications import record
+
+        record(self, adding, old_status, was_ai_pending and not self.ai_pending)
+        self._loaded_status, self._loaded_ai_pending = self.status, self.ai_pending
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        obj = super().from_db(db, field_names, values)
+        if "status" in field_names:
+            obj._loaded_status = obj.status
+        if "ai_pending" in field_names:
+            obj._loaded_ai_pending = obj.ai_pending
+        return obj
 
 
 class SharedTranscript(models.Model):
@@ -978,3 +995,34 @@ class VariantMember(models.Model):
 
     def __str__(self):
         return f"{self.platform_id} ∈ {self.group}"
+
+
+class Activity(models.Model):
+    """Le fil des notifications (notifications.py) : un ajout créé, ou son
+    statut changé, par qui. Écrit par LexiconAddition.save ; le texte est
+    gardé tel qu'il était (l'ajout peut changer ou disparaître ensuite)."""
+    KIND_ADDED = "added"
+    KIND_STATUS = "status"
+    KIND_CHOICES = [(KIND_ADDED, "Ajout"), (KIND_STATUS, "Statut")]
+
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    addition = models.ForeignKey(LexiconAddition, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    hanzi = models.CharField(max_length=200, blank=True, default="")
+    pinyin = models.CharField(max_length=200, blank=True, default="")
+    french = models.CharField(max_length=200, blank=True, default="")
+    old_status = models.CharField(max_length=12, blank=True, default="")
+    new_status = models.CharField(max_length=12, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.kind} {self.hanzi} {self.old_status}→{self.new_status}"
+
+
+class ActivitySeen(models.Model):
+    """Jusqu'où chacun a lu ses notifications (la cloche 🔔)."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.CASCADE)
+    seen_at = models.DateTimeField()
