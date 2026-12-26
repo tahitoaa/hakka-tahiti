@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from .models import PhraseReview, Visa
 from .permissions import READERS_GROUP, VALIDATORS_GROUP
+from .test_syntax_game import fill_lexicon
 
 
 class PhraseReviewTest(TestCase):
@@ -40,6 +41,7 @@ class PhraseReviewTest(TestCase):
         return {"".join(x["words"]) for stage in data["stages"] for s in stage["structures"] for x in s["sentences"]}
 
     def test_only_validated_sentences_reach_the_learners(self):
+        fill_lexicon()
         keys = [p["key"] for p in self.structures()["agir"]["phrases"]]
         self.assertEqual(self.learner_sentences(), set())
         self.client.force_login(self.ben)

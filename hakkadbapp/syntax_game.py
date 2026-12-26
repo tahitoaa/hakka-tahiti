@@ -5,9 +5,9 @@ d'un mot à la fois, les reconstruit, et passe à la construction suivante.
 Le parcours et ses phrases sont dans syntax_seed.json (voir « about » : d'où
 vient l'ordre des étapes) ; le déroulé d'une partie est dans SyntaxGame.js.
 
-- Les mots viennent du lexique, comme les leçons : caractères, lecture et son
-  d'aujourd'hui. Un mot absent du lexique prend la lecture du parcours ; s'il
-  n'en a pas, les phrases qui l'emploient sont laissées de côté.
+- Les mots viennent du lexique seulement (le dernier export d'e-reo importé),
+  comme les leçons : caractères, lecture et son. Les phrases qui emploient un
+  mot absent du lexique sont laissées de côté jusqu'à ce qu'il y soit.
 - La Grammaire nourrit le jeu : les exemples d'une règle citée par le parcours
   (« rules ») s'ajoutent à ses phrases. Seulement les expressions du lexique,
   déjà publiques : ni ajout en cours, ni segment de transcription.
@@ -25,9 +25,8 @@ from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from .learning import lexicon, lexicon_sentences
-from .models import Expression, GrammarExample, PhraseReview, to_simp, to_trad
+from .models import Expression, GrammarExample, PhraseReview, to_simp
 from .permissions import is_owner
-from .romanization import romanize_all_html
 from .sounds import urls_by_id
 
 SEED_PATH = Path(__file__).with_name("syntax_seed.json")
@@ -70,15 +69,17 @@ def _syllables(reading):
 def _pick(entry, candidates):
     """Le mot du lexique qui correspond : la même lecture d'abord, puis la même
     au ton près. Un autre mot écrit pareil ne remplace jamais un mot
-    grammatical (« grammatical ») ; pour les autres, le lexique a raison."""
+    grammatical (« grammatical ») ; pour les autres, le lexique a raison.
+    Initiale et finale se comparent ensemble : « ng » seul (唔, 鱼) s'écrit
+    ng + rien ou rien + ng."""
     wanted = _syllables(entry.get("reading", ""))
 
     def distance(word):
         prons = [wp.pronunciation for wp in word.wordpronunciation_set.all()]
-        base = [(p.initial.initial or "", p.final.final or "") for p in prons]
+        base = [(p.initial.initial or "") + (p.final.final or "") for p in prons]
         if not wanted:
             return 0
-        if base != [s[:2] for s in wanted]:
+        if base != [initial + final for initial, final, _tone in wanted]:
             return 2
         return 0 if [str(p.tone.tone_number) if p.tone else "" for p in prons] == [s[2] for s in wanted] else 1
 
@@ -89,7 +90,7 @@ def _pick(entry, candidates):
 
 
 def _words(entries, lexicon_words):
-    """{clé du parcours: mot pour la page}, sans les mots que rien ne permet de lire."""
+    """{clé du parcours: mot pour la page}, sans les mots absents du lexique."""
     by_hanzi = {}
     for word, data in lexicon_words:
         by_hanzi.setdefault(data["simp"], []).append((word, data))
@@ -98,14 +99,8 @@ def _words(entries, lexicon_words):
         forms = [key, *entry.get("also", [])]
         found = next(filter(None, (_pick(entry, by_hanzi.get(to_simp(f), [])) for f in forms)), None)
         if found:
-            out[key] = {"simp": found["simp"], "trad": found["trad"], "pinyin": found["pinyin"], "sound": found["sound"]}
-        elif entry.get("reading"):
-            out[key] = {"simp": to_simp(key), "trad": to_trad(key), "sound": "",
-                        "pinyin": "".join(romanize_all_html(*s) for s in _syllables(entry["reading"]))}
-        else:
-            continue
-        # Le sens dans ces phrases-ci : 想 y veut dire « vouloir », pas « réfléchir ».
-        out[key]["french"] = entry["french"]
+            # Le sens dans ces phrases-ci : 想 y veut dire « vouloir », pas « réfléchir ».
+            out[key] = {**{k: found[k] for k in ("simp", "trad", "pinyin", "sound")}, "french": entry["french"]}
     return out
 
 
