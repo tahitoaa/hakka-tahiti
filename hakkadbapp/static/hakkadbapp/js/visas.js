@@ -65,7 +65,7 @@ const Visas = (() => {
         if (mine?.opinion === opinion) {
             opinion = '';          // the same button again: withdrawn
         } else if (opinion === 'ko') {
-            const asked = prompt('Visa défavorable : quelle est l’erreur ? (facultatif, affiché en avertissement sur l’ajout)', mine?.comment || '');
+            const asked = prompt('Visa défavorable : quelle est l’erreur ? (facultatif, affiché en avertissement)', mine?.comment || '');
             if (asked === null) return;
             comment = asked.trim();
         }
@@ -125,6 +125,8 @@ const Visas = (() => {
             const list = state.visas.get(target(type, key)) || [];
             return { ok: list.filter((v) => v.opinion === 'ok').length, ko: list.filter((v) => v.opinion === 'ko').length };
         },
+        /** Mon visa : 'ok', 'ko' ou ''. */
+        mine: (type, key) => (state?.visas.get(target(type, key)) || []).find((v) => v.user === state.me)?.opinion || '',
         canDecide: () => !!state?.canDecide,
         /** {status, by, at} of a reading, or null. */
         decision: (char, reading) => state?.decisions.get(`${char}|${reading}`) || null,

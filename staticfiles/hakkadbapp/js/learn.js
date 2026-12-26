@@ -319,6 +319,10 @@
           : current ? `À vous : ${current.title.toLowerCase()}.` : "Tout le parcours est franchi. Rejouez l'étape de votre choix.")),
       main);
     const back = button("ap-link", quit, "‹ Apprendre");
+    if (!game.structures.length) {
+      show(back, el("p", "ap-empty", "Les phrases sont en cours de relecture."));
+      return;
+    }
     const nodes = [back, head];
     game.stages.forEach((stage, n) => {
       const list = el("ol", "ap-steps");

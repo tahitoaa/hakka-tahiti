@@ -92,7 +92,7 @@ class SourceLookupAdmin(admin.ModelAdmin):
     readonly_fields = ("query", "reading", "result", "created_by", "created_at")
 
 
-from .models import ReadingDecision, Visa
+from .models import PhraseReview, ReadingDecision, Visa
 
 
 @admin.register(Visa)
@@ -104,4 +104,10 @@ class VisaAdmin(admin.ModelAdmin):
 @admin.register(ReadingDecision)
 class ReadingDecisionAdmin(admin.ModelAdmin):
     list_display = ("char", "reading", "status", "decided_by", "decided_at")
+    list_filter = ("status",)
+
+
+@admin.register(PhraseReview)
+class PhraseReviewAdmin(admin.ModelAdmin):
+    list_display = ("text", "french", "status", "corrected_by", "decided_by", "updated_at")
     list_filter = ("status",)

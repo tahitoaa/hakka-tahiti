@@ -1,0 +1,61 @@
+{% extends "hakkadbapp/base.html" %}
+{% load static %}
+{% block content %}
+{% comment %}
+  « Relecture des phrases » (phrase_review.py) : section de Grammaire ouverte à
+  tous les éditeurs. Le déroulé est dans PhraseReview.js, les visas dans visas.js.
+{% endcomment %}
+{% csrf_token %}
+{% include "hakkadbapp/components/validation_styles.html" %}
+<style>
+  .pr-page { max-width: 52rem; margin: 0 auto; }
+  .pr-intro { color: #544D45; margin-bottom: 0.9rem; }
+  .pr-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.7rem; font-size: 0.9rem; color: #544D45; }
+  .pr-progress progress { flex: 1 1 10rem; height: 0.6rem; accent-color: #1F7A3A; }
+  .pr-filters { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.8rem 0; }
+  .pr-filters button { min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid #DDD0BD; border-radius: 9999px; background: #fff; font-size: 0.88rem; color: #544D45; }
+  .pr-filters button[aria-pressed="true"] { background: #9B1C1C; border-color: #9B1C1C; color: #fff; }
+  .pr-stage { margin: 1.4rem 0 0.5rem; font-size: 1.15rem; font-weight: 700; }
+  .pr-structure { margin-bottom: 1rem; border: 1px solid #E8DFD2; border-radius: 0.75rem; background: #fff; }
+  .pr-structure h3 { padding: 0.6rem 0.9rem; font-weight: 700; }
+  .pr-structure h3 small { font-weight: 400; color: #6E655C; margin-left: 0.3rem; }
+  .pr-tag { padding: 0.1rem 0.5rem; border-radius: 9999px; background: #FEF3C7; color: #78350F; font-size: 0.75rem; font-weight: 400; }
+  .pr-phrase { padding: 0.8rem 0.9rem; border-top: 1px solid #F0E8DC; }
+  .pr-line { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; }
+  .pr-word { display: inline-grid; justify-items: center; }
+  .pr-pinyin { font-size: 0.85rem; color: #6E655C; }
+  .pr-hanzi { font-size: 1.6rem; line-height: 1.25; color: #9B1C1C; }
+  .pr-word.is-missing .pr-hanzi { color: #6E655C; }
+  .pr-french { margin-top: 0.2rem; }
+  .pr-note { margin-top: 0.25rem; font-size: 0.85rem; color: #6E655C; overflow-wrap: anywhere; }
+  .pr-error { margin-top: 0.25rem; font-size: 0.9rem; color: #9B1C1C; }
+  .pr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.7rem; margin-top: 0.5rem; }
+  .pr-actions .vz { margin-top: 0; }
+  .pr-actions .vz-btn { min-height: 2.5rem; min-width: 3rem; justify-content: center; font-size: 1rem; }
+  .pr-status { font-size: 0.82rem; color: #6E655C; }
+  .is-validated .pr-status { color: #1F7A3A; font-weight: 700; }
+  .is-rejected .pr-status { color: #9B1C1C; font-weight: 700; }
+  .pr-buttons { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+  .pr-btn { min-height: 2.5rem; padding: 0 0.8rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 0.88rem; color: #544D45; }
+  .pr-btn.is-ok { color: #065f46; } .pr-btn.is-ko { color: #991b1b; }
+  .pr-btn.is-main { background: #9B1C1C; border-color: #9B1C1C; color: #fff; font-weight: 700; }
+  .pr-form { margin-top: 0.7rem; padding: 0.7rem; border-radius: 0.6rem; background: #FBF6EE; }
+  .pr-form label { display: block; margin-bottom: 0.5rem; font-size: 0.85rem; color: #544D45; }
+  .pr-form input { display: block; width: 100%; min-height: 2.5rem; padding: 0.3rem 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.5rem; background: #fff; font-size: 1rem; color: #261F1C; }
+  .pr-form .pr-btn { margin-top: 0.5rem; }
+  .pr-empty { padding: 2rem 0; text-align: center; color: #544D45; }
+</style>
+<div class="pr-page">
+  <h1 class="text-2xl font-bold mb-2">{% if is_owner %}Grammaire{% else %}Relecture des phrases{% endif %}</h1>
+  {% include "hakkadbapp/components/grammar_tabs.html" %}
+  <p class="pr-intro">Ces phrases sont celles du jeu « La phrase qui pousse ». Donnez votre visa : 👍 si la phrase se dit
+    ainsi en hakka, 👎 sinon, avec la raison. Un validateur décide ensuite ; les apprenants ne voient que les phrases
+    validées, et une construction entre dans le jeu à partir de quatre.</p>
+  <div id="phrase-review" data-url="{% url 'phrase_review_list' %}" data-correct-url="{% url 'phrase_review_correct' %}"
+       data-decide-url="{% url 'phrase_review_decide' %}"><p class="pr-empty">Chargement des phrases…</p></div>
+</div>
+<script src="{% static 'hakkadbapp/js/AdditionList.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/visas.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/PhraseReview.js' %}"></script>
+<script>new PhraseReview(document.getElementById('phrase-review')).load();</script>
+{% endblock %}

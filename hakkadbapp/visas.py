@@ -1,4 +1,5 @@
-"""Visas: each member's opinion on an addition or on a character's reading
+"""Visas: each member's opinion on an addition, on a character's reading or
+on a sentence of the syntax game (phrase_review.py)
 (models.Visa), and the validators' decisions on readings
 (models.ReadingDecision). The Suivi page shows them next to each addition
 and in the « Caractères » step (char_review.js, AdditionList.js); deciding
@@ -62,6 +63,11 @@ def api_visa(request):
         # Every editor, its author included, may give an addition a visa.
         if not (key.isdigit() and LexiconAddition.objects.filter(id=int(key)).exists()):
             return JsonResponse({"error": "Cet ajout n'existe plus : rechargez la page."}, status=404)
+    elif target_type == Visa.TARGET_PHRASE:
+        from .phrase_review import CHANGED, visible_phrases
+
+        if key not in visible_phrases(request.user):
+            return JsonResponse({"error": CHANGED}, status=409)
     elif target_type != Visa.TARGET_READING or not READING_KEY.match(key):
         return JsonResponse({"error": "Visa invalide."}, status=400)
     if opinion not in ("", Visa.OPINION_OK, Visa.OPINION_KO) or not isinstance(comment, str):
