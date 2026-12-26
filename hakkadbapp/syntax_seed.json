@@ -1,0 +1,123 @@
+{
+  "about": "Le jeu « La phrase qui pousse » (syntax_game.py). Les étapes vont du bas vers le haut de l'arbre de la phrase, d'après Friedmann, Belletti et Rizzi, « Growing trees: The acquisition of the left periphery », Glossa 6(1), 2021 : 1. le cœur de la phrase, 2. les questions et les adverbes en tête, 3. les relatives, « pourquoi » et le thème en tête. Leur ordre est observé chez des enfants de langue hébraïque : l'appliquer au hakka et à des adultes est une adaptation. L'ordre à l'intérieur d'une étape est un choix pédagogique (du plus court au plus long). « rules » : les règles de la page Grammaire dont les exemples, quand ce sont des expressions du lexique, s'ajoutent aux phrases du jeu. « review » : construction que les cahiers laissent « à explorer », montrée au propriétaire seulement ; retirer la clé pour la publier. « words » : reading sert seulement si le lexique n'a pas le mot ; sans reading, les phrases qui l'emploient attendent qu'il y soit ; grammatical : un autre mot du lexique écrit pareil (過 « passer ») ne convient pas.",
+  "words": {
+    "我": {"also": ["𠊎"], "reading": "ng+ai+1", "french": "je"},
+    "你": {"also": ["爾", "尔"], "reading": "ng+i+1", "french": "tu"},
+    "佢": {"reading": "g+i+1", "french": "il, elle"},
+    "食": {"reading": "sh+it+6", "french": "manger"},
+    "饮": {"reading": "y+im+3", "french": "boire"},
+    "看": {"reading": "k+on+4", "french": "regarder"},
+    "去": {"reading": "h+i+4", "french": "aller"},
+    "来": {"reading": "l+oi+2", "french": "venir"},
+    "饭": {"reading": "f+an+4", "french": "riz"},
+    "鱼": {"reading": "+ng+2", "french": "poisson"},
+    "肉": {"reading": "ng+iuk+5", "french": "viande"},
+    "面包": {"reading": "m+en+4 b+ao+1", "french": "pain"},
+    "水": {"reading": "sh+ui+3", "french": "eau"},
+    "茶": {"reading": "ch+a+2", "french": "thé"},
+    "酒": {"reading": "j+iu+3", "french": "vin, alcool"},
+    "书": {"reading": "sh+u+1", "french": "livre"},
+    "电视": {"reading": "t+en+4 sh+i+4", "french": "télévision"},
+    "餐馆": {"reading": "c+on+1 g+on+3", "french": "restaurant"},
+    "图书馆": {"reading": "t+u+2 sh+u+1 g+on+3", "french": "bibliothèque"},
+    "学校": {"french": "école"},
+    "爸爸": {"french": "papa"},
+    "学生": {"reading": "h+ok+5 s+ang+1", "french": "élève"},
+    "老师": {"reading": "l+ao+3 s+i+1", "french": "maître, maîtresse"},
+    "客人": {"reading": "h+ak+5 ng+in+2", "french": "invité"},
+    "好": {"reading": "h+ao+3", "french": "très", "grammatical": true},
+    "聪明": {"reading": "c+ung+1 m+ing+2", "french": "intelligent"},
+    "高兴": {"reading": "g+ao+1 h+in+3", "french": "content"},
+    "靓": {"reading": "l+iang+4", "french": "beau"},
+    "饿": {"reading": "ng+o+4", "french": "avoir faim"},
+    "係": {"reading": "h+e+4", "french": "être", "grammatical": true},
+    "唔": {"reading": "+ng+2", "french": "ne… pas", "grammatical": true},
+    "想": {"reading": "x+iong+3", "french": "vouloir", "grammatical": true},
+    "倒": {"reading": "d+ao+3", "french": "c'est fait", "grammatical": true},
+    "冇": {"reading": "m+ao+3", "french": "ne… pas (passé)", "grammatical": true},
+    "过": {"reading": "g+o+4", "french": "déjà", "grammatical": true},
+    "吾": {"french": "mon, ma", "grammatical": true},
+    "若": {"french": "ton, ta", "grammatical": true},
+    "嘅": {"reading": "+e+3", "french": "de, que", "grammatical": true},
+    "無": {"reading": "m+o+1", "french": "est-ce que ?", "grammatical": true},
+    "乜介": {"reading": "m+ak+6 +ai+4", "french": "quoi ?", "grammatical": true},
+    "㖠": {"reading": "l+ai+4", "french": "où ?", "grammatical": true},
+    "做乜介": {"reading": "z+o+4 m+ak+6 +ai+4", "french": "pourquoi ?", "grammatical": true},
+    "今日": {"reading": "g+in+1 ng+it+5", "french": "aujourd'hui"},
+    "明朝日": {"reading": "m+in+2 zh+ao+1 ng+it+5", "french": "demain"},
+    "昨晡日": {"reading": "ch+am+4 b+u+1 ng+it+5", "french": "hier"}
+  },
+  "stages": [
+    {
+      "title": "La phrase prend racine",
+      "structures": [
+        {"id": "agir", "title": "Dire qui fait quoi", "rules": ["La phrase verbale S + V"], "sentences": [
+          ["我 去", "J'y vais"], ["你 去", "Tu y vas"], ["佢 去", "Il y va"], ["我 来", "Je viens"], ["你 来", "Tu viens"], ["佢 来", "Il vient"],
+          ["我 食", "Je mange"], ["你 食", "Tu manges"], ["佢 食", "Il mange"], ["你 饮", "Tu bois"], ["佢 饮", "Il boit"], ["我 看", "Je regarde"]]},
+        {"id": "objet", "title": "Manger, boire, regarder quelque chose", "rules": ["L'ordre des constituants"], "sentences": [
+          ["我 食 饭", "Je mange du riz"], ["佢 食 饭", "Il mange du riz"], ["你 食 鱼", "Tu manges du poisson"], ["我 食 鱼", "Je mange du poisson"], ["佢 食 肉", "Il mange de la viande"],
+          ["你 食 面包", "Tu manges du pain"], ["我 饮 茶", "Je bois du thé"], ["你 饮 茶", "Tu bois du thé"], ["佢 饮 水", "Il boit de l'eau"], ["我 饮 酒", "Je bois du vin"],
+          ["我 看 书", "Je lis un livre"], ["佢 看 电视", "Il regarde la télé"], ["我 看 电视", "Je regarde la télé"]]},
+        {"id": "etre", "title": "Dire qui l'on est", "rules": ["Le verbe être 係"], "sentences": [
+          ["我 係 学生", "Je suis élève"], ["你 係 学生", "Tu es élève"], ["佢 係 学生", "Il est élève"], ["我 係 老师", "Je suis maître d'école"], ["佢 係 老师", "Il est maître d'école"],
+          ["你 係 客人", "Tu es un invité"], ["佢 係 客人", "Il est un invité"]]},
+        {"id": "decrire", "title": "Dire comment l'on est", "rules": ["La phrase adjectivale S + Adj."], "sentences": [
+          ["我 好 高兴", "Je suis très content"], ["佢 好 高兴", "Il est très content"], ["你 好 聪明", "Tu es très intelligent"], ["佢 好 聪明", "Il est très intelligent"],
+          ["你 好 靓", "Tu es très beau"], ["佢 好 靓", "Il est très beau"], ["我 好 饿", "J'ai très faim"], ["佢 好 饿", "Il a très faim"]]},
+        {"id": "aller", "title": "Aller quelque part, aller faire", "rules": ["Aller hi⁴"], "sentences": [
+          ["我 去 餐馆", "Je vais au restaurant"], ["你 去 餐馆", "Tu vas au restaurant"], ["佢 去 图书馆", "Il va à la bibliothèque"], ["我 去 食 饭", "Je vais manger du riz"],
+          ["佢 去 饮 茶", "Il va boire du thé"], ["我 去 看 电视", "Je vais regarder la télé"], ["佢 去 餐馆 食 饭", "Il va manger du riz au restaurant"], ["我 去 餐馆 饮 茶", "Je vais boire du thé au restaurant"]]},
+        {"id": "non", "title": "Dire non", "rules": ["La négation au présent (ou au futur) 唔"], "sentences": [
+          ["我 唔 去", "Je n'y vais pas"], ["佢 唔 来", "Il ne vient pas"], ["你 唔 食", "Tu ne manges pas"], ["我 唔 食 鱼", "Je ne mange pas de poisson"], ["佢 唔 食 肉", "Il ne mange pas de viande"],
+          ["我 唔 饮 酒", "Je ne bois pas de vin"], ["你 唔 饮 茶", "Tu ne bois pas de thé"], ["佢 唔 看 电视", "Il ne regarde pas la télé"], ["我 唔 係 老师", "Je ne suis pas maître d'école"], ["佢 唔 係 学生", "Il n'est pas élève"]]},
+        {"id": "envie", "title": "Dire ce que l'on veut", "rules": ["Vouloir xiong³"], "sentences": [
+          ["我 想 去", "Je veux y aller"], ["佢 想 来", "Il veut venir"], ["我 想 食 饭", "Je veux manger du riz"], ["你 想 食 鱼", "Tu veux manger du poisson"], ["佢 想 饮 水", "Il veut boire de l'eau"],
+          ["我 想 看 电视", "Je veux regarder la télé"], ["你 想 去 餐馆", "Tu veux aller au restaurant"], ["我 唔 想 去", "Je ne veux pas y aller"], ["佢 唔 想 来", "Il ne veut pas venir"]]},
+        {"id": "fait", "title": "Dire que c'est fait", "rules": ["L'action accomplie V + 倒"], "sentences": [
+          ["我 看 倒", "J'ai vu"], ["你 看 倒", "Tu as vu"], ["佢 看 倒", "Il a vu"], ["佢 来 倒", "Il est venu"], ["你 来 倒", "Tu es venu"], ["我 来 倒", "Je suis venu"]]},
+        {"id": "pas-fait", "title": "Dire que ce n'est pas fait", "rules": ["La négation au passé 冇 + V"], "sentences": [
+          ["我 冇 看", "Je n'ai pas vu"], ["我 冇 看 倒", "Je n'ai pas vu"], ["佢 冇 来", "Il n'est pas venu"], ["佢 冇 来 倒", "Il n'est pas venu"], ["我 冇 去", "Je n'y suis pas allé"],
+          ["你 冇 食", "Tu n'as pas mangé"], ["佢 冇 饮", "Il n'a pas bu"], ["我 冇 食 饭", "Je n'ai pas mangé de riz"], ["佢 冇 看 电视", "Il n'a pas regardé la télé"]]},
+        {"id": "deja", "title": "Raconter ce que l'on a déjà vécu", "rules": ["L'expérience passée 過"], "sentences": [
+          ["我 去 过", "J'y suis déjà allé"], ["你 去 过", "Tu y es déjà allé"], ["佢 来 过", "Il est déjà venu"], ["我 食 过", "J'en ai déjà mangé"], ["佢 饮 过", "Il en a déjà bu"],
+          ["我 冇 去 过", "Je n'y suis jamais allé"], ["佢 冇 来 过", "Il n'est jamais venu"], ["你 冇 食 过", "Tu n'en as jamais mangé"]]},
+        {"id": "a-qui", "title": "Dire à qui c'est", "rules": ["Les possessifs 吾, 若, 其", "La possession avec 介 / 嘅"], "sentences": [
+          ["吾 爸爸", "Mon papa"], ["若 爸爸", "Ton papa"], ["吾 嘅 学校", "Mon école"], ["若 嘅 学校", "Ton école"], ["吾 嘅 书", "Mon livre"], ["若 嘅 书", "Ton livre"],
+          ["吾 爸爸 食 饭", "Mon papa mange du riz"], ["若 爸爸 唔 来", "Ton papa ne vient pas"]]}
+      ]
+    },
+    {
+      "title": "La phrase fait des branches",
+      "structures": [
+        {"id": "oui-non", "title": "Demander oui ou non", "rules": ["La particule finale mo¹ / 無"], "sentences": [
+          ["你 去 無", "Tu y vas ?"], ["佢 来 無", "Il vient ?"], ["你 食 無", "Tu manges ?"], ["你 食 鱼 無", "Tu manges du poisson ?"], ["你 饮 茶 無", "Tu bois du thé ?"],
+          ["佢 食 饭 無", "Il mange du riz ?"], ["你 係 学生 無", "Tu es élève ?"], ["佢 係 老师 無", "Il est maître d'école ?"], ["你 想 去 無", "Tu veux y aller ?"]]},
+        {"id": "ou-pas", "title": "Demander « oui ou pas ? »", "rules": ["Les questions V + 唔 + V"], "sentences": [
+          ["你 去 唔 去", "Tu y vas ?"], ["佢 来 唔 来", "Il vient ?"], ["你 食 唔 食", "Tu manges ?"], ["你 係 唔 係 学生", "Tu es élève ?"], ["佢 係 唔 係 老师", "Il est maître d'école ?"],
+          ["佢 係 唔 係 客人", "Il est un invité ?"], ["你 想 唔 想 去", "Tu veux y aller ?"]]},
+        {"id": "quoi", "title": "Demander quoi", "rules": ["Quoi ? mai⁴, mak⁶ai⁴ (乜介)"], "sentences": [
+          ["你 想 乜介", "Qu'est-ce que tu veux ?"], ["你 食 乜介", "Qu'est-ce que tu manges ?"], ["佢 食 乜介", "Qu'est-ce qu'il mange ?"], ["你 饮 乜介", "Qu'est-ce que tu bois ?"], ["佢 看 乜介", "Qu'est-ce qu'il regarde ?"],
+          ["你 想 食 乜介", "Qu'est-ce que tu veux manger ?"], ["佢 想 饮 乜介", "Qu'est-ce qu'il veut boire ?"], ["你 想 看 乜介", "Qu'est-ce que tu veux regarder ?"]]},
+        {"id": "ou", "title": "Demander où", "rules": ["Où ? lai⁴ (㖠, 㖠噔, 㖠位)"], "sentences": [
+          ["你 去 㖠", "Où vas-tu ?"], ["佢 去 㖠", "Où va-t-il ?"], ["你 想 去 㖠", "Où veux-tu aller ?"], ["佢 想 去 㖠", "Où veut-il aller ?"], ["你 去 㖠 食 饭", "Où vas-tu manger du riz ?"], ["佢 去 㖠 饮 茶", "Où va-t-il boire du thé ?"]]},
+        {"id": "quand", "title": "Dire quand", "review": true, "rules": [], "sentences": [
+          ["今日 我 去 餐馆", "Aujourd'hui, je vais au restaurant"], ["明朝日 佢 来", "Demain, il vient"], ["今日 我 唔 去", "Aujourd'hui, je n'y vais pas"], ["昨晡日 佢 来 倒", "Hier, il est venu"],
+          ["昨晡日 我 冇 去", "Hier, je n'y suis pas allé"], ["明朝日 你 来 無", "Demain, tu viens ?"], ["今日 你 去 㖠", "Aujourd'hui, où vas-tu ?"]]}
+      ]
+    },
+    {
+      "title": "La phrase touche le ciel",
+      "structures": [
+        {"id": "celui-que", "title": "Préciser de quoi l'on parle", "rules": ["La particule de détermination e³ 嘅"], "sentences": [
+          ["我 看 嘅 书", "Le livre que je lis"], ["你 看 嘅 书", "Le livre que tu lis"], ["佢 食 嘅 鱼", "Le poisson qu'il mange"], ["我 食 嘅 面包", "Le pain que je mange"], ["你 饮 嘅 茶", "Le thé que tu bois"],
+          ["佢 饮 嘅 酒", "Le vin qu'il boit"], ["我 想 食 嘅 鱼", "Le poisson que je veux manger"], ["佢 想 饮 嘅 茶", "Le thé qu'il veut boire"]]},
+        {"id": "pourquoi", "title": "Demander pourquoi", "review": true, "rules": ["Qui ? Pourquoi ? Comment ? Lequel ?"], "sentences": [
+          ["你 做乜介 去", "Pourquoi y vas-tu ?"], ["你 做乜介 唔 去", "Pourquoi n'y vas-tu pas ?"], ["佢 做乜介 唔 来", "Pourquoi ne vient-il pas ?"], ["佢 做乜介 冇 来", "Pourquoi n'est-il pas venu ?"],
+          ["你 做乜介 唔 食", "Pourquoi ne manges-tu pas ?"], ["你 做乜介 唔 饮 酒", "Pourquoi ne bois-tu pas de vin ?"]]},
+        {"id": "quant-a", "title": "Mettre en avant", "review": true, "rules": [], "sentences": [
+          ["鱼 我 唔 食", "Le poisson, je n'en mange pas"], ["肉 佢 唔 食", "La viande, il n'en mange pas"], ["酒 我 唔 饮", "Le vin, je n'en bois pas"], ["茶 我 饮", "Le thé, j'en bois"],
+          ["电视 我 唔 看", "La télé, je ne la regarde pas"], ["茶 你 饮 無", "Le thé, tu en bois ?"]]}
+      ]
+    }
+  ]
+}

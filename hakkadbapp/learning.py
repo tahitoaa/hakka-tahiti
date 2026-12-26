@@ -78,19 +78,31 @@ def _sentence_json(expr, words, sounds):
             "sound": sounds.get(expr.platform_id, "")}
 
 
-def catalog():
-    """{words, sentences} : tout ce que la page peut donner à apprendre."""
-    html, sounds = _syllables(), urls_by_id()
+def lexicon(sounds):
+    """{clé: (mot, le mot pour la page)}, sans les mots incomplets."""
+    html = _syllables()
     readings = WordPronunciation.objects.select_related(
         "pronunciation__initial", "pronunciation__final", "pronunciation__tone").order_by("position")
-    words = {}
+    found = {}
     for word in Word.objects.order_by("pk").prefetch_related(Prefetch("wordpronunciation_set", queryset=readings)):
         data = _word_json(word, html, sounds)
         if data:
-            words[word.pk] = data
-    expressions = Expression.objects.order_by("pk").prefetch_related(
+            found[word.pk] = (word, data)
+    return found
+
+
+def lexicon_sentences(expressions, words, sounds):
+    """Les phrases de `expressions` que l'on peut remettre dans l'ordre."""
+    expressions = expressions.order_by("pk").prefetch_related(
         Prefetch("expressionword_set", queryset=ExpressionWord.objects.order_by("position")))
-    sentences = [s for s in (_sentence_json(e, words, sounds) for e in expressions) if s]
+    return [s for s in (_sentence_json(e, words, sounds) for e in expressions) if s]
+
+
+def catalog():
+    """{words, sentences} : tout ce que la page peut donner à apprendre."""
+    sounds = urls_by_id()
+    words = {pk: data for pk, (_word, data) in lexicon(sounds).items()}
+    sentences = lexicon_sentences(Expression.objects.all(), words, sounds)
     return {"words": list(words.values()), "sentences": sentences}
 
 
