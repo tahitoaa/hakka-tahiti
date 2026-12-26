@@ -171,6 +171,33 @@ class AudioCheckTest(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["recorded"]["to_check"])
 
+    def test_trimming_replaces_the_file_only(self):
+        from unittest import mock
+
+        self.audio.accepted_at = timezone.now()
+        self.audio.save()
+        old, new = self.audio.path, "a-enregistrer/word/" + "2" * 32 + ".wav"
+        url = f"/api/a-enregistrer/audio/version/{self.audio.id}"
+        self.client.force_login(self.ed)
+        with mock.patch("hakkadbapp.recordings._drop_audio") as drop:
+            for path in ("", "e-reo/x.mp3", new.replace("word", "expression")):
+                r = self.client.post(url, {"action": "trim", "path": path}, content_type="application/json")
+                self.assertEqual(r.status_code, 400)
+            drop.assert_not_called()
+            r = self.client.post(url, {"action": "trim", "path": new, "seconds": 0.5}, content_type="application/json")
+            drop.assert_called_once_with(old)
+        self.assertFalse(r.json()["recorded"]["to_check"])
+        audio = RecordedAudio.objects.get()
+        self.assertEqual((audio.path, audio.seconds, audio.user, audio.updated_at), (new, 0.5, self.ed, self.audio.updated_at))
+
+    def test_trimming_someone_elses_version_needs_an_editor(self):
+        reader = User.objects.create_user("autre")
+        reader.groups.add(Group.objects.get_or_create(name="Lecteurs")[0])
+        self.client.force_login(reader)
+        r = self.client.post(f"/api/a-enregistrer/audio/version/{self.audio.id}",
+                             {"action": "trim", "path": "a-enregistrer/word/" + "2" * 32 + ".wav"}, content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+
     def test_readers_cannot_accept(self):
         reader = User.objects.create_user("lect")
         reader.groups.add(Group.objects.get_or_create(name=READERS_GROUP)[0])

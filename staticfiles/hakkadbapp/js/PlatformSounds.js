@@ -33,7 +33,8 @@ class PlatformSounds {
             const name = `${id}.${entry.crc.toString(16).padStart(8, '0')}.mp3`;
             const before = have.get(id) || [];
             if (before.includes(name)) out.ready++; else out.todo.push({ name, entry });
-            out.stale.push(...before.filter((n) => n !== name));
+            // Même crc : l'original et le son rogné (SoundTrimmer.js) restent.
+            out.stale.push(...before.filter((n) => n.split('.')[1] !== name.split('.')[1]));
         }
         return out;
     }

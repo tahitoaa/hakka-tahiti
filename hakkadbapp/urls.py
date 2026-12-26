@@ -155,6 +155,7 @@ urlpatterns = [
     path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),
     path("plateforme/analyse", platform_upload.analysis, name="platform_analysis"),
     path("api/plateforme/sons", sounds.api_sounds, name="platform_sounds"),
+    path("api/plateforme/sons/elements", sounds.api_elements, name="platform_sound_elements"),
     path("api/plateforme/diff", platform_diff.api_last_import, name="platform_diff"),
     path("api/plateforme/majuscules", case_fixes.api, name="platform_case_fixes"),
     path("api/ajouts/", additions.additions_api, name="additions_api"),

@@ -396,6 +396,7 @@ class RecordBoard {
             <button type="button" class="rec-play" data-play="v|${v.id}" title="Écouter la version de ${e(v.by || '?')}${v.retained ? ' (retenue pour le zip)' : ''}">▶ ${
                 many && v.retained ? '★ ' : ''}${e(v.mine ? 'moi' : v.by || '?')}${v.seconds ? ` ${v.seconds.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s` : ''}</button>${
                 compact ? '' : `${this.editor && many && !v.retained ? `<button type="button" class="rb-x" data-ver-keep="${v.id}" title="Retenir cette version pour le zip e-reo">★</button>` : ''}${
+                    (v.mine || this.editor) && typeof SoundTrimmer !== 'undefined' ? `<button type="button" class="rb-x" data-ver-trim="${v.id}" title="Rogner : couper le début et la fin">✂</button>` : ''}${
                     v.mine || this.editor ? `<button type="button" class="rb-x" data-ver-del="${v.id}" title="Supprimer ${v.mine ? 'ma version' : 'cette version'}">✕</button>` : ''}`}</span>`).join('');
     }
 
@@ -496,6 +497,34 @@ class RecordBoard {
         this.toast(action === 'choose' ? '★ Version retenue pour le zip' : 'Version supprimée');
     }
 
+    /** ✂ Rogner une version (SoundTrimmer.js) : son fichier est remplacé ; elle
+     *  garde son auteur et, si elle l'était, reste acceptée. */
+    trim(id) {
+        const it = this.items.find((x) => (x.rec?.versions || []).some((v) => v.id === id));
+        if (!it) return;
+        const key = `v|${id}`;
+        SoundTrimmer.open({
+            title: `Rogner ${it.filename}`,
+            items: [{ hanzi: it.hanzi, pinyin: RecordBoard.tones(it.pinyin), french: it.french }],
+            note: 'Le fichier rogné remplace cette version : ce qui est coupé n’est pas gardé.',
+            load: async () => {
+                const { urls } = await this.post('/api/a-enregistrer/audio/ecouter', { items: [key] });
+                if (!urls[key]) throw new Error('pas d’audio');
+                const r = await fetch(urls[key]);
+                if (!r.ok) throw new Error(`stockage : ${r.status}`);
+                return { buffer: await r.arrayBuffer(), cut: null };
+            },
+            save: async (_item, samples, rate) => {
+                const { upload } = await this.post('/api/a-enregistrer/audio/envoi', { kind: it.kind, filename: it.filename });
+                await RecordBoard.put(upload.url, new Blob([WavRecorder.encodeWav([samples], rate)], { type: 'audio/wav' }));
+                const { recorded } = await this.post(`/api/a-enregistrer/audio/version/${id}`,
+                    { action: 'trim', path: upload.path, seconds: samples.length / rate });
+                this.remember(it, recorded);
+                this.toast('✂ Version rognée');
+            },
+        });
+    }
+
     /** « 🎧 Prises » : les éléments enregistrés un par un, à écouter puis accepter
      *  (ou à refaire) avant d'être prêts (Validés, zip). */
     toCheck() {
@@ -523,7 +552,8 @@ class RecordBoard {
                 <td class="rb-check-hz"><span class="hanzi">${e(it.hanzi)}</span> <span class="rb-check-py">${e(RecordBoard.tones(it.pinyin))}</span></td>
                 <td>${e(it.french)}</td>
                 <td><code>${e(it.filename)}</code> <span class="rb-check-sub">${[secs, kept.by].filter(Boolean).map(e).join(' · ')}</span></td>
-                <td class="rb-check-act">${RecordBoard.editHtml(it.addition)}${editor ? `<button type="button" class="rb-check-ok" data-check-accept="${e(it.key)}">✓ Accepter</button>
+                <td class="rb-check-act">${RecordBoard.editHtml(it.addition)}${editor && kept.id && typeof SoundTrimmer !== 'undefined'
+                    ? `<button type="button" class="rb-check-redo" data-ver-trim="${kept.id}" title="Couper le début et la fin">✂ Rogner</button>` : ''}${editor ? `<button type="button" class="rb-check-ok" data-check-accept="${e(it.key)}">✓ Accepter</button>
                   <button type="button" class="rb-check-redo" data-check-redo="${kept.id || ''}">↻ À refaire</button>` : '<span class="rb-check-sub">en attente d’un éditeur</span>'}</td></tr>`;
           }).join('')}</tbody></table>`;
     }
@@ -644,6 +674,8 @@ class RecordBoard {
             }
             const del = ev.target.closest('[data-ver-del]');
             if (del) { this.version(Number(del.dataset.verDel), 'delete').catch((err) => this.toast(err.message, true)); return; }
+            const trim = ev.target.closest('[data-ver-trim]');
+            if (trim) { this.trim(Number(trim.dataset.verTrim)); return; }
             const keep = ev.target.closest('[data-ver-keep]');
             if (keep) { this.version(Number(keep.dataset.verKeep), 'choose').catch((err) => this.toast(err.message, true)); return; }
             const rec = ev.target.closest('[data-rec-row]');

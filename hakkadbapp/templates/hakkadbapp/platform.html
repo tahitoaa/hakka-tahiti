@@ -97,6 +97,12 @@
       <button type="button" class="plat-btn" data-sounds="go" hidden>Envoyer les sons</button>
     </div>
     <p class="plat-hint" data-sounds="status" aria-live="polite"></p>
+    <div class="plat-row">
+      <button type="button" class="plat-btn plat-btn-light" data-sounds="trim">✂ Rogner les sons…</button>
+      <span class="plat-hint" data-sounds="trim-status" aria-live="polite"></span>
+    </div>
+    <p class="plat-hint">Couper les blancs au début et à la fin d'un mot, avec l'outil de découpage. L'original est gardé, et le
+      rognage aussi quand vous renvoyez l'export, tant que l'audio n'a pas changé sur e-reo.</p>
   </section>
 
   <section class="plat-card">
@@ -221,6 +227,10 @@
 <script src="{% static 'hakkadbapp/js/PlatformExport.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformUpload.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformSounds.js' %}" defer></script>
+{% include "hakkadbapp/components/recording_sessions_styles.html" %}
+<script src="{% static 'hakkadbapp/js/WavRecorder.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/AudioCutter.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/SoundTrimmer.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/VariantPanel.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/PlatformPackage.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformAudioCleanup.js' %}" defer></script>

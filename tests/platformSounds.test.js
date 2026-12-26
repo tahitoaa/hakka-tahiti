@@ -91,3 +91,9 @@ test("un son déjà en ligne ne repart pas ; un audio changé remplace l'ancien"
   assert.deepStrictEqual([...p.todo].map((t) => t.name), [`w-4.${crc("son 4")}.mp3`, `e-1.${crc("son 2")}.mp3`]);
   assert.deepStrictEqual([...p.stale], ["e-1.00000000.mp3"]);
 });
+
+test("un son rogné survit à un nouvel envoi, sauf si l'audio a changé sur e-reo", async () => {
+  const p = await plan([`w-1.${crc("son 1")}.mp3`, `w-1.${crc("son 1")}.120-800.wav`, "e-1.00000000.mp3", "e-1.00000000.5-90.wav"]);
+  assert.strictEqual(p.ready, 1);
+  assert.deepStrictEqual([...p.stale], ["e-1.00000000.mp3", "e-1.00000000.5-90.wav"]);
+});
