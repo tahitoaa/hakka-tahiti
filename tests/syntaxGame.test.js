@@ -15,7 +15,7 @@ const seed = JSON.parse(fs.readFileSync(path.join(__dirname, "../hakkadbapp/synt
 const PATH = {
   words: Object.fromEntries(Object.entries(seed.words).map(([k, w]) => [k, { simp: k, trad: k, pinyin: k, french: w.french, sound: "" }])),
   stages: seed.stages.map((s) => ({ title: s.title, structures: s.structures.map((x) => ({
-    id: x.id, title: x.title, review: !!x.review, sentences: x.sentences.map(([zh, french]) => ({ french, words: zh.split(" "), sound: "" })) })) })),
+    id: x.id, title: x.title, beta: true, sentences: x.sentences.map(([zh, french]) => ({ french, words: zh.split(" "), sound: "" })) })) })),
 };
 const seeded = (n) => () => { n = (n * 16807) % 2147483647; return n / 2147483647; };
 const gameOf = (n = 1) => new SyntaxGame(PATH, seeded(n));

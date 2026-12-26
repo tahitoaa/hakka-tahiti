@@ -98,7 +98,7 @@ class PhraseReview {
         if (!shown.length) return '';
         const done = s.phrases.filter((p) => p.status === 'validated').length;
         return `<section class="pr-structure"><h3>${AdditionList.escapeHtml(s.title)} <small>${done}/${s.phrases.length} validées</small>${
-            s.review ? ' <span class="pr-tag" title="Les cahiers ne tranchent pas encore cette construction">visible par vous seul</span>' : ''}</h3>
+            s.review ? ' <span class="pr-tag" title="Les cahiers ne tranchent pas encore cette construction">ordre des mots à confirmer</span>' : ''}</h3>
             <ul>${shown.map((p) => this.phraseHtml(p)).join('')}</ul></section>`;
     }
 

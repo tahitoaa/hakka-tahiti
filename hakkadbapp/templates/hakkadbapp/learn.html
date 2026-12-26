@@ -132,7 +132,8 @@
   .ap-stage-step:disabled strong { color: #6E665C; }
   .ap-step-mark { flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 9999px; background: #F3E8D6; color: #9B1C1C; }
   .is-passed .ap-step-mark { background: #15803d; color: #fff; }
-  .ap-to-check { margin-left: 0.4rem; font-size: 0.8rem; color: #9B1C1C; }
+  .ap-beta { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 9999px; background: #FFE9B8; color: #7A1414; font-size: 0.8rem; font-weight: 600; font-style: normal; }
+  .ap-stage-step .ap-beta { margin-left: 0.4rem; }
   .ap-line { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 0.2rem 0.7rem; }
   .ap-hakka.is-new { padding: 0.1rem 0.5rem; border-radius: 0.6rem; background: #FFE9B8; }
   .ap-before { display: grid; justify-items: center; color: #6E665C; }
@@ -159,5 +160,6 @@
 <script src="{% static 'hakkadbapp/js/learnListen.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/LessonPlan.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/SyntaxGame.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/SoundChain.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/learn.js' %}"></script>
 {% endblock %}

@@ -5,29 +5,27 @@ d'un mot à la fois, les reconstruit, et passe à la construction suivante.
 Le parcours et ses phrases sont dans syntax_seed.json (voir « about » : d'où
 vient l'ordre des étapes) ; le déroulé d'une partie est dans SyntaxGame.js.
 
-- Les mots viennent du lexique, comme les leçons : caractères, lecture et son
-  d'aujourd'hui. Un mot absent du lexique prend la lecture du parcours ; s'il
-  n'en a pas, les phrases qui l'emploient sont laissées de côté.
+- Les mots viennent du lexique seulement (le dernier export d'e-reo importé),
+  comme les leçons : caractères, lecture et son. Les phrases qui emploient un
+  mot absent du lexique sont laissées de côté jusqu'à ce qu'il y soit.
 - La Grammaire nourrit le jeu : les exemples d'une règle citée par le parcours
   (« rules ») s'ajoutent à ses phrases. Seulement les expressions du lexique,
   déjà publiques : ni ajout en cours, ni segment de transcription.
-- Une construction marquée « review » n'est montrée qu'au propriétaire.
-- Les phrases du parcours sont relues par les membres (phrase_review.py) : les
-  apprenants n'ont que celles qu'un validateur a validées, le propriétaire
-  essaie aussi celles à relire. Une phrase corrigée remplace l'originale."""
+- Les phrases du parcours sont relues par les membres (phrase_review.py). Le jeu
+  est en version bêta : les apprenants ont aussi celles qui restent à relire,
+  et l'étape porte la mention « bêta » (`beta`) jusqu'à ce que toutes soient
+  validées. Une phrase rejetée disparaît, une phrase corrigée remplace l'originale."""
 import hashlib
 import json
 from pathlib import Path
 
 from django.http import JsonResponse
-from django.utils.cache import patch_cache_control
+from django.views.decorators.cache import cache_control
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from .learning import lexicon, lexicon_sentences
-from .models import Expression, GrammarExample, PhraseReview, to_simp, to_trad
-from .permissions import is_owner
-from .romanization import romanize_all_html
+from .models import Expression, GrammarExample, PhraseReview, to_simp
 from .sounds import urls_by_id
 
 SEED_PATH = Path(__file__).with_name("syntax_seed.json")
@@ -70,15 +68,17 @@ def _syllables(reading):
 def _pick(entry, candidates):
     """Le mot du lexique qui correspond : la même lecture d'abord, puis la même
     au ton près. Un autre mot écrit pareil ne remplace jamais un mot
-    grammatical (« grammatical ») ; pour les autres, le lexique a raison."""
+    grammatical (« grammatical ») ; pour les autres, le lexique a raison.
+    Initiale et finale se comparent ensemble : « ng » seul (唔, 鱼) s'écrit
+    ng + rien ou rien + ng."""
     wanted = _syllables(entry.get("reading", ""))
 
     def distance(word):
         prons = [wp.pronunciation for wp in word.wordpronunciation_set.all()]
-        base = [(p.initial.initial or "", p.final.final or "") for p in prons]
+        base = [(p.initial.initial or "") + (p.final.final or "") for p in prons]
         if not wanted:
             return 0
-        if base != [s[:2] for s in wanted]:
+        if base != [initial + final for initial, final, _tone in wanted]:
             return 2
         return 0 if [str(p.tone.tone_number) if p.tone else "" for p in prons] == [s[2] for s in wanted] else 1
 
@@ -89,7 +89,7 @@ def _pick(entry, candidates):
 
 
 def _words(entries, lexicon_words):
-    """{clé du parcours: mot pour la page}, sans les mots que rien ne permet de lire."""
+    """{clé du parcours: mot pour la page}, sans les mots absents du lexique."""
     by_hanzi = {}
     for word, data in lexicon_words:
         by_hanzi.setdefault(data["simp"], []).append((word, data))
@@ -98,14 +98,8 @@ def _words(entries, lexicon_words):
         forms = [key, *entry.get("also", [])]
         found = next(filter(None, (_pick(entry, by_hanzi.get(to_simp(f), [])) for f in forms)), None)
         if found:
-            out[key] = {"simp": found["simp"], "trad": found["trad"], "pinyin": found["pinyin"], "sound": found["sound"]}
-        elif entry.get("reading"):
-            out[key] = {"simp": to_simp(key), "trad": to_trad(key), "sound": "",
-                        "pinyin": "".join(romanize_all_html(*s) for s in _syllables(entry["reading"]))}
-        else:
-            continue
-        # Le sens dans ces phrases-ci : 想 y veut dire « vouloir », pas « réfléchir ».
-        out[key]["french"] = entry["french"]
+            # Le sens dans ces phrases-ci : 想 y veut dire « vouloir », pas « réfléchir ».
+            out[key] = {**{k: found[k] for k in ("simp", "trad", "pinyin", "sound")}, "french": entry["french"]}
     return out
 
 
@@ -141,27 +135,28 @@ def _examples(titles, words, sounds):
     return out
 
 
-def game_path(with_review=False):
-    """{words, stages: [{title, structures: [{id, title, review, sentences}]}]}.
-    `with_review` : aussi ce qui reste à valider, constructions et phrases.
+def game_path():
+    """{words, stages: [{title, structures: [{id, title, beta, sentences}]}]}.
+    `beta` : une phrase au moins reste à relire.
     Une phrase donne ses mots par leur clé dans `words`."""
     data, sounds = seed(), urls_by_id()
     lexicon_words = lexicon(sounds)
     words = _words(data["words"], lexicon_words.values())
-    shown = {PhraseReview.STATUS_VALIDATED, *([PhraseReview.STATUS_REVIEW] if with_review else [])}
-    phrases = {structure: [p for p in found if p["status"] in shown] for structure, found in current_phrases(data).items()}
+    phrases = {structure: [p for p in found if p["status"] != PhraseReview.STATUS_REJECTED]
+               for structure, found in current_phrases(data).items()}
     add_lexicon_words(words, data["words"], lexicon_words.values(), [p["text"] for found in phrases.values() for p in found])
     structures = [s for stage in data["stages"] for s in stage["structures"]]
     examples = _examples({r for s in structures for r in s["rules"]},
                          {pk: json_ for pk, (_word, json_) in lexicon_words.items()}, sounds)
 
     def sentences(structure):
-        out, seen = [], set()
+        out, seen, beta = [], set(), False
         for phrase in phrases[structure["id"]]:
             keys = phrase["text"].split()
             if all(k in words for k in keys):
                 seen.add("".join(words[k]["simp"] for k in keys))
                 out.append({"french": phrase["french"], "words": keys, "sound": ""})
+                beta = beta or phrase["status"] != PhraseReview.STATUS_VALIDATED
         for rule in structure["rules"]:
             for example in examples.get(rule, []):
                 text = "".join(w["simp"] for w in example["words"])
@@ -174,17 +169,15 @@ def game_path(with_review=False):
                     words[key] = {"sound": "", **word}
                     keys.append(key)
                 out.append({"french": example["french"], "words": keys, "sound": example["sound"]})
-        return out
+        return out, beta
 
     stages = []
     for stage in data["stages"]:
         kept = []
         for s in stage["structures"]:
-            if s.get("review") and not with_review:
-                continue
-            found = sentences(s)
+            found, beta = sentences(s)
             if len(found) >= MIN_SENTENCES:
-                kept.append({"id": s["id"], "title": s["title"], "review": bool(s.get("review")), "sentences": found})
+                kept.append({"id": s["id"], "title": s["title"], "beta": beta, "sentences": found})
         if kept:
             stages.append({"title": stage["title"], "structures": kept})
     used = {k for stage in stages for s in stage["structures"] for x in s["sentences"] for k in x["words"]}
@@ -193,12 +186,6 @@ def game_path(with_review=False):
 
 @require_GET
 @gzip_page
+@cache_control(max_age=600, public=True)  # une phrase rejetée disparaît vite
 def api_path(request):
-    owner = is_owner(request.user)
-    response = JsonResponse(game_path(with_review=owner))
-    # Le parcours du propriétaire a des constructions à valider : jamais dans un cache partagé.
-    if owner:
-        patch_cache_control(response, private=True, no_store=True)
-    else:
-        patch_cache_control(response, public=True, max_age=3600)
-    return response
+    return JsonResponse(game_path())

@@ -49,8 +49,8 @@
   <h1 class="text-2xl font-bold mb-2">{% if is_owner %}Grammaire{% else %}Relecture des phrases{% endif %}</h1>
   {% include "hakkadbapp/components/grammar_tabs.html" %}
   <p class="pr-intro">Ces phrases sont celles du jeu « La phrase qui pousse ». Donnez votre visa : 👍 si la phrase se dit
-    ainsi en hakka, 👎 sinon, avec la raison. Un validateur décide ensuite ; les apprenants ne voient que les phrases
-    validées, et une construction entre dans le jeu à partir de quatre.</p>
+    ainsi en hakka, 👎 sinon, avec la raison. Un validateur décide ensuite. Le jeu est en version bêta : les apprenants
+    voient déjà les phrases à relire ; une phrase rejetée disparaît du jeu.</p>
   <div id="phrase-review" data-url="{% url 'phrase_review_list' %}" data-correct-url="{% url 'phrase_review_correct' %}"
        data-decide-url="{% url 'phrase_review_decide' %}"><p class="pr-empty">Chargement des phrases…</p></div>
 </div>

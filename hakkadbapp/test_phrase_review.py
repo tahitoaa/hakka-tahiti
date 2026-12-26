@@ -12,6 +12,7 @@ from django.urls import reverse
 
 from .models import PhraseReview, Visa
 from .permissions import READERS_GROUP, VALIDATORS_GROUP
+from .test_syntax_game import fill_lexicon
 
 
 class PhraseReviewTest(TestCase):
@@ -39,16 +40,17 @@ class PhraseReviewTest(TestCase):
         data = self.client.get(reverse("learn_syntax")).json()
         return {"".join(x["words"]) for stage in data["stages"] for s in stage["structures"] for x in s["sentences"]}
 
-    def test_only_validated_sentences_reach_the_learners(self):
-        keys = [p["key"] for p in self.structures()["agir"]["phrases"]]
-        self.assertEqual(self.learner_sentences(), set())
+    def test_the_game_shows_all_but_the_rejected(self):
+        fill_lexicon()
+        phrases = self.structures()["agir"]["phrases"]
+        self.assertIn("我去", self.learner_sentences())
         self.client.force_login(self.ben)
-        self.assertEqual(self.decide(keys[:5]).status_code, 200)
-        self.assertEqual(self.decide(keys[5:6], "rejected").status_code, 200)
-        self.assertEqual(self.learner_sentences(), {"我去", "你去", "佢去", "我来", "你来"})
-        self.client.force_login(self.ben)
-        self.decide(keys[:1], "review")
-        self.assertEqual(self.learner_sentences(), {"你去", "佢去", "我来", "你来"})
+        self.assertEqual(self.decide([phrases[0]["key"]], "rejected").status_code, 200)
+        self.assertEqual(self.decide([p["key"] for p in phrases[1:]]).status_code, 200)
+        self.assertNotIn("我去", self.learner_sentences())
+        self.assertIn("你去", self.learner_sentences())
+        beta = {s["id"]: s["beta"] for stage in self.client.get(reverse("learn_syntax")).json()["stages"] for s in stage["structures"]}
+        self.assertEqual((beta["agir"], beta["objet"]), (False, True))
 
     def test_deciding_is_for_validators(self):
         key = self.structures()["agir"]["phrases"][0]["key"]
@@ -89,12 +91,10 @@ class PhraseReviewTest(TestCase):
         self.assertEqual(self.post("phrase_review_correct", key=key, text="你 去", french="x").status_code, 400)
         self.assertEqual(self.post("phrase_review_correct", key=key, text="", french="x").status_code, 400)
 
-    def test_undecided_constructions_stay_with_the_owner(self):
-        self.assertNotIn("pourquoi", self.structures())
-        self.client.force_login(get_user_model().objects.create_superuser("tahit", password="x"))
-        key = self.structures()["pourquoi"]["phrases"][0]["key"]
-        self.client.force_login(self.ana)
-        self.assertEqual(self.visa(key).status_code, 409)
+    def test_members_review_the_unconfirmed_constructions_too(self):
+        structure = self.structures()["pourquoi"]
+        self.assertTrue(structure["review"])
+        self.assertEqual(self.visa(structure["phrases"][0]["key"]).status_code, 200)
 
     def test_readers_have_no_access(self):
         self.ana.groups.add(Group.objects.get_or_create(name=READERS_GROUP)[0])
