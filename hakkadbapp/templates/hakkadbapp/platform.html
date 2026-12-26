@@ -84,6 +84,21 @@
     <details data-up="logbox" hidden><summary class="plat-hint">Détails</summary><pre data-up="log" style="white-space:pre-wrap; font-size:.75rem; max-height:16rem; overflow:auto"></pre></details>
   </section>
 
+  <section class="plat-card" id="plat-sounds" data-worker="{% static 'hakkadbapp/js/mp3-worker.js' %}"
+           data-lame="{% static 'hakkadbapp/vendor/lamejs/lame.min.js' %}">
+    <h3>🔊 Sons des leçons</h3>
+    <p class="plat-hint">
+      Le même export d'e-reo : ses audios sont compressés ici, dans le navigateur, puis envoyés au stockage du site pour la
+      page <a href="{% url 'learn' %}" class="underline">Apprendre</a>, <b>ouverte à tous</b>. Seuls les audios nouveaux ou changés partent.
+    </p>
+    <div class="plat-row">
+      <button type="button" class="plat-btn" data-sounds="pick">Choisir l'export (.zip)…</button>
+      <input type="file" accept=".zip,application/zip" hidden>
+      <button type="button" class="plat-btn" data-sounds="go" hidden>Envoyer les sons</button>
+    </div>
+    <p class="plat-hint" data-sounds="status" aria-live="polite"></p>
+  </section>
+
   <section class="plat-card">
     <h3>⤓ Préparer un zip pour e-reo</h3>
     <p class="plat-hint">
@@ -203,7 +218,9 @@
 </dialog>
 <script src="{% static 'hakkadbapp/js/PlatformDiff.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/LexiconReport.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/PlatformExport.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformUpload.js' %}" defer></script>
+<script src="{% static 'hakkadbapp/js/PlatformSounds.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/VariantPanel.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/PlatformPackage.js' %}" defer></script>
 <script src="{% static 'hakkadbapp/js/PlatformAudioCleanup.js' %}" defer></script>

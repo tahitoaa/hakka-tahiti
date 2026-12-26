@@ -84,6 +84,17 @@ def signed_audio_url(path):
     return f"{project_url()}/storage/v1{url}"
 
 
+def list_objects(folder):
+    """The names of the files directly in `folder`, page after page."""
+    names = []
+    while True:
+        page = _request("POST", f"/object/list/{urllib.parse.quote(settings.SUPABASE_TRANSCRIPTS_BUCKET)}",
+                        {"prefix": folder, "limit": 1000, "offset": len(names), "sortBy": {"column": "name", "order": "asc"}})
+        if not page:
+            return names
+        names += [entry["name"] for entry in page]
+
+
 def delete_objects(paths):
     paths = [p for p in paths if p]
     if paths:

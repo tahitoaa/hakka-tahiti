@@ -492,6 +492,7 @@
         <p class="nav-group-title text-center sm:hidden pt-1">Lexique</p>
         <ul class="no-print sm:flex sm:flex-wrap sm:gap-x-5 text-sm sm:text-base font-medium">
           <li><a href="{% url 'flashcards' %}" class="nav-link{% if page == 'flashcards' %} is-active{% endif %}">Accueil</a></li>
+          <li><a href="{% url 'learn' %}" class="nav-link{% if page == 'learn' %} is-active{% endif %}" title="Leçons par thème et jeux pour apprendre le hakka">Apprendre</a></li>
           <li><a href="{% url 'search' %}" class="nav-link{% if page == 'search' %} is-active{% endif %}" title="Mots, thèmes, expressions, relecture, doublons">Lexique</a></li>
           <li><a href="{% url 'rechercher' %}" class="nav-link{% if page == 'rechercher' %} is-active{% endif %}" title="Un mot, une lecture ou un sens dans toutes les sources, sans IA">Rechercher</a></li>
           <li><a href="{% url 'character_dictionary' %}" class="nav-link{% if page == 'character_dictionary' %} is-active{% endif %}" title="Un caractère, un mot, une lecture ou un sens : toutes les sources, Rey 1926, hakkadictionary.com, sources en ligne">Dictionnaires</a></li>
