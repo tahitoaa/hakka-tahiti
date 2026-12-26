@@ -42,6 +42,8 @@ PUBLIC = {
     "analyseur": {"GET"},
     "analyseur_grammaire": {"GET"},
     "analyseur_mots": {"GET"},
+    "learn": {"GET"},  # leçons et jeux tirés du lexique (learning.py), progression dans le navigateur
+    "learn_catalog": {"GET"},
     "synthese": {"GET"},  # pinyin -> audio (synthese.py), le modèle est sur Hugging Face
     "pinyin_converter": {"GET", "POST"},
     "transcripter": {"GET", "POST"},
