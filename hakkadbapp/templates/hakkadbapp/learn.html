@@ -41,6 +41,30 @@
   .ap-games button + button { border-left: 1px solid #F3E8D6; }
   .ap-games button:hover { background: #FDFAF5; }
 
+  /* Écouter (learnListen.js) */
+  #learn select:focus-visible, #learn input:focus-visible { outline: 3px solid #FFBE3B; outline-offset: 2px; }
+  .ap-listen-tile .ap-theme-mark { font-size: 1.6rem; }
+  .ap-listen-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 0.75rem 1rem;
+                        margin-top: 1.25rem; padding: 1rem; border-radius: 1rem; background: #F3E8D6; }
+  .ap-listen-field { display: grid; gap: 0.25rem; }
+  .ap-listen-field > span { font-size: 0.9rem; color: #544D45; }
+  .ap-listen-field select { width: 100%; min-height: 2.75rem; padding: 0 0.75rem; border: 1px solid #DDD0BD; border-radius: 0.7rem; background: #fff; }
+  .ap-listen-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+  .ap-listen-check { display: flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; cursor: pointer; }
+  .ap-listen-check input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: #9B1C1C; }
+  .ap-listen-warning { grid-column: 1 / -1; font-size: 0.9rem; color: #9B1C1C; }
+  .ap-listen-pick { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; }
+  .ap-listen-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.5rem; }
+  .ap-listen-theme { padding: 0.25rem 0.9rem; border: 1px solid #E8D9C2; border-radius: 0.8rem; background: #fff; }
+  .ap-listen-theme span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .ap-listen-theme small, .ap-run-head small { color: #6E665C; }
+  .ap-listen-go { position: sticky; bottom: 0; margin-top: 1rem; padding: 0.75rem 0; text-align: center; background: #FBF6EE; }
+  .ap-listen-line { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.2rem 0.7rem; }
+  .ap-listen-hint { min-height: 1.6rem; text-align: center; color: #544D45; }
+  .ap-listen-hint.is-turn { color: #9B1C1C; font-weight: 700; }
+  .ap-listen-controls button { color: #9B1C1C; }
+  .ap-listen-controls { display: flex; align-items: center; justify-content: center; gap: 1.25rem; margin-top: 0.75rem; }
+
   /* Une étape */
   .ap-run-head { display: flex; align-items: center; gap: 0.5rem; max-width: 36rem; margin: 0 auto 1rem; }
   .ap-run-bar { flex: 1; height: 0.75rem; }
@@ -131,6 +155,8 @@
 <div id="learn" data-catalog="{% url 'learn_catalog' %}" data-syntax="{% url 'learn_syntax' %}"></div>
 <noscript><p class="ap-empty">Les leçons ont besoin de JavaScript.</p></noscript>
 
+<script src="{% static 'hakkadbapp/js/ListenPlan.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/learnListen.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/LessonPlan.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/SyntaxGame.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/learn.js' %}"></script>
