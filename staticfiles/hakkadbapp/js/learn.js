@@ -61,17 +61,32 @@
   }
   // Un seul son à la fois ; il s'arrête quand on change d'étape.
   const player = new Audio();
-  let coming = []; // les mots suivants d'une phrase dite mot à mot
-  player.addEventListener("ended", () => { if (coming.length) playAll(coming); });
-  function playAll([url, ...rest]) {
-    const started = play(url);
+  const chain = SoundChain.supported ? new SoundChain() : null; // les mots d'une phrase, sans blanc entre eux
+  let coming = []; // à défaut, les mots suivants, l'un après l'autre
+  player.addEventListener("ended", () => { if (coming.length) playInTurn(coming); });
+  function playInTurn([url, ...rest]) {
+    play(url);
     coming = rest;
-    return started;
+  }
+  function playAll(urls) {
+    if (urls.length < 2 || !chain) { playInTurn(urls); return; }
+    hush();
+    chain.play(urls).then((ok) => { if (!ok) playInTurn(urls); });
+  }
+  /** Charge d'avance les sons d'une phrase, pour qu'elle réponde tout de suite. */
+  function prepare(sentence) {
+    const urls = SyntaxGame.sounds(sentence);
+    if (chain && urls.length > 1) chain.load(urls).catch(() => {});
+  }
+  function hush() {
+    coming = [];
+    chain?.stop();
+    player.pause();
   }
   /** Joue `url`. Rend une promesse : false si le son n'a pas pu être chargé. */
   function play(url) {
     if (!url) return Promise.resolve(true);
-    coming = [];
+    hush();
     player.src = url;
     return player.play().then(() => true, (e) => e.name === "NotAllowedError" || e.name === "AbortError");
   }
@@ -91,8 +106,7 @@
   }
   function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
   function show(...nodes) {
-    coming = [];
-    player.pause();
+    hush();
     root.replaceChildren(...nodes);
     window.scrollTo({ top: 0 });
   }
@@ -402,6 +416,7 @@
   }
 
   function pick({ sentence: target, choices, ask }, body, foot) {
+    prepare(target);
     const toFrench = ask === "french";
     body.append(el("h2", "", toFrench ? "Que veut dire cette phrase ?" : "Comment dit-on en hakka ?"),
       el("div", "ap-card", toFrench ? line(target.words) : el("p", "ap-french", target.french)));
@@ -422,6 +437,7 @@
   }
 
   function grow({ sentence: target, from, at }, body, foot) {
+    prepare(target);
     const word = target.words[at];
     const row = el("div", "ap-answer ap-grow");
     const gap = (i) => {
@@ -443,6 +459,7 @@
   }
 
   function build({ sentence: target, words, order }, body, foot) {
+    prepare(target);
     body.append(el("h2", "", "Dites-le en hakka"), el("p", "ap-french", target.french),
       el("p", "ap-hint", words.length - target.words.length > 1 ? "Deux mots sont en trop." : words.length > target.words.length ? "Un mot est en trop." : ""));
     board(words, order, false, (placed, answer) => {
