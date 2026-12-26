@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, notifications, variants, addition_merge, additions, ai, analyseur, assistant, synthese, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, learning, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sounds, sources, surprising_readings, syntax_game, visas, wiktionary
+from . import addition_duplicates, notifications, variants, addition_merge, additions, ai, analyseur, assistant, synthese, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, learning, meihui, platform_corrections, platform_diff, platform_package, parcours, phrase_review, platform_upload, recordings, rey, search_sources, sounds, sources, surprising_readings, syntax_game, visas, wiktionary
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -66,6 +66,11 @@ urlpatterns = [
     path("api/grammaire/regle", grammar.api_rule, name="grammar_rule"),
     path("api/grammaire/exemple", grammar.api_example, name="grammar_example"),
     path("api/grammaire/phrases", grammar.api_sentences, name="grammar_sentences"),
+    # Les phrases du jeu « La phrase qui pousse », relues par visas (phrase_review.py) : tous les éditeurs.
+    path("grammaire/relecture/", phrase_review.page, name="phrase_review"),
+    path("api/grammaire/relecture", phrase_review.api_phrases, name="phrase_review_list"),
+    path("api/grammaire/relecture/corriger", phrase_review.api_correct, name="phrase_review_correct"),
+    path("api/grammaire/relecture/decision", phrase_review.api_decide, name="phrase_review_decide"),
     path("api/grammaire/etiquettes", grammar_analysis.api_tags, name="grammar_tags"),
     path("api/grammaire/etiquette", grammar_analysis.api_tag, name="grammar_tag"),
     path("api/grammaire/analyse", grammar_analysis.api_analysis, name="grammar_analysis"),

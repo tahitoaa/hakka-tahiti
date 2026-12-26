@@ -7,10 +7,17 @@ from django.test import TestCase
 from django.urls import reverse
 
 from . import grammar_import, syntax_game
-from .models import Expression, ExpressionWord, Final, GrammarExample, GrammarRule, Initial, Pronunciation, Tone, Word, WordPronunciation
+from .models import Expression, ExpressionWord, Final, GrammarExample, GrammarRule, Initial, PhraseReview, Pronunciation, Tone, Word, WordPronunciation
 
 
 class SyntaxGameTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        # Toutes les phrases validées (phrase_review.py) : sinon les apprenants n'en ont aucune.
+        PhraseReview.objects.bulk_create(
+            PhraseReview(seed_key=p["seed_key"], text=p["text"], french=p["french"], status=PhraseReview.STATUS_VALIDATED)
+            for phrases in syntax_game.current_phrases(syntax_game.seed()).values() for p in phrases)
+
     def word(self, hanzi, syllables, french, platform_id=None):
         word = Word.objects.create(french=french, english="", mandarin="", platform_id=platform_id)
         for i, (char, (initial, final, tone)) in enumerate(zip(hanzi, syllables)):

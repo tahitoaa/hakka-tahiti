@@ -1,0 +1,12 @@
+{# Les deux pages de « Grammaire », pour le propriétaire : les autres éditeurs n'ont que la relecture. #}
+{% if is_owner %}
+<nav class="gt-pages" aria-label="Grammaire">
+  <a href="{% url 'grammar' %}" {% if page == 'grammar' %}aria-current="page"{% endif %}>Règles et analyses</a>
+  <a href="{% url 'phrase_review' %}" {% if page == 'phrase_review' %}aria-current="page"{% endif %}>Relecture des phrases</a>
+</nav>
+<style>
+  .gt-pages { display: flex; flex-wrap: wrap; gap: 0.3rem; padding: 0.25rem; margin-bottom: 0.75rem; background: #F6EFE4; border-radius: 0.75rem; width: fit-content; max-width: 100%; }
+  .gt-pages a { display: inline-flex; align-items: center; min-height: 2.25rem; padding: 0 0.85rem; border-radius: 0.55rem; font-weight: 600; font-size: 0.9rem; color: #6E655C; }
+  .gt-pages a[aria-current="page"] { background: #fff; color: #9B1C1C; box-shadow: 0 1px 3px rgb(0 0 0 / .1); }
+</style>
+{% endif %}

@@ -662,12 +662,16 @@ class Visa(models.Model):
     """A member's opinion (visa) on an item still to decide: an addition
     (target_type "addition", target_key its id) or the reading of a
     character in the additions (target_type "reading", target_key
-    "家|ka1"). Every editor may give one per item, and change or withdraw
+    "家|ka1"), or a sentence of « La phrase qui pousse » (target_type
+    "phrase", target_key syntax_game.phrase_key: its present content, so a
+    corrected sentence starts again without visas). Every editor may give one per item, and change or withdraw
     it; deciding stays with the validators (an addition's status, a
     reading's ReadingDecision)."""
     TARGET_ADDITION = "addition"
     TARGET_READING = "reading"
-    TARGET_CHOICES = [(TARGET_ADDITION, "Ajout"), (TARGET_READING, "Lecture d'un caractère")]
+    TARGET_PHRASE = "phrase"
+    TARGET_CHOICES = [(TARGET_ADDITION, "Ajout"), (TARGET_READING, "Lecture d'un caractère"),
+                      (TARGET_PHRASE, "Phrase du jeu")]
     OPINION_OK = "ok"
     OPINION_KO = "ko"
     OPINION_CHOICES = [(OPINION_OK, "Favorable"), (OPINION_KO, "Défavorable")]
@@ -706,6 +710,30 @@ class ReadingDecision(models.Model):
 
     def __str__(self):
         return f"{self.char} {self.reading} {self.status}"
+
+
+class PhraseReview(models.Model):
+    """Ce que la relecture (phrase_review.py) a changé à une phrase de « La
+    phrase qui pousse » : son texte corrigé et la décision d'un validateur.
+    Une phrase sans ligne ici est telle que dans syntax_seed.json, « À
+    relire ». `seed_key` : syntax_game.phrase_key de la phrase d'origine ; si
+    le parcours change la phrase, elle est donc à relire de nouveau."""
+    STATUS_REVIEW = "review"
+    STATUS_VALIDATED = "validated"
+    STATUS_REJECTED = "rejected"
+    STATUS_CHOICES = [(STATUS_REVIEW, "À relire"), (STATUS_VALIDATED, "Validée"), (STATUS_REJECTED, "Rejetée")]
+
+    seed_key = models.CharField(max_length=64, unique=True)
+    text = models.CharField(max_length=200, help_text="Un mot, une espace, un mot…")
+    french = models.CharField(max_length=300)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_REVIEW)
+    corrected_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="+", on_delete=models.SET_NULL, null=True, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.text} ({self.get_status_display()})"
 
 
 class GrammarRule(models.Model):
