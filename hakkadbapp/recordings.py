@@ -513,14 +513,18 @@ def api_audio_saved(request):
 def api_audio_version(request, version_id):
     """POST {action: "delete"} (sa propre version ; un éditeur : n'importe
     laquelle), {action: "choose"} (éditeurs : la version retenue pour le
-    zip, à la place de la plus récente) ou {action: "accept"} (éditeurs :
-    écoutée et acceptée, l'élément enregistré seul passe « prêt »)."""
+    zip, à la place de la plus récente), {action: "accept"} (éditeurs :
+    écoutée et acceptée, l'élément enregistré seul passe « prêt ») ou
+    {action: "trim", path, seconds} (la sienne ; un éditeur : n'importe
+    laquelle) : son fichier rogné, déjà envoyé, remplace le précédent ;
+    auteur, date, choix et acceptation ne changent pas."""
     if not request.user.is_authenticated:
         return JsonResponse({"error": "Connexion requise."}, status=403)
     version = RecordedAudio.objects.select_related("item").filter(id=version_id).first()
     if version is None:
         return JsonResponse({"error": "Version introuvable."}, status=404)
-    action = (_json_body(request) or {}).get("action")
+    data = _json_body(request) or {}
+    action = data.get("action")
     editor = is_editor(request.user)
     item = version.item
     if action == "delete":
@@ -537,6 +541,16 @@ def api_audio_version(request, version_id):
         if not editor:
             return JsonResponse({"error": "Réservé aux éditeurs."}, status=403)
         RecordedAudio.objects.filter(id=version.id).update(accepted_at=timezone.now(), accepted_by=request.user)
+    elif action == "trim":
+        if version.user_id != request.user.id and not editor:
+            return JsonResponse({"error": "Seule la personne qui l’a enregistrée (ou un éditeur) peut la rogner."}, status=403)
+        path = str(data.get("path") or "")
+        if not re.fullmatch(rf"{AUDIO_PREFIX}/{item.kind}/[0-9a-f]{{32}}\.wav", path):
+            return JsonResponse({"error": "Chemin audio invalide."}, status=400)
+        # update() : updated_at reste, la version retenue (la plus récente) aussi.
+        RecordedAudio.objects.filter(id=version.id).update(path=path, seconds=_number(data.get("seconds"), float))
+        if version.path != path:
+            _drop_audio(version.path)
     else:
         return JsonResponse({"error": "Action inconnue."}, status=400)
     return JsonResponse({"ok": True, "recorded": _recorded_json(item, request.user)})

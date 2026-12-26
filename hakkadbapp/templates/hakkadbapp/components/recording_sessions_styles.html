@@ -115,6 +115,19 @@
   .ac-loading { padding: 2rem; text-align: center; color: #6E655C; }
   .ac-help { margin: 0; padding: 0.5rem 1rem; border-top: 1px solid #F0E8DC; font-size: 0.75rem; color: #6E655C; }
   .ac-help kbd { padding: 0 0.3rem; border: 1px solid #DDD0BD; border-radius: 0.25rem; background: #fff; font-size: 0.7rem; }
+  /* ✂ Rogner (SoundTrimmer.js) */
+  .st-dialog.is-single .ac-main { grid-template-columns: 1fr; }
+  .st-side { min-height: 0; display: flex; flex-direction: column; }
+  .st-side .ac-list { flex: 1 1 auto; min-height: 0; }
+  .st-side .ac-list li { grid-template-columns: auto 1fr; padding-right: 1.8rem; }
+  .st-side .ac-list .ac-time { grid-column: 1 / -1; }
+  .st-find { display: grid; gap: 0.35rem; padding: 0.6rem; border-bottom: 1px solid #F0E8DC; font-size: 0.8rem; color: #544D45; }
+  .st-find input[type=search] { min-height: 2.25rem; padding: 0 0.6rem; border: 1px solid #DDD0BD; border-radius: 0.4rem; background: #fff; font-size: 0.95rem; }
+  .st-word { margin: 0; color: #3A3430; }
+  .st-word .hanzi { font-size: 1.6rem; }
+  .st-dialog .ac-tools [data-st-save] { margin-left: auto; }
+  .st-dialog .ac-tools button:disabled { opacity: 0.4; }
+  .st-dialog [data-st-wave].ac-view { padding: 0; order: 0; }
   @media (max-width: 700px) {
     .ac-dialog { height: 100dvh; border-radius: 0; }
     .ac-main { grid-template-columns: 1fr; grid-template-rows: auto minmax(8rem, 1fr); }

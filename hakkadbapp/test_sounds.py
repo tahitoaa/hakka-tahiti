@@ -77,6 +77,33 @@ class SoundsTests(TestCase):
             self.assertEqual(self.client.get(f"/api/apprendre/son/{name}").status_code, 404)
         self.request.assert_not_called()
 
+    def test_a_trimmed_sound_replaces_the_original(self):
+        self.add_word()
+        trimmed = "w-je.0a1b2c3d.120-800.wav"
+        for files in ([trimmed, NAME], [NAME, trimmed]):
+            cache.clear()
+            self.files = files
+            word = self.client.get(reverse("learn_catalog")).json()["words"][0]
+            self.assertEqual(word["sound"], reverse("learn_sound", args=[trimmed]))
+        self.assertEqual(self.client.get(word["sound"]).status_code, 302)
+        for name in ("w-je.0a1b2c3d.wav", "w-je.0a1b2c3d.120.wav", "w-je.0a1b2c3d.120-800.mp3"):
+            self.assertEqual(self.client.get(f"/api/apprendre/son/{name}").status_code, 404)
+
+    def test_what_can_be_trimmed(self):
+        self.add_word()
+        Word.objects.create(french="sans son", english="", mandarin="", platform_id="w-muet")
+        Expression.objects.create(text="我 爱 屋家", rendering="ngai2 oi4 wuk5ka1 我爱屋家", french="j'aime la maison", platform_id="e-1")
+        self.files = [NAME, "e-1.00000000.mp3", "parti.00000000.mp3"]
+        url = reverse("platform_sound_elements")
+        self.assertEqual(self.client.get(url, headers={"accept": "application/json"}).status_code, 403)
+        self.client.force_login(User.objects.create_superuser("tahit"))
+        elements = self.client.get(url).json()["elements"]
+        self.assertEqual([(e["id"], e["kind"], e["hanzi"], e["pinyin"], e["names"]) for e in elements], [
+            ("w-je", "word", "我", "ngai¹", [NAME]),
+            ("e-1", "expression", "我爱屋家", "ngai2 oi4 wuk5ka1", ["e-1.00000000.mp3"])])
+        self.down = True
+        self.assertEqual(self.client.get(url).status_code, 502)
+
     def test_only_the_owner_sends(self):
         self.client.force_login(User.objects.create_user("ed"))
         self.assertEqual(self.post({"names": [NAME]}).status_code, 403)
