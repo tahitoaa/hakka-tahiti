@@ -11,7 +11,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from . import transcripts
-from .models import Final, Initial, Pronunciation, Tone, Word, WordPronunciation
+from .models import Expression, ExpressionWord, Final, Initial, Pronunciation, Tone, Word, WordPronunciation
 
 NAME = "w-je.0a1b2c3d.mp3"
 
@@ -52,6 +52,15 @@ class SoundsTests(TestCase):
         self.add_word()
         word = self.client.get(reverse("learn_catalog")).json()["words"][0]
         self.assertEqual(word["sound"], reverse("learn_sound", args=[NAME]))
+
+    def test_each_word_of_a_sentence_has_its_sound(self):
+        self.add_word()
+        word = Word.objects.get()
+        expr = Expression.objects.create(text="我 我 我", french="moi, moi, moi")
+        for position in range(3):
+            ExpressionWord.objects.create(expression=expr, word=word, position=position)
+        sentence = self.client.get(reverse("learn_catalog")).json()["sentences"][0]
+        self.assertEqual([w["sound"] for w in sentence["words"]], [reverse("learn_sound", args=[NAME])] * 3)
 
     def test_lessons_work_when_the_storage_is_down(self):
         self.add_word()

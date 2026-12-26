@@ -68,7 +68,7 @@ def _sentence_json(expr, words, sounds):
     for position, token in enumerate((expr.text or "").split()):
         word = words.get(links.get(position))
         if word:
-            parts.append({k: word[k] for k in ("simp", "trad", "pinyin", "french")})
+            parts.append({k: word[k] for k in ("simp", "trad", "pinyin", "french", "sound")})
         elif not is_punct(token):
             return None
     french = (expr.french or "").strip()
