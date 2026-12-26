@@ -50,7 +50,15 @@
     node.innerHTML = word.pinyin; // fait par le serveur (romanization.py)
     return node;
   }
-  function hakka(word) { return el("span", "ap-hakka", hanzi(word), pinyin(word)); }
+  const sounds = new WeakMap(); // le son de chaque mot affiché (voir « Un clic sur un mot »)
+  function hakka(word) {
+    const node = el("span", "ap-hakka", hanzi(word), pinyin(word));
+    if (word.sound) {
+      sounds.set(node, word.sound);
+      node.classList.add("has-sound");
+    }
+    return node;
+  }
   // Un seul son à la fois ; il s'arrête quand on change d'étape.
   const player = new Audio();
   let coming = []; // les mots suivants d'une phrase dite mot à mot
@@ -229,7 +237,6 @@
     let left = words.length;
     const card = (word, side, content) => {
       const node = button("ap-choice ap-pair", () => {
-        if (side === "hakka") play(word.sound);
         if (!picked || picked.side === side) {
           picked?.node.classList.remove("is-picked");
           picked?.node.setAttribute("aria-pressed", "false");
@@ -248,6 +255,7 @@
           return;
         }
         both.forEach((n) => { n.classList.add("is-right"); n.disabled = true; });
+        play(word.sound); // aussi quand la paire se termine par le français
         if (--left === 0) proceed(foot, true, "is-right", el("strong", "", "Toutes les paires sont trouvées !"));
       }, content);
       node.setAttribute("aria-pressed", "false");
@@ -449,6 +457,16 @@
       again));
     again.focus({ preventScroll: true });
   }
+
+  // Un clic sur un mot hakka le fait entendre, partout : réponses, paires, mots
+  // d'une phrase, corrigé. Dans un bouton, tout le bouton compte, s'il ne porte
+  // qu'un mot. Vient après l'action du bouton : on entend ce que l'on a choisi.
+  root.addEventListener("click", (e) => {
+    const holder = e.target.closest("button");
+    const inside = holder ? holder.querySelectorAll(".ap-hakka") : [];
+    const node = holder ? (inside.length === 1 ? inside[0] : null) : e.target.closest(".ap-hakka");
+    if (sounds.has(node)) play(sounds.get(node));
+  });
 
   // 1 à 4 au clavier : les réponses d'une question à choix.
   document.addEventListener("keydown", (e) => {
