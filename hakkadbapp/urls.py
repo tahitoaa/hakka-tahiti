@@ -19,7 +19,7 @@ from django.urls import path
 from . import views
 from . import ask_ai
 from . import pwa
-from . import addition_duplicates, notifications, variants, addition_merge, additions, ai, analyseur, assistant, synthese, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, learning, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sources, surprising_readings, visas, wiktionary
+from . import addition_duplicates, notifications, variants, addition_merge, additions, ai, analyseur, assistant, synthese, books, case_fixes, char_review, grammar, grammar_analysis, grammar_corpus, grammar_import, hakkadict, importer, learning, meihui, platform_corrections, platform_diff, platform_package, parcours, platform_upload, recordings, rey, search_sources, sounds, sources, surprising_readings, visas, wiktionary
 # urls.py
 from django.urls import path, re_path
 from django.contrib.auth import views as auth_views
@@ -55,6 +55,7 @@ urlpatterns = [
     # Leçons et jeux pour les apprenants, tirés du lexique (learning.py) : public.
     path("apprendre/", learning.page, name="learn"),
     path("api/apprendre", learning.api_catalog, name="learn_catalog"),
+    path("api/apprendre/son/<str:name>", sounds.api_sound, name="learn_sound"),
     path("api/analyseur/grammaire", analyseur.api_grammar, name="analyseur_grammaire"),
     path("api/analyseur/mots", analyseur.api_words, name="analyseur_mots"),
     path("api/rechercher", search_sources.api_search, name="api_rechercher"),
@@ -147,6 +148,7 @@ urlpatterns = [
     path("api/plateforme/paquet/exporte", platform_package.exported, name="platform_package_exported"),
     path("api/plateforme/importer", platform_upload.import_corpus, name="platform_upload"),
     path("plateforme/analyse", platform_upload.analysis, name="platform_analysis"),
+    path("api/plateforme/sons", sounds.api_sounds, name="platform_sounds"),
     path("api/plateforme/diff", platform_diff.api_last_import, name="platform_diff"),
     path("api/plateforme/majuscules", case_fixes.api, name="platform_case_fixes"),
     path("api/ajouts/", additions.additions_api, name="additions_api"),

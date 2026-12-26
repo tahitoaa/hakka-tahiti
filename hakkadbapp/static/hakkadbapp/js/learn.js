@@ -47,6 +47,20 @@
     return node;
   }
   function hakka(word) { return el("span", "ap-hakka", hanzi(word), pinyin(word)); }
+  // Un seul son à la fois ; il s'arrête quand on change d'étape.
+  const player = new Audio();
+  /** Joue `url`. Rend une promesse : false si le son n'a pas pu être chargé. */
+  function play(url) {
+    if (!url) return Promise.resolve(true);
+    player.src = url;
+    return player.play().then(() => true, (e) => e.name === "NotAllowedError" || e.name === "AbortError");
+  }
+  function speaker(url, className = "ap-speaker") {
+    if (!url) return null;
+    const node = button(className, () => play(url), "🔊");
+    node.setAttribute("aria-label", "Écouter");
+    return node;
+  }
   function picture(url, className) {
     if (!url) return null;
     const img = el("img", className);
@@ -57,6 +71,7 @@
   }
   function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
   function show(...nodes) {
+    player.pause();
     root.replaceChildren(...nodes);
     window.scrollTo({ top: 0 });
   }
@@ -145,15 +160,26 @@
 
   function discover({ word }, body, foot) {
     body.append(el("h2", "", "Nouveau mot"),
-      el("div", "ap-card", picture(word.image, "ap-image"), hakka(word), el("p", "ap-french", word.french)));
+      el("div", "ap-card", picture(word.image, "ap-image"), hakka(word), el("p", "ap-french", word.french), speaker(word.sound)));
     foot.append(button("ap-main", () => next(true), "Continuer"));
+    play(word.sound);
   }
 
   function choice({ word, choices, ask }, body, foot) {
-    const toFrench = ask === "french";
-    body.append(el("h2", "", toFrench ? "Que veut dire ce mot ?" : "Comment dit-on en hakka ?"),
-      el("div", "ap-card", toFrench ? hakka(word) : picture(word.image, "ap-image"),
-        toFrench ? null : el("p", "ap-french", word.french)));
+    const toFrench = ask !== "hakka";
+    const card = el("div", "ap-card");
+    if (ask === "listen") {
+      // Sans son (réseau, appareil muet), le mot s'affiche : la question reste faisable.
+      const reveal = button("ap-link", () => reveal.replaceWith(hakka(word)), "Afficher le mot");
+      card.append(speaker(word.sound, "ap-speaker is-big"), reveal);
+      play(word.sound).then((ok) => { if (!ok && reveal.isConnected) reveal.click(); });
+    } else if (toFrench) {
+      card.append(hakka(word), speaker(word.sound) || "");
+    } else {
+      card.append(picture(word.image, "ap-image") || "", el("p", "ap-french", word.french));
+    }
+    body.append(el("h2", "", ask === "listen" ? "Écoutez : que veut dire ce mot ?"
+      : toFrench ? "Que veut dire ce mot ?" : "Comment dit-on en hakka ?"), card);
     const list = el("div", "ap-choices");
     choices.forEach((option, i) => {
       const pick = button("ap-choice", () => {
@@ -163,8 +189,9 @@
           if (choices[j] === word) b.classList.add("is-right");
         });
         if (!ok) pick.classList.add("is-wrong");
+        play(word.sound);
         proceed(foot, ok, ok ? "is-right" : "is-wrong",
-          el("strong", "", ok ? "Bravo !" : "Pas tout à fait."), hakka(word), el("span", "", word.french));
+          el("strong", "", ok ? "Bravo !" : "Pas tout à fait."), hakka(word), el("span", "", word.french), speaker(word.sound));
       }, el("kbd", "", String(i + 1)), toFrench ? el("span", "", option.french) : hakka(option));
       list.append(pick);
     });
@@ -176,6 +203,7 @@
     let left = words.length;
     const card = (word, side, content) => {
       const node = button("ap-choice ap-pair", () => {
+        if (side === "hakka") play(word.sound);
         if (!picked || picked.side === side) {
           picked?.node.classList.remove("is-picked");
           picked?.node.setAttribute("aria-pressed", "false");
@@ -213,9 +241,10 @@
       const ok = LessonPlan.isOrdered(target, placed);
       body.querySelectorAll(".ap-tile").forEach((b) => { b.disabled = true; });
       answer.classList.add(ok ? "is-right" : "is-wrong");
+      play(target.sound);
       proceed(foot, ok, ok ? "is-right" : "is-wrong",
         el("strong", "", ok ? "Bravo !" : "La phrase du lexique est :"),
-        el("div", "ap-gloss", ...target.words.map((w) => el("span", "", hakka(w), el("small", "", w.french)))));
+        el("div", "ap-gloss", ...target.words.map((w) => el("span", "", hakka(w), el("small", "", w.french)))), speaker(target.sound));
     }, "Vérifier");
     const tiles = new Map(order.map((i) => [i, button("ap-tile", () => {
       const at = placed.indexOf(i);

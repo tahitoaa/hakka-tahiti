@@ -82,12 +82,14 @@ class LessonPlan {
     return out;
   }
 
-  /** Une question à choix. `ask` : "french" (du hakka au français) ou "hakka". */
+  /** Une question à choix. `ask` : "french" (du hakka au français), "hakka", ou
+   *  "listen" (du son au français : pas d'homophone parmi les choix). */
   question(word, ask) {
-    const near = this.shuffle(this.words.filter((w) => w.themes.some((t) => word.themes.includes(t))));
+    const words = ask === "listen" ? this.words.filter((w) => w.pinyin !== word.pinyin) : this.words;
+    const near = this.shuffle(words.filter((w) => w.themes.some((t) => word.themes.includes(t))));
     const choices = this.distinct(near, LessonPlan.CHOICES - 1, [word]);
     if (choices.length < LessonPlan.CHOICES - 1) {
-      choices.push(...this.distinct(this.shuffle(this.words), LessonPlan.CHOICES - 1 - choices.length, [word, ...choices]));
+      choices.push(...this.distinct(this.shuffle(words), LessonPlan.CHOICES - 1 - choices.length, [word, ...choices]));
     }
     return { type: "choice", ask, word, choices: this.shuffle([word, ...choices]) };
   }
@@ -115,7 +117,8 @@ class LessonPlan {
   }
 
   /** Une leçon : cinq mots nouveaux du thème (complétés par les moins sûrs),
-   *  découverts, puis reconnus dans les deux sens, et une ou deux phrases. */
+   *  découverts, puis reconnus (à l'oreille quand ils ont un son) dans les
+   *  deux sens, et une ou deux phrases. */
   lesson(theme, progress) {
     const inTheme = this.words.filter((w) => LessonPlan.inTheme(w, theme));
     const fresh = inTheme.filter((w) => !progress[w.id]);
@@ -125,7 +128,7 @@ class LessonPlan {
     const pairs = this.distinct(words, LessonPlan.NEW_WORDS);
     return [
       ...words.filter((w) => !progress[w.id]).map((word) => ({ type: "discover", word })),
-      ...this.shuffle(words).map((w) => this.question(w, "french")),
+      ...this.shuffle(words).map((w) => this.question(w, w.sound ? "listen" : "french")),
       ...(pairs.length >= 3 ? [{ type: "pairs", words: pairs }] : []),
       ...this.shuffle(words).map((w) => this.question(w, "hakka")),
       ...this.sentenceSteps(theme, 2),
@@ -134,7 +137,10 @@ class LessonPlan {
 
   review(progress, today) {
     const words = this.due(progress, today).slice(0, LessonPlan.REVIEW_WORDS);
-    return this.shuffle(words).map((w, i) => this.question(w, i % 2 ? "hakka" : "french"));
+    return this.shuffle(words).map((w, i) => {
+      const asks = w.sound ? ["french", "hakka", "listen"] : ["french", "hakka"];
+      return this.question(w, asks[i % asks.length]);
+    });
   }
 
   /** La progression après une réponse ; l'objet reçu n'est pas modifié. */

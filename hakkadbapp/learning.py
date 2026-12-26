@@ -18,6 +18,7 @@ from .illustrations import illustration_for
 from .models import Expression, ExpressionWord, Word, WordPronunciation
 from .punctuation import is_punct
 from .romanization import romanize_all_html
+from .sounds import urls_by_id
 
 # Mots d'une phrase à remettre dans l'ordre : en dessous il n'y a rien à
 # chercher, au-dessus ce n'est plus un jeu.
@@ -40,7 +41,7 @@ def _syllables():
     return html
 
 
-def _word_json(word, syllable_html):
+def _word_json(word, syllable_html, sounds):
     """Le mot pour la page, ou None s'il lui manque de quoi être appris."""
     prons = [wp.pronunciation for wp in word.wordpronunciation_set.all()]
     french = (word.french or "").strip()
@@ -56,10 +57,11 @@ def _word_json(word, syllable_html):
         "french": french,
         "themes": _themes(word.category),
         "image": image["url"] if image else "",
+        "sound": sounds.get(word.platform_id, ""),
     }
 
 
-def _sentence_json(expr, words):
+def _sentence_json(expr, words, sounds):
     """La phrase et ses mots dans l'ordre, ou None si l'un d'eux est inconnu."""
     links = {link.position: link.word_id for link in expr.expressionword_set.all()}
     parts = []
@@ -72,22 +74,23 @@ def _sentence_json(expr, words):
     french = (expr.french or "").strip()
     if not french or not SENTENCE_WORDS[0] <= len(parts) <= SENTENCE_WORDS[1]:
         return None
-    return {"id": expr.platform_id or f"e{expr.pk}", "french": french, "themes": _themes(expr.category), "words": parts}
+    return {"id": expr.platform_id or f"e{expr.pk}", "french": french, "themes": _themes(expr.category), "words": parts,
+            "sound": sounds.get(expr.platform_id, "")}
 
 
 def catalog():
     """{words, sentences} : tout ce que la page peut donner à apprendre."""
-    html = _syllables()
+    html, sounds = _syllables(), urls_by_id()
     readings = WordPronunciation.objects.select_related(
         "pronunciation__initial", "pronunciation__final", "pronunciation__tone").order_by("position")
     words = {}
     for word in Word.objects.order_by("pk").prefetch_related(Prefetch("wordpronunciation_set", queryset=readings)):
-        data = _word_json(word, html)
+        data = _word_json(word, html, sounds)
         if data:
             words[word.pk] = data
     expressions = Expression.objects.order_by("pk").prefetch_related(
         Prefetch("expressionword_set", queryset=ExpressionWord.objects.order_by("position")))
-    sentences = [s for s in (_sentence_json(e, words) for e in expressions) if s]
+    sentences = [s for s in (_sentence_json(e, words, sounds) for e in expressions) if s]
     return {"words": list(words.values()), "sentences": sentences}
 
 

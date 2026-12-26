@@ -118,3 +118,18 @@ test("le déroulé : une question ratée revient, le mot est noté une fois, com
   assert.strictEqual(run.step, null);
   same([run.done, run.total, run.firstTry, run.questions], [4, 4, 2, 3]);
 });
+
+test("à l'écoute : jamais un homophone parmi les choix", () => {
+  const spoken = WORDS.map((w) => ({ ...w, sound: `/son/${w.id}`, pinyin: ["boire", "attendre"].includes(w.id) ? "ten3" : w.pinyin }));
+  for (let seed = 1; seed <= 100; seed++) {
+    const { choices } = planOf(seed, spoken).question(spoken[3], "listen");
+    assert.strictEqual(choices.length, 4);
+    assert.ok(!choices.some((w) => w.id === "attendre"));
+  }
+});
+
+test("les mots qui ont un son sont d'abord demandés à l'oreille", () => {
+  const words = WORDS.map((w) => ({ ...w, sound: w.id === "boire" ? "/son/boire" : "" }));
+  const asks = planOf(1, words).lesson("Verbes", {}).filter((s) => s.type === "choice" && s.word.id === "boire").map((s) => s.ask);
+  same(asks, ["listen", "hakka"]);
+});
