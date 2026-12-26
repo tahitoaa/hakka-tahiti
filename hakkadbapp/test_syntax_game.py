@@ -1,0 +1,85 @@
+"""« La phrase qui pousse » (syntax_game.py) : le parcours servi aux apprenants.
+
+Run: python manage.py test hakkadbapp.test_syntax_game --settings=hakkadbapp.settings_test
+"""
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.urls import reverse
+
+from . import grammar_import, syntax_game
+from .models import Expression, ExpressionWord, Final, GrammarExample, GrammarRule, Initial, Pronunciation, Tone, Word, WordPronunciation
+
+
+class SyntaxGameTests(TestCase):
+    def word(self, hanzi, syllables, french, platform_id=None):
+        word = Word.objects.create(french=french, english="", mandarin="", platform_id=platform_id)
+        for i, (char, (initial, final, tone)) in enumerate(zip(hanzi, syllables)):
+            pron, _ = Pronunciation.objects.get_or_create(
+                hanzi=char, initial=Initial.objects.get_or_create(initial=initial)[0],
+                final=Final.objects.get_or_create(final=final)[0], tone=Tone.objects.get_or_create(tone_number=tone)[0])
+            WordPronunciation.objects.create(word=word, pronunciation=pron, position=i)
+        return word
+
+    def path(self):
+        response = self.client.get(reverse("learn_syntax"))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def structures(self):
+        return {s["id"]: s for stage in self.path().json()["stages"] for s in stage["structures"]}
+
+    def test_seed_is_consistent(self):
+        data = syntax_game.seed()
+        structures = [s for stage in data["stages"] for s in stage["structures"]]
+        self.assertEqual(len({s["id"] for s in structures}), len(structures))
+        texts = [text for s in structures for text, _french in s["sentences"]]
+        self.assertEqual(len(set(texts)), len(texts))
+        self.assertEqual({w for t in texts for w in t.split()}, set(data["words"]))
+        titles = {r["title"] for c in grammar_import.seed()["chapters"] for r in c["rules"]}
+        self.assertLessEqual({r for s in structures for r in s["rules"]}, titles)
+        for entry in data["words"].values():
+            self.assertTrue(all(len(s) == 3 for s in syntax_game._syllables(entry.get("reading", ""))))
+
+    def test_words_without_a_reading_wait_for_the_lexicon(self):
+        self.assertNotIn("a-qui", self.structures())
+        self.word("爸爸", [("b", "a", 1), ("b", "a", 1)], "papa")
+        self.word("吾", [("ng", "a", 1)], "mon")
+        self.word("若", [("ng", "ia", 1)], "ton")
+        self.assertIn("a-qui", self.structures())
+
+    def test_the_lexicon_reading_wins_but_not_another_word(self):
+        self.word("我", [("ng", "ai", 2)], "je, moi")
+        self.word("過", [("g", "o", 1)], "passer", "autre-ton")
+        self.word("好", [("h", "ao", 4)], "aimer faire")
+        self.word("好", [("h", "ao", 3)], "bien")
+        self.word("無", [("w", "u", 2)], "néant")
+        words = self.path().json()["words"]
+        self.assertIn("ngai²", words["我"]["pinyin"])
+        self.assertIn("hao³", words["好"]["pinyin"])
+        self.assertIn("mo¹", words["無"]["pinyin"])
+        self.assertEqual(words["我"]["french"], "je")
+
+    def test_constructions_to_check_are_for_the_owner(self):
+        response = self.path()
+        self.assertNotIn("pourquoi", response.content.decode())
+        self.assertIn("public", response["Cache-Control"])
+        self.client.force_login(get_user_model().objects.create_superuser("tahit", password="x"))
+        response = self.path()
+        self.assertTrue(self.structures()["pourquoi"]["review"])
+        self.assertIn("private", response["Cache-Control"])
+        self.assertNotIn("public", response["Cache-Control"])
+
+    def test_grammar_examples_join_the_game(self):
+        me, wait, you = (self.word("我", [("ng", "ai", 1)], "je"), self.word("等", [("t", "en", 3)], "attendre"),
+                         self.word("你", [("ng", "i", 1)], "tu"))
+        expr = Expression.objects.create(text="我 等 你", french="Je t'attends", platform_id="e1")
+        for position, word in enumerate((me, wait, you)):
+            ExpressionWord.objects.create(expression=expr, word=word, position=position)
+        rule = GrammarRule.objects.create(title="L'ordre des constituants")
+        GrammarExample.objects.create(rule=rule, target_type=GrammarExample.TARGET_EXPRESSION, target_key="e1")
+        GrammarExample.objects.create(rule=rule, target_type=GrammarExample.TARGET_ADDITION, target_key="12",
+                                      label="brouillon secret")
+        data = self.path().json()
+        added = [s for s in data["stages"][0]["structures"][1]["sentences"] if s["french"] == "Je t'attends"]
+        self.assertEqual(["".join(data["words"][k]["simp"] for k in s["words"]) for s in added], ["我等你"])
+        self.assertNotIn("secret", str(data))

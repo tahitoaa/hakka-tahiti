@@ -154,12 +154,16 @@ class LessonPlan {
 // Le déroulé d'une leçon : une question ratée revient à la fin, et un mot est
 // noté à sa dernière question réussie (raté une fois = raté).
 class LessonRun {
+  // Les étapes où l'on répond ; les autres (mot ou phrase à découvrir, paires) se terminent toujours.
+  static QUESTIONS = new Set(["choice", "sentence", "pick", "grow", "build"]);
+
   constructor(steps) {
     this.queue = steps.slice();
     this.total = steps.length;
     this.done = 0;
     this.missed = new Set();
-    this.questions = steps.filter((s) => s.type === "choice" || s.type === "sentence").length;
+    this.failed = []; // les étapes ratées, une fois chacune
+    this.questions = steps.filter((s) => LessonRun.QUESTIONS.has(s.type)).length;
     this.firstTry = 0;
   }
 
@@ -168,12 +172,13 @@ class LessonRun {
   /** Passe à la suite. Rend { id, ok } quand un mot vient d'être noté, sinon null. */
   answer(ok) {
     const step = this.queue.shift();
-    if (step.type !== "choice" && step.type !== "sentence") {
+    if (!LessonRun.QUESTIONS.has(step.type)) {
       this.done++;
       return null;
     }
     if (!ok) {
       if (step.word) this.missed.add(step.word.id);
+      if (!step.again) this.failed.push(step);
       this.queue.push({ ...step, again: true });
       return null;
     }

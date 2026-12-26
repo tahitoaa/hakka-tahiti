@@ -3,7 +3,8 @@
 {% block content %}
 {% comment %}
   « Apprendre » (learning.py) : leçons par thème et jeux, ouverts à tous.
-  La page est dessinée par learn.js ; les règles sont dans LessonPlan.js.
+  La page est dessinée par learn.js ; les règles sont dans LessonPlan.js, et
+  celles de « La phrase qui pousse » (syntax_game.py) dans SyntaxGame.js.
 {% endcomment %}
 <style>
   #learn { max-width: 56rem; margin: 0 auto; }
@@ -88,6 +89,37 @@
   .ap-gloss small { color: #544D45; line-height: 1.2; }
   @media (max-width: 639px) { .ap-foot .ap-main { flex: 1 1 100%; } }
 
+  /* « La phrase qui pousse » */
+  .ap-grow-card { display: flex; align-items: center; gap: 0.9rem; width: 100%; margin-top: 0.75rem; padding: 0.9rem 1.25rem; text-align: left;
+                  border: 2px solid #CFE3CC; border-radius: 1rem; background: #F2F9F0; }
+  .ap-grow-card:hover { border-color: #15803d; }
+  .ap-grow-card strong, .ap-grow-card small { display: block; }
+  .ap-grow-card strong { font-size: 1.15rem; }
+  .ap-grow-card small { font-size: 0.95rem; color: #544D45; }
+  .ap-grow-mark { font-size: 2rem; line-height: 1; }
+  .ap-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 0.6rem; }
+  .ap-stage-step { display: flex; align-items: center; gap: 0.8rem; width: 100%; height: 100%; min-height: 4rem; padding: 0.6rem 1rem; text-align: left;
+                   border: 2px solid #E8D9C2; border-radius: 0.9rem; background: #fff; }
+  .ap-stage-step strong, .ap-stage-step small { display: block; line-height: 1.3; }
+  .ap-stage-step small { color: #6E665C; }
+  .ap-stage-step:not(:disabled):hover, .ap-stage-step.is-current { border-color: #FFBE3B; }
+  .ap-stage-step:disabled { background: #F7F1E7; }
+  .ap-stage-step:disabled strong { color: #6E665C; }
+  .ap-step-mark { flex: none; display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 9999px; background: #F3E8D6; color: #9B1C1C; }
+  .is-passed .ap-step-mark { background: #15803d; color: #fff; }
+  .ap-to-check { margin-left: 0.4rem; font-size: 0.8rem; color: #9B1C1C; }
+  .ap-line { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: center; gap: 0.2rem 0.7rem; }
+  .ap-hakka.is-new { padding: 0.1rem 0.5rem; border-radius: 0.6rem; background: #FFE9B8; }
+  .ap-before { display: grid; justify-items: center; color: #6E665C; }
+  .ap-card .ap-before .ap-hakka { font-size: 1.2rem; }
+  .ap-card .ap-before .ap-pinyin { font-size: 0.95rem; }
+  .ap-arrow { line-height: 1; color: #15803d; font-size: 1.3rem; }
+  .ap-choices.is-sentences { grid-template-columns: 1fr; }
+  .ap-grow { align-items: center; justify-content: center; gap: 0.35rem; font-size: 1.35rem; }
+  .ap-gap { min-width: 2.75rem; min-height: 3.6rem; border: 2px dashed #C9B99F; border-radius: 0.8rem; background: #fff; color: #9B1C1C; }
+  .ap-gap:hover { border-color: #FFBE3B; background: #FFF6E0; }
+  .ap-hint { color: #6E665C; font-size: 0.95rem; }
+
   .ap-end { display: grid; justify-items: center; gap: 0.4rem; padding: 2rem 0; text-align: center; }
   .ap-end-mark { display: grid; place-items: center; width: 6rem; height: 6rem; border-radius: 1.5rem; background: #9B1C1C; color: #FFBE3B; font-size: 3.4rem !important; }
   .ap-score { margin: 0.5rem 0 1rem; font-size: 1.8rem; font-weight: 700; }
@@ -95,9 +127,10 @@
   @media (prefers-reduced-motion: reduce) { .ap-bar > span { transition: none; } }
 </style>
 
-<div id="learn" data-catalog="{% url 'learn_catalog' %}"></div>
+<div id="learn" data-catalog="{% url 'learn_catalog' %}" data-syntax="{% url 'learn_syntax' %}"></div>
 <noscript><p class="ap-empty">Les leçons ont besoin de JavaScript.</p></noscript>
 
 <script src="{% static 'hakkadbapp/js/LessonPlan.js' %}"></script>
+<script src="{% static 'hakkadbapp/js/SyntaxGame.js' %}"></script>
 <script src="{% static 'hakkadbapp/js/learn.js' %}"></script>
 {% endblock %}

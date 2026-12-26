@@ -44,6 +44,7 @@ PUBLIC = {
     "analyseur_mots": {"GET"},
     "learn": {"GET"},  # leçons et jeux tirés du lexique (learning.py), progression dans le navigateur
     "learn_catalog": {"GET"},
+    "learn_syntax": {"GET"},  # « La phrase qui pousse » (syntax_game.py)
     "learn_sound": {"GET"},  # les audios d'e-reo seulement (sounds.py), jamais ceux des membres
     "synthese": {"GET"},  # pinyin -> audio (synthese.py), le modèle est sur Hugging Face
     "pinyin_converter": {"GET", "POST"},
