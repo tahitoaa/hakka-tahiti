@@ -53,9 +53,17 @@
   function hakka(word) { return el("span", "ap-hakka", hanzi(word), pinyin(word)); }
   // Un seul son à la fois ; il s'arrête quand on change d'étape.
   const player = new Audio();
+  let coming = []; // les mots suivants d'une phrase dite mot à mot
+  player.addEventListener("ended", () => { if (coming.length) playAll(coming); });
+  function playAll([url, ...rest]) {
+    const started = play(url);
+    coming = rest;
+    return started;
+  }
   /** Joue `url`. Rend une promesse : false si le son n'a pas pu être chargé. */
   function play(url) {
     if (!url) return Promise.resolve(true);
+    coming = [];
     player.src = url;
     return player.play().then(() => true, (e) => e.name === "NotAllowedError" || e.name === "AbortError");
   }
@@ -75,6 +83,7 @@
   }
   function plural(n, one, many) { return `${n} ${n > 1 ? many : one}`; }
   function show(...nodes) {
+    coming = [];
     player.pause();
     root.replaceChildren(...nodes);
     window.scrollTo({ top: 0 });
@@ -348,20 +357,30 @@
       .catch(() => { if (here()) show(back, el("p", "ap-empty", "Les phrases n'ont pas pu être chargées. "), button("ap-main", loadPath, "Réessayer")); });
   }
 
+  /** 🔊 pour toute la phrase, ou rien si un de ses mots n'a pas de son. */
+  function sentenceSpeaker(said) {
+    const sounds = SyntaxGame.sounds(said);
+    if (!sounds.length) return null;
+    const node = button("ap-speaker", () => playAll(sounds), "🔊");
+    node.setAttribute("aria-label", "Écouter la phrase");
+    return node;
+  }
+
   function model({ sentence: target, from, at }, body, foot) {
     const card = el("div", "ap-card");
     if (from) card.append(el("div", "ap-before", line(from.words), el("span", "", from.french)), el("span", "ap-arrow", "↓"));
-    card.append(line(target.words, from ? at : -1), el("p", "ap-french", target.french), speaker(target.sound) || "");
+    card.append(line(target.words, from ? at : -1), el("p", "ap-french", target.french), sentenceSpeaker(target) || "");
     body.append(el("h2", "", from ? "La phrase pousse" : "Nouvelle phrase"), card);
     foot.append(button("ap-main", () => next(true), "Continuer"));
-    play(target.sound);
+    playAll(SyntaxGame.sounds(target));
   }
 
   /** La réponse, avec le sens de chaque mot : ce qui tient lieu d'explication. */
-  function reveal(foot, ok, said) {
-    play(said.sound);
+  function reveal(foot, ok, said, word = null) {
+    const sounds = SyntaxGame.sounds(said);
+    if (sounds.length) playAll(sounds); else if (word) play(word.sound);
     proceed(foot, ok, ok ? "is-right" : "is-wrong", el("strong", "", ok ? "Bravo !" : "On dit :"),
-      gloss(said.words), el("span", "", said.french), speaker(said.sound));
+      gloss(said.words), el("span", "", said.french), sentenceSpeaker(said));
   }
 
   function pick({ sentence: target, choices, ask }, body, foot) {
@@ -393,7 +412,7 @@
         const said = game.answer(target, words);
         row.replaceChildren(line(words, i));
         row.classList.add(said ? "is-right" : "is-wrong");
-        reveal(foot, !!said, said || target);
+        reveal(foot, !!said, said || target, word); // au moins le mot posé
       }, "+");
       node.setAttribute("aria-label", i ? `Après ${from.words[i - 1].simp}` : "Au début");
       return node;

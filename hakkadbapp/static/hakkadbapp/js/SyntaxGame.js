@@ -31,6 +31,14 @@ class SyntaxGame {
 
   static text(words) { return words.map((w) => w.simp).join(" "); }
 
+  /** Les sons à jouer à la suite : celui de la phrase, sinon ceux de ses mots.
+   *  Aucun s'il en manque un : « 我 唔 食 » sans 唔 se comprendrait à l'envers. */
+  static sounds(sentence) {
+    if (sentence.sound) return [sentence.sound];
+    const sounds = sentence.words.map((w) => w.sound);
+    return sounds.every(Boolean) ? sounds : [];
+  }
+
   shuffle(list) { return LessonPlan.prototype.shuffle.call(this, list); }
 
   /** Ouverte : déjà réussie, ou toutes celles d'avant le sont. */

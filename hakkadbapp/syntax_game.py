@@ -123,7 +123,7 @@ def game_path(with_review=False):
                 keys = []
                 for n, word in enumerate(example["words"]):
                     key = f"{example['id']}#{n}"
-                    words[key] = {**word, "sound": ""}
+                    words[key] = {"sound": "", **word}
                     keys.append(key)
                 out.append({"french": example["french"], "words": keys, "sound": example["sound"]})
         return out

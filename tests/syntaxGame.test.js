@@ -105,3 +105,12 @@ test("une étape ratée revient, et n'est comptée qu'une fois", () => {
   assert.strictEqual(run.step, null);
   assert.deepStrictEqual([run.failed.length, run.failed[0] === steps[0], run.firstTry], [1, true, 1]);
 });
+
+test("une phrase s'entend mot à mot, jamais avec un mot manquant", () => {
+  const word = (simp, sound) => ({ simp, sound });
+  const words = [word("我", "a.mp3"), word("唔", "b.mp3"), word("食", "c.mp3")];
+  const sounds = (sentence) => [...SyntaxGame.sounds(sentence)];
+  assert.deepStrictEqual(sounds({ sound: "", words }), ["a.mp3", "b.mp3", "c.mp3"]);
+  assert.deepStrictEqual(sounds({ sound: "phrase.mp3", words }), ["phrase.mp3"]);
+  assert.deepStrictEqual(sounds({ sound: "", words: [words[0], word("唔", ""), words[2]] }), []);
+});
