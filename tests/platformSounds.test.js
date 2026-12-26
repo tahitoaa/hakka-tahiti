@@ -3,12 +3,30 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const zlib = require("node:zlib");
+const { Duplex } = require("node:stream");
 const { createContext, loadScripts, makeDocumentStub } = require("./helpers/load.js");
 
+/** « deflate-raw », connu des navigateurs, manque à DecompressionStream dans les
+    Node 20 anciens : zlib le remplace alors. */
+function inflateStream() {
+  try { new DecompressionStream("deflate-raw"); return DecompressionStream; } catch { /* Node ancien */ }
+  return function () { return Duplex.toWeb(zlib.createInflateRaw()); };
+}
+
 const { PlatformExport, PlatformSounds } = loadScripts(
-  createContext({ document: makeDocumentStub(), TextDecoder, Response, DecompressionStream, Blob }),
+  createContext({ document: makeDocumentStub(), TextDecoder, Response, DecompressionStream: inflateStream(), Blob }),
   [{ file: "PlatformExport.js", exports: ["PlatformExport"] }, { file: "PlatformSounds.js", exports: ["PlatformSounds"] }],
 );
+
+/** CRC-32 à la main : zlib.crc32 n'existe qu'à partir de Node 20.15 / 22.2. */
+function crc32(bytes) {
+  let c = 0xffffffff;
+  for (const b of bytes) {
+    c ^= b;
+    for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1;
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
 
 /** Un zip minimal ; `deflate` : les fichiers à compresser. */
 function zip(files, deflate = []) {
@@ -20,7 +38,7 @@ function zip(files, deflate = []) {
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(n.length, 26);
     const cd = Buffer.alloc(46);
-    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(deflate.includes(name) ? 8 : 0, 10); cd.writeUInt32LE(zlib.crc32(raw), 16);
+    cd.writeUInt32LE(0x02014b50, 0); cd.writeUInt16LE(deflate.includes(name) ? 8 : 0, 10); cd.writeUInt32LE(crc32(raw), 16);
     cd.writeUInt32LE(data.length, 20); cd.writeUInt32LE(raw.length, 24); cd.writeUInt16LE(n.length, 28); cd.writeUInt32LE(offset, 42);
     locals.push(local, n, data); central.push(cd, n);
     offset += 30 + n.length + data.length;
@@ -38,7 +56,7 @@ const FILES = {
   "export/themeCorpus.json": "{}",
   "export/audio/f47e": "son 1", "export/audio/abcd.wav": "son 2", "export/audio/W-4.wav": "son 4", "__MACOSX/audio/perdu.wav": "x",
 };
-const crc = (text) => zlib.crc32(Buffer.from(text)).toString(16).padStart(8, "0");
+const crc = (text) => crc32(Buffer.from(text)).toString(16).padStart(8, "0");
 
 test("le zip : corpus et audios, compressés ou non, sans les fichiers de macOS", async () => {
   const file = zip(FILES, ["export/wordCorpus.json", "export/audio/f47e"]);
