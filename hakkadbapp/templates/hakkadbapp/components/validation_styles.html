@@ -531,16 +531,28 @@
   .vs-rec-banner:has(.vs-check) { background: #FFFBEB; color: #92400E; border: 1px solid #FCD34D; max-width: 44rem; }
   .vs-check { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.4rem; }
   /* L’audio d’un ajout validé : bien visible (tableau « Validés », diaporama). */
-  .vt-audio { display: inline-flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.2rem; padding: 0.1rem 0.5rem; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; border: 1px solid; }
+  .vt-audio { display: inline-flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; margin-top: 0.2rem; padding: 0.1rem 0.5rem; border-radius: 1rem; font-size: 0.75rem; font-weight: 600; border: 1px solid; }
+  .vt-audio-meta > span::before { content: '· '; }
   .vt-audio code { font-size: 0.72rem; font-weight: 400; }
   .vt-audio-audio { background: #ECFDF5; color: #065F46; border-color: #6EE7B7; }
   .vt-audio-homophone { background: #EFF6FF; color: #1D4ED8; border-color: #93C5FD; }
   .vt-audio-none { background: #FEF2F2; color: #991B1B; border-color: #FCA5A5; }
   .vt-audio-ereo, .vt-audio-unknown { background: #F5F2EE; color: #544D45; border-color: #DDD0BD; }
   .vt-audio-play { border: 0; background: #065F46; color: #fff; border-radius: 9999px; width: 1.6rem; height: 1.6rem; font-size: 0.7rem; line-height: 1; }
-  .vt-audio-big { font-size: 0.95rem; padding: 0.35rem 0.9rem; }
+  .vt-audio-big { font-size: 0.95rem; padding: 0.35rem 0.9rem; border-radius: 1.5rem; }
   .vt-audio-big code { font-size: 0.9rem; }
   .vt-audio-big .vt-audio-play { width: 2.2rem; height: 2.2rem; font-size: 0.9rem; }
+  /* Téléphone, sous les caractères : le fichier, puis ▶ avec la durée et l'auteur à sa droite. */
+  @media (max-width: 640px) {
+    .vt-phone-only .vt-audio { max-width: 100%; padding: 0.25rem 0.4rem; gap: 0.1rem 0.4rem; border-radius: 0.6rem; font-size: 0.7rem; line-height: 1.25; letter-spacing: 0; }
+    .vt-phone-only .vt-audio-audio { display: inline-grid; grid-template-columns: auto 1fr; align-items: center; text-align: left; }
+    .vt-phone-only .vt-audio-ico, .vt-phone-only .vt-audio-meta > span::before { display: none; }
+    .vt-phone-only .vt-audio-play { grid-column: 1; grid-row: 2; width: 2rem; height: 2rem; }
+    .vt-phone-only .vt-audio-audio code { grid-column: 1 / -1; text-align: center; }
+    .vt-phone-only .vt-audio-meta { grid-column: 2; }
+    .vt-phone-only .vt-audio-meta > span { display: block; white-space: nowrap; }
+    .vt-phone-only .vt-audio-homophone, .vt-phone-only .vt-audio-none { justify-content: center; text-align: center; }
+  }
   .vs-audio-banner { margin: 0.4rem auto; text-align: center; }
   .vt-audio-sum td { padding: 0.45rem 0.7rem; font-size: 0.85rem; background: #ECFDF5; color: #065F46; }
   .vt-audio-sum.is-bad td { background: #FEF2F2; color: #991B1B; }
@@ -811,8 +823,10 @@
     .vt-french { min-width: 5.5rem; }
     .vt-table td.vt-pinyin { white-space: normal; }
     .vt-table td.vt-hanzi { white-space: normal; word-break: break-all; }
+    .vt-table td.vt-hanzi .vt-phone-only { word-break: normal; overflow-wrap: break-word; }
     .vt-actions { width: auto; }
-    .vt-table td.vt-french, .vt-table td.vt-pinyin, .vt-obs { overflow-wrap: anywhere; }
+    .vt-table td.vt-french, .vt-obs { overflow-wrap: anywhere; }
+    .vt-table td.vt-pinyin { overflow-wrap: break-word; }   /* entre les syllabes (<wbr>), pas au milieu */
     .vt-table { table-layout: auto; width: 100%; }
   }
   .vt-obs { display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
