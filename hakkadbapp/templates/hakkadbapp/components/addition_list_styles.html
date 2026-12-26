@@ -17,6 +17,8 @@
   .vt-missing-tag { display: inline-block; padding: 0 0.3rem; border-radius: 0.25rem; background: #fff7ed; color: #c2410c; font-size: 0.72rem;
                     border: 1px dashed #fdba74; font-style: normal; }
   .vt-edit.is-missing { background: #fff7ed; border-bottom: 1px dashed #f97316; min-width: 3rem; }
+  /* Coupures entre syllabes : seulement sur téléphone (<wbr> coupe même en nowrap). */
+  @media (min-width: 641px) { .vt-pinyin wbr, .vt-audio wbr { display: none; } }
   .vt-status { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 9999px; font-size: 0.72rem; font-weight: 600; white-space: nowrap; }
   .vt-status-draft { background: #F0EBE3; color: #544D45; }
   .vt-status-review { background: #fef3c7; color: #92400e; }

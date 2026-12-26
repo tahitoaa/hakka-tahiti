@@ -51,6 +51,12 @@ class AdditionList {
         return String(pinyin || '').replace(/[1-8_]/g, (d) => (d === '_' ? 'ˀ' : '¹²³⁴⁵⁶⁷⁸'[d - 1]));
     }
 
+    /** Escaped pinyin or audio file name, breakable between syllables only
+     *  (after a tone, before the extension): chong⁴|dao³, chong4|dao3|.wav. */
+    static syllableBreaks(html) {
+        return html.replace(/([¹²³⁴⁵⁶⁷⁸ˀ0-9_])(?=\p{L})/gu, '$1<wbr>').replace(/(\.\w+)$/, '<wbr>$1');
+    }
+
     /** A stored (Wenfa) pinyin as shown, in the "J'affiche en" system. */
     /** As imported on the platform (e-reo « target »): Wenfa with tone
      *  superscripts, words separated by spaces... */
@@ -194,7 +200,7 @@ class AdditionList {
         const hanzi = AdditionList.platformHanzi(e.hanzi);
         // New characters and new readings coloured, once CharReview has the lexicon (char_review.js).
         const hanziHtml = typeof CharReview !== 'undefined' && CharReview.ready() ? CharReview.markHanzi(e) : esc(hanzi);
-        const pinyin = e.pinyin ? esc(AdditionList.platformPinyin(e.pinyin)) : `<i>${esc(opts.rawPinyin || '') || '—'}</i>`;
+        const pinyin = e.pinyin ? AdditionList.syllableBreaks(esc(AdditionList.platformPinyin(e.pinyin))) : `<i>${esc(opts.rawPinyin || '') || '—'}</i>`;
         if (opts.editable) {
             // Brouillons: each field is a cell to tap, edited in place (the stored value: words spaced, tone digits).
             const cell = (field, shown, cls = '') => `<span class="vt-edit ${cls}" data-edit="${field}" tabindex="0" role="button"
@@ -649,16 +655,17 @@ class ValidationTable extends AdditionList {
         if (!x) return '';
         const esc = AdditionList.escapeHtml;
         const it = x.it;
-        const file = it ? `<code>${esc(it.filename)}</code>` : '';
+        const file = it ? `<code>${AdditionList.syllableBreaks(esc(it.filename))}</code>` : '';
         const cls = `vt-audio vt-audio-${x.state}${big ? ' vt-audio-big' : ''}`;
         if (x.state === 'audio') {
             const kept = (it.rec.versions || []).find((v) => v.retained) || {};
-            const secs = it.rec.seconds ? ` · ${String(Math.round(it.rec.seconds * 10) / 10).replace('.', ',')} s` : '';
-            return `<span class="${cls}" title="Le fichier audio est sur le serveur : il partira dans le zip pour e-reo">🔊 ${file}${secs}${kept.by ? ` · ${esc(kept.by)}` : ''}
+            const secs = it.rec.seconds ? `${String(Math.round(it.rec.seconds * 10) / 10).replace('.', ',')} s` : '';
+            const meta = [secs, kept.by ? esc(kept.by) : ''].filter(Boolean).map((t) => `<span>${t}</span>`).join(' ');
+            return `<span class="${cls}" title="Le fichier audio est sur le serveur : il partira dans le zip pour e-reo"><span class="vt-audio-ico">🔊</span> ${file}${meta ? ` <span class="vt-audio-meta">${meta}</span>` : ''}
                 <button type="button" class="vt-audio-play" data-audio-play="${esc(it.key)}" aria-label="Écouter ${esc(it.filename)}">▶</button></span>`;
         }
         if (x.state === 'homophone') {
-            return `<span class="${cls}" title="Pas d'enregistrement propre : l'audio du mot de la plateforme qui se lit pareil part dans le zip">🔊 Homophone : ${esc(it.homophone)} ${file}</span>`;
+            return `<span class="${cls}" title="Pas d'enregistrement propre : l'audio du mot de la plateforme qui se lit pareil part dans le zip"><span>🔊 Homophone : ${esc(it.homophone)}</span> ${file}</span>`;
         }
         if (x.state === 'ereo') return `<span class="${cls}">☁ Sur e-reo</span>`;
         if (x.state === 'none') return `<span class="${cls}" title="Aucun fichier audio pour cet ajout validé : à enregistrer avant le zip">⚠ Pas d’audio ${file}</span>`;
