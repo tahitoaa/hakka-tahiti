@@ -11,22 +11,21 @@ vient l'ordre des étapes) ; le déroulé d'une partie est dans SyntaxGame.js.
 - La Grammaire nourrit le jeu : les exemples d'une règle citée par le parcours
   (« rules ») s'ajoutent à ses phrases. Seulement les expressions du lexique,
   déjà publiques : ni ajout en cours, ni segment de transcription.
-- Une construction marquée « review » n'est montrée qu'au propriétaire.
-- Les phrases du parcours sont relues par les membres (phrase_review.py) : les
-  apprenants n'ont que celles qu'un validateur a validées, le propriétaire
-  essaie aussi celles à relire. Une phrase corrigée remplace l'originale."""
+- Les phrases du parcours sont relues par les membres (phrase_review.py). Le jeu
+  est en version bêta : les apprenants ont aussi celles qui restent à relire,
+  et l'étape porte la mention « bêta » (`beta`) jusqu'à ce que toutes soient
+  validées. Une phrase rejetée disparaît, une phrase corrigée remplace l'originale."""
 import hashlib
 import json
 from pathlib import Path
 
 from django.http import JsonResponse
-from django.utils.cache import patch_cache_control
+from django.views.decorators.cache import cache_control
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from .learning import lexicon, lexicon_sentences
 from .models import Expression, GrammarExample, PhraseReview, to_simp
-from .permissions import is_owner
 from .sounds import urls_by_id
 
 SEED_PATH = Path(__file__).with_name("syntax_seed.json")
@@ -136,27 +135,28 @@ def _examples(titles, words, sounds):
     return out
 
 
-def game_path(with_review=False):
-    """{words, stages: [{title, structures: [{id, title, review, sentences}]}]}.
-    `with_review` : aussi ce qui reste à valider, constructions et phrases.
+def game_path():
+    """{words, stages: [{title, structures: [{id, title, beta, sentences}]}]}.
+    `beta` : une phrase au moins reste à relire.
     Une phrase donne ses mots par leur clé dans `words`."""
     data, sounds = seed(), urls_by_id()
     lexicon_words = lexicon(sounds)
     words = _words(data["words"], lexicon_words.values())
-    shown = {PhraseReview.STATUS_VALIDATED, *([PhraseReview.STATUS_REVIEW] if with_review else [])}
-    phrases = {structure: [p for p in found if p["status"] in shown] for structure, found in current_phrases(data).items()}
+    phrases = {structure: [p for p in found if p["status"] != PhraseReview.STATUS_REJECTED]
+               for structure, found in current_phrases(data).items()}
     add_lexicon_words(words, data["words"], lexicon_words.values(), [p["text"] for found in phrases.values() for p in found])
     structures = [s for stage in data["stages"] for s in stage["structures"]]
     examples = _examples({r for s in structures for r in s["rules"]},
                          {pk: json_ for pk, (_word, json_) in lexicon_words.items()}, sounds)
 
     def sentences(structure):
-        out, seen = [], set()
+        out, seen, beta = [], set(), False
         for phrase in phrases[structure["id"]]:
             keys = phrase["text"].split()
             if all(k in words for k in keys):
                 seen.add("".join(words[k]["simp"] for k in keys))
                 out.append({"french": phrase["french"], "words": keys, "sound": ""})
+                beta = beta or phrase["status"] != PhraseReview.STATUS_VALIDATED
         for rule in structure["rules"]:
             for example in examples.get(rule, []):
                 text = "".join(w["simp"] for w in example["words"])
@@ -169,17 +169,15 @@ def game_path(with_review=False):
                     words[key] = {"sound": "", **word}
                     keys.append(key)
                 out.append({"french": example["french"], "words": keys, "sound": example["sound"]})
-        return out
+        return out, beta
 
     stages = []
     for stage in data["stages"]:
         kept = []
         for s in stage["structures"]:
-            if s.get("review") and not with_review:
-                continue
-            found = sentences(s)
+            found, beta = sentences(s)
             if len(found) >= MIN_SENTENCES:
-                kept.append({"id": s["id"], "title": s["title"], "review": bool(s.get("review")), "sentences": found})
+                kept.append({"id": s["id"], "title": s["title"], "beta": beta, "sentences": found})
         if kept:
             stages.append({"title": stage["title"], "structures": kept})
     used = {k for stage in stages for s in stage["structures"] for x in s["sentences"] for k in x["words"]}
@@ -188,12 +186,6 @@ def game_path(with_review=False):
 
 @require_GET
 @gzip_page
+@cache_control(max_age=600, public=True)  # une phrase rejetée disparaît vite
 def api_path(request):
-    owner = is_owner(request.user)
-    response = JsonResponse(game_path(with_review=owner))
-    # Le parcours du propriétaire a des constructions à valider : jamais dans un cache partagé.
-    if owner:
-        patch_cache_control(response, private=True, no_store=True)
-    else:
-        patch_cache_control(response, public=True, max_age=3600)
-    return response
+    return JsonResponse(game_path())

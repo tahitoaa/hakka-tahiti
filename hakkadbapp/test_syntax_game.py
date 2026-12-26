@@ -2,7 +2,6 @@
 
 Run: python manage.py test hakkadbapp.test_syntax_game --settings=hakkadbapp.settings_test
 """
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
@@ -95,16 +94,13 @@ class SyntaxGameTests(TestCase):
         self.assertNotIn("oui-non", self.structures())
         self.assertEqual(words["我"]["french"], "je")
 
-    def test_constructions_to_check_are_for_the_owner(self):
+    def test_every_construction_is_open_and_beta_until_validated(self):
         fill_lexicon()
-        response = self.path()
-        self.assertNotIn("pourquoi", response.content.decode())
-        self.assertIn("public", response["Cache-Control"])
-        self.client.force_login(get_user_model().objects.create_superuser("tahit", password="x"))
-        response = self.path()
-        self.assertTrue(self.structures()["pourquoi"]["review"])
-        self.assertIn("private", response["Cache-Control"])
-        self.assertNotIn("public", response["Cache-Control"])
+        self.assertFalse(any(s["beta"] for s in self.structures().values()))
+        PhraseReview.objects.all().delete()
+        structures = self.structures()
+        self.assertEqual(set(structures), {s["id"] for stage in syntax_game.seed()["stages"] for s in stage["structures"]} - {"a-qui"})
+        self.assertTrue(all(s["beta"] for s in structures.values()))
 
     def test_grammar_examples_join_the_game(self):
         fill_lexicon(without=("我", "你"))

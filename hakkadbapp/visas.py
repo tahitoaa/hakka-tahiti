@@ -66,7 +66,7 @@ def api_visa(request):
     elif target_type == Visa.TARGET_PHRASE:
         from .phrase_review import CHANGED, visible_phrases
 
-        if key not in visible_phrases(request.user):
+        if key not in visible_phrases():
             return JsonResponse({"error": CHANGED}, status=409)
     elif target_type != Visa.TARGET_READING or not READING_KEY.match(key):
         return JsonResponse({"error": "Visa invalide."}, status=400)

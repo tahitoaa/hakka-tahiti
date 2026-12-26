@@ -344,7 +344,10 @@
       show(back, el("p", "ap-empty", "Les phrases sont en cours de relecture."));
       return;
     }
-    const nodes = [back, head];
+    const allBeta = game.structures.every((s) => s.beta); // la note en tête suffit
+    const beta = game.structures.some((s) => s.beta)
+      ? el("p", "ap-note", el("em", "ap-beta", "bêta"), " Version d'essai : des phrases sont encore en cours de relecture et peuvent contenir des erreurs.") : null;
+    const nodes = [back, head, ...(beta ? [beta] : [])];
     game.stages.forEach((stage, n) => {
       const list = el("ol", "ap-steps");
       for (const s of stage.structures) {
@@ -352,10 +355,9 @@
         const example = s.sentences[0];
         const node = button(`ap-stage-step${passed ? " is-passed" : ""}${s === current ? " is-current" : ""}`, () => open(s),
           el("span", "ap-step-mark", passed ? "✓" : game.isOpen(s.id, pathProgress) ? "▶" : "🔒"),
-          el("span", "", el("strong", "", s.title), s.review ? el("em", "ap-to-check", "à valider") : null,
+          el("span", "", el("strong", "", s.title, s.beta && !allBeta ? el("em", "ap-beta", "bêta") : null),
             el("small", "", example.french)));
-        // Une construction à valider reste ouverte : seul le propriétaire du site la voit.
-        node.disabled = !s.review && !game.isOpen(s.id, pathProgress);
+        node.disabled = !game.isOpen(s.id, pathProgress);
         list.append(el("li", "", node));
       }
       nodes.push(el("h2", "ap-title", `${MARKS[n] || MARKS[MARKS.length - 1]} ${stage.title}`), list);

@@ -1,12 +1,12 @@
 """« Relecture des phrases » (section Grammaire) : les phrases de « La phrase
-qui pousse » (syntax_game.py), relues par les membres avant les apprenants.
+qui pousse » (syntax_game.py), relues par les membres.
 
 Le même circuit que les ajouts (visas.py) :
 1. chaque éditeur donne son visa, 👍 ou 👎 avec la raison ;
 2. il peut corriger la phrase : elle repasse « À relire », et les visas donnés
    sur l'ancien contenu sont retirés ;
-3. un validateur valide ou rejette. Seules les phrases validées sont dans le
-   jeu des apprenants.
+3. un validateur valide ou rejette. Le jeu est en version bêta : une phrase à
+   relire y est déjà, une phrase rejetée n'y est plus (syntax_game.py).
 
     GET  /grammaire/relecture/               la page (phrase_review.html, PhraseReview.js)
     GET  /api/grammaire/relecture            {stages, can_decide}
@@ -14,8 +14,7 @@ Le même circuit que les ajouts (visas.py) :
     POST /api/grammaire/relecture/decision   {keys, status, approved_only}
 
 `key` est syntax_game.phrase_key du contenu affiché : si quelqu'un l'a corrigé
-entre-temps, elle n'existe plus et la demande est refusée. Une construction
-« review » du parcours n'est montrée qu'au propriétaire, comme dans le jeu."""
+entre-temps, elle n'existe plus et la demande est refusée."""
 from django.db import transaction
 from django.http import HttpResponseForbidden, JsonResponse
 from django.shortcuts import render
@@ -26,7 +25,7 @@ from django.views.decorators.http import require_GET, require_POST
 from . import syntax_game
 from .learning import lexicon
 from .models import PhraseReview, Visa
-from .permissions import editor_required, is_editor, is_owner, is_validator
+from .permissions import editor_required, is_editor, is_validator
 from .sounds import urls_by_id
 from .visas import _read, _user
 
@@ -38,17 +37,10 @@ def _bad(message, status=400):
     return JsonResponse({"error": message}, status=status)
 
 
-def _visible(data, user):
-    """Le parcours, sans les constructions que `user` ne voit pas."""
-    owner = is_owner(user)
-    return {**data, "stages": [{**stage, "structures": [s for s in stage["structures"] if owner or not s.get("review")]}
-                               for stage in data["stages"]]}
-
-
-def visible_phrases(user):
-    """{clé du contenu: (id de construction, phrase)} : ce que `user` peut relire."""
+def visible_phrases():
+    """{clé du contenu: (id de construction, phrase)} : ce que les membres relisent."""
     return {p["key"]: (structure, p)
-            for structure, phrases in syntax_game.current_phrases(_visible(syntax_game.seed(), user)).items() for p in phrases}
+            for structure, phrases in syntax_game.current_phrases(syntax_game.seed()).items() for p in phrases}
 
 
 def _decision(review):
@@ -57,8 +49,8 @@ def _decision(review):
             "decided_by": _user(review.decided_by) if decided else ""}
 
 
-def listing(user):
-    data = _visible(syntax_game.seed(), user)
+def listing():
+    data = syntax_game.seed()
     lexicon_words = lexicon(urls_by_id()).values()
     phrases = syntax_game.current_phrases(data)
     words = syntax_game._words(data["words"], lexicon_words)
@@ -92,7 +84,7 @@ def page(request):
 def api_phrases(request):
     if not is_editor(request.user):
         return _bad("Réservé aux éditeurs.", 403)
-    return JsonResponse({"stages": listing(request.user), "can_decide": is_validator(request.user)})
+    return JsonResponse({"stages": listing(), "can_decide": is_validator(request.user)})
 
 
 def _locked(phrase):
@@ -110,7 +102,7 @@ def api_correct(request):
     p = _read(request)
     if p is None:
         return _bad("Demande invalide.")
-    found = visible_phrases(request.user)
+    found = visible_phrases()
     key = str(p.get("key") or "")
     if key not in found:
         return _bad(CHANGED, 409)
@@ -121,7 +113,7 @@ def api_correct(request):
     if len(text) > 200 or len(french) > 300 or len(text.split()) > MAX_WORDS:
         return _bad("Cette phrase est trop longue pour le jeu.")
     if (text, french) == (phrase["text"], phrase["french"]):
-        return JsonResponse({"ok": True, "stages": listing(request.user)})
+        return JsonResponse({"ok": True, "stages": listing()})
     if any(other["text"] == text and k != key for k, (_s, other) in found.items()):
         return _bad("Cette phrase est déjà dans le parcours.")
     entries = syntax_game.seed()["words"]
@@ -143,7 +135,7 @@ def api_correct(request):
         # Ceux de l'ancien contenu, et ceux d'un contenu identique plus ancien encore.
         Visa.objects.filter(target_type=Visa.TARGET_PHRASE,
                             target_key__in=[key, syntax_game.phrase_key(structure, text, french)]).delete()
-    return JsonResponse({"ok": True, "stages": listing(request.user)})
+    return JsonResponse({"ok": True, "stages": listing()})
 
 
 @require_POST
@@ -157,7 +149,7 @@ def api_decide(request):
     p = _read(request)
     if p is None or not isinstance(p.get("keys"), list) or p.get("status") not in dict(PhraseReview.STATUS_CHOICES):
         return _bad("Demande invalide.")
-    found = visible_phrases(request.user)
+    found = visible_phrases()
     keys = [k for k in dict.fromkeys(map(str, p["keys"])) if k in found]
     if p.get("approved_only"):
         opinions = {}
