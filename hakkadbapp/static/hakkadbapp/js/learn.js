@@ -76,6 +76,8 @@
     window.scrollTo({ top: 0 });
   }
 
+  const listening = createListening({ el, button, hakka, show, plural }); // learnListen.js
+
   // -- Accueil ----------------------------------------------------------------
   function home() {
     const today = LessonPlan.today();
@@ -92,7 +94,8 @@
             : "Choisissez un thème : cinq mots nouveaux par leçon.")),
       due ? button("ap-main", () => start("Révision", plan.review(progress, today)), "Réviser") : null);
 
-    const list = el("ul", "ap-themes");
+    const list = el("ul", "ap-themes", listening.tile(plan));
+    const audible = new Set(ListenPlan.themes(plan).map((t) => t.name));
     for (const theme of plan.themes(progress)) {
       const bar = el("span", "ap-bar", el("span", ""));
       bar.firstChild.style.width = `${Math.round((100 * theme.seen) / theme.total)}%`;
@@ -101,6 +104,7 @@
         el("span", "ap-theme-text", el("strong", "", theme.name), bar,
           el("small", "", `${theme.seen} / ${plural(theme.total, "mot", "mots")}`)));
       const games = el("div", "ap-games",
+        audible.has(theme.name) ? button("", () => listening.open(plan, theme.name), "🎧 Écouter") : null,
         theme.pairs ? button("", () => start(`Paires : ${theme.name}`, [{ type: "pairs", words: plan.pairs(theme.name, 6) }]), "Paires") : null,
         theme.sentences ? button("", () => start(`Phrases : ${theme.name}`, plan.sentenceSteps(theme.name, 5)), "Phrases") : null);
       list.append(el("li", "", lesson, games.childElementCount ? games : null));
